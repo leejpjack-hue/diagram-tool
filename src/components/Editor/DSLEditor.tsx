@@ -23,7 +23,8 @@ import { useToast } from '../../utils/useToast';
 import { ToastContainer } from '../Toast/ToastContainer';
 import type { BoardMode } from '../../utils/boardManager';
 import { IconStylePicker } from '../Canvas/IconStylePicker';
-import { activateSkill, type SkillCatalogEntry } from '../../utils/skillsHost';
+import { activateSkill, isAbortError, type SkillCatalogEntry } from '../../utils/skillsHost';
+import { clearLocalAuthoringError, rememberLocalAuthoringError } from '../../utils/localAuthoringError';
 import { SkillCatalog } from './SkillCatalog';
 import { AmbiguityConfirm } from './AmbiguityConfirm';
 import { useTypeToFlowAmbiguity } from './useTypeToFlowAmbiguity';
@@ -263,8 +264,11 @@ else Flag for review`;
     try {
       const outcome = await applyTypeToFlowRun(text);
       if (outcome.committed) toast.success(`Built ${outcome.count} workflow nodes with type-to-flow.`);
+      clearLocalAuthoringError();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'The skill could not run.');
+      const message = err instanceof Error ? err.message : 'The skill could not run.';
+      if (!isAbortError(err)) rememberLocalAuthoringError(message);
+      toast.error(message);
     } finally {
       skillLock.current = false;
       setSkillBusy(false);

@@ -19,6 +19,7 @@ import type {
   Space,
 } from './boardManager';
 import { iconStyleForStorage, type IconStyleId } from '../components/Canvas/iconStyles';
+import { localAuthoringError, localAuthoringSourceError } from './localAuthoringError';
 
 export const BOARD_FORMAT_VERSION = '3.0';
 export const EXPORT_WATERMARK = null;
@@ -404,12 +405,20 @@ export function parsePortableImport(data: unknown): PortableImportPlan {
       return;
     }
     const record = raw as Record<string, unknown>;
+    const authored = skillAuthoredForStorage(record.skillAuthored) === true;
     const mode = record.mode;
     if (typeof mode !== 'string' || !BOARD_MODE_SET.has(mode)) {
+      if (authored) {
+        throw new Error(localAuthoringError('The board type is missing or not supported.'));
+      }
       skipped.push({ kind: typeof mode === 'string' ? mode : label, id: asString(record.id), reason: 'Unknown or missing board type.' });
       return;
     }
     const dslText = readSourceText(record);
+    if (authored) {
+      const failure = localAuthoringSourceError(dslText, mode as BoardMode);
+      if (failure) throw new Error(failure);
+    }
     if (!dslText) {
       skipped.push({ kind: 'board', id: asString(record.id), reason: 'Missing diagram source (DSL/Mermaid).' });
       return;
