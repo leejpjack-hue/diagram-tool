@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Dashboard } from './Dashboard';
 import { WORKSPACE_UNAVAILABLE_TITLE } from '../Workspace/WorkspaceStatus';
 import type { Board } from '../../utils/boardManager';
+import { clearLocalAuthoringError, rememberLocalAuthoringError } from '../../utils/localAuthoringError';
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   getStorageUsage: vi.fn(),
   subscribe: vi.fn(() => () => {}),
   markOpened: vi.fn(),
+  importFromFile: vi.fn(),
 }));
 
 vi.mock('../../utils/boardManager', async importOriginal => {
@@ -28,6 +30,7 @@ vi.mock('../../utils/boardManager', async importOriginal => {
       getStorageUsage: mocks.getStorageUsage,
       subscribe: mocks.subscribe,
       markOpened: mocks.markOpened,
+      importFromFile: mocks.importFromFile,
     },
   };
 });
@@ -39,7 +42,9 @@ function renderDashboard() {
 }
 
 beforeEach(() => {
+  clearLocalAuthoringError();
   mocks.list.mockReset();
+  mocks.importFromFile.mockReset();
   mocks.listSpaces.mockResolvedValue([]);
   mocks.listTemplates.mockResolvedValue([]);
   mocks.listActivity.mockResolvedValue([]);
@@ -207,5 +212,41 @@ describe('Dashboard workspace recovery', () => {
     });
     expect(onCreate.mock.calls[1][0]).toEqual(expect.objectContaining({ mode: 'architecture' }));
     expect(onCreate.mock.calls[1][0].asText).toBeUndefined();
+  });
+});
+
+describe('failed local authoring on Home', () => {
+  it('shows the fixture error and does not add a board', async () => {
+    mocks.list.mockResolvedValue([]);
+    mocks.importFromFile.mockRejectedValue(new Error('Local skill or MCP authoring failed. Expected }'));
+    const notify = vi.fn();
+    render(
+      <Dashboard onOpen={vi.fn()} onCreate={vi.fn()} onPublish={vi.fn()} notify={notify} />,
+    );
+    await screen.findByRole('heading', { name: 'Home' });
+
+    const file = new File(['{}'], 'failed-local-source.board.json', { type: 'application/json' });
+    fireEvent.change(screen.getByTestId('dashboard-import-file'), { target: { files: [file] } });
+
+    const alert = await screen.findByTestId('local-authoring-error');
+    expect(alert).toHaveTextContent('Local skill or MCP authoring failed. Expected }');
+    expect(alert.textContent ?? '').not.toMatch(/cloud|retry|remote agent/i);
+    expect(within(alert).queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Broken intake' })).not.toBeInTheDocument();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('shows a remembered skill failure when returning to Home', async () => {
+    mocks.list.mockResolvedValue([]);
+    rememberLocalAuthoringError('Skill unavailable.');
+    render(
+      <Dashboard onOpen={vi.fn()} onCreate={vi.fn()} onPublish={vi.fn()} notify={vi.fn()} />,
+    );
+
+    const alert = await screen.findByTestId('local-authoring-error');
+    expect(alert).toHaveTextContent('Local skill or MCP authoring failed. Skill unavailable.');
+    expect(alert.textContent ?? '').not.toMatch(/cloud|retry|remote agent/i);
+    expect(within(alert).queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Untitled/ })).not.toBeInTheDocument();
   });
 });

@@ -25,6 +25,12 @@ import {
   sameOpenEpoch,
   type ProjectIdentity,
 } from '../../utils/openRevision';
+import {
+  clearLocalAuthoringError,
+  isLocalAuthoringError,
+  readLocalAuthoringError,
+  rememberLocalAuthoringError,
+} from '../../utils/localAuthoringError';
 
 export interface DashboardCreateRequest {
   mode: BoardMode;
@@ -220,7 +226,10 @@ export function Dashboard({ onOpen, onOpenAsText, onCreate, onPublish, notify, r
   const [commandOpen, setCommandOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [importReport, setImportReport] = useState<{ title: string; skipped: Array<{ kind: string; reason: string }>; mapped?: number } | null>(null);
-  const [importNotice, setImportNotice] = useState<{ tone: 'status' | 'alert'; message: string } | null>(null);
+  const [importNotice, setImportNotice] = useState<{ tone: 'status' | 'alert'; message: string } | null>(() => {
+    const remembered = readLocalAuthoringError();
+    return remembered ? { tone: 'alert', message: remembered } : null;
+  });
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importButtonRef = useRef<HTMLButtonElement>(null);
   const importFocusRef = useRef<HTMLElement | null>(null);
@@ -330,6 +339,7 @@ export function Dashboard({ onOpen, onOpenAsText, onCreate, onPublish, notify, r
       const imported = await boardManager.importFromFile(file, guard);
       setCreateOpen(false);
       const title = imported.boards.length === 1 ? `Imported “${imported.boards[0].title}”` : `Imported ${imported.boards.length} boards`;
+      clearLocalAuthoringError();
       setImportNotice(null);
       notify('success', title);
       if (imported.skipped.length > 0 || imported.mapped != null) {
@@ -343,6 +353,11 @@ export function Dashboard({ onOpen, onOpenAsText, onCreate, onPublish, notify, r
         return;
       }
       const message = error instanceof Error ? error.message : 'That file could not be imported.';
+      if (isLocalAuthoringError(message)) {
+        setImportNotice({ tone: 'alert', message: rememberLocalAuthoringError(message) });
+        focusImport();
+        return;
+      }
       setImportNotice(null);
       notify('error', message);
       focusImport();
@@ -415,12 +430,17 @@ export function Dashboard({ onOpen, onOpenAsText, onCreate, onPublish, notify, r
           <button className="rounded-md p-2 text-slate-600 hover:bg-slate-100 md:hidden" onClick={() => setMobileNavOpen(true)} aria-label="Open navigation"><Icon name="menu" /></button>
           <div className="relative max-w-xl flex-1"><Icon name="search" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search titles, descriptions, tags, and DSL" className="h-10 w-full rounded-md border border-slate-200 bg-slate-50 pl-9 pr-20 text-sm outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"/><button onClick={() => setCommandOpen(true)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-400">⌘ K</button></div>
           <button ref={importButtonRef} type="button" data-testid="dashboard-import" className="hidden h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:flex" onClick={event => beginImport(event.currentTarget)}><Icon name="upload" /> Import</button>
-          <p data-testid="dashboard-import-status" role={importNotice?.tone === 'alert' ? 'alert' : 'status'} aria-live={importNotice?.tone === 'alert' ? 'assertive' : 'polite'} className={`${importNotice ? 'max-w-[220px] truncate text-xs font-medium' : 'sr-only'} ${importNotice?.tone === 'alert' ? 'text-red-700' : 'text-slate-600'}`}>{importNotice?.message ?? ''}</p>
+          <p data-testid="dashboard-import-status" role="status" aria-live="polite" className={`${importNotice?.tone === 'status' ? 'max-w-[220px] truncate text-xs font-medium text-slate-600' : 'sr-only'}`}>{importNotice?.tone === 'status' ? importNotice.message : ''}</p>
           <button className="flex h-10 items-center gap-2 rounded-md bg-indigo-600 px-3.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700" onClick={() => launchCreate()}><Icon name="plus" /> <span className="hidden sm:inline">Create new</span><span className="sm:hidden">Create</span></button>
         </header>
 
         <main className="min-h-0 flex-1 overflow-y-auto bg-white">
           <div className="mx-auto w-full max-w-[1500px] px-4 py-6 md:px-8 md:py-8">
+            {view === 'home' && importNotice?.tone === 'alert' && (
+              <p role="alert" data-testid="local-authoring-error" className="mb-6 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium leading-6 text-red-800">
+                {importNotice.message}
+              </p>
+            )}
             {loadError && <div className="mb-6"><WorkspaceErrorBanner message={loadError} onRetry={() => void refresh()} /></div>}
             <div className="mb-6 flex flex-wrap items-end gap-4"><div><h1 className="text-2xl font-bold tracking-tight text-slate-950">{viewTitle}</h1><p className="mt-1 text-sm text-slate-500">{viewSubtitle}</p></div>{currentSpace && <button className="ml-auto text-xs font-semibold text-slate-500 hover:text-indigo-600" onClick={() => setSpaceOpen(true)}>Manage Space</button>}</div>
 

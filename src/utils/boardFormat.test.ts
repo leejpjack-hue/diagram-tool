@@ -576,6 +576,12 @@ edge App -> User { label: "back" }
     }
   });
 
+  it('rejects the documented failing skill fixture instead of an empty board', () => {
+    const fixture = JSON.parse(readFileSync(join(here, '../../fixtures/authoring/failed-local-source.board.json'), 'utf8'));
+    expect(() => parsePortableImport(fixture)).toThrow(/Local skill or MCP authoring failed/);
+    expect(() => parsePortableImport(fixture)).toThrow(/Expected/i);
+  });
+
   it('PNG/SVG/PDF export stays free and unwatermarked', () => {
     expect(EXPORT_WATERMARK).toBeNull();
     expect(EXPORT_REQUIRES_ACCOUNT).toBe(false);

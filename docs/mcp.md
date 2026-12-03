@@ -69,6 +69,20 @@ Nothing is uploaded — Cursor talks to a local stdio process that only reads th
 
 `create_board` also sets `skillAuthored: true`. After the file is imported on this device, Home lists it as written by a skill and editable as text. Opening a flow board fills the existing Type steps editor. The file is not uploaded.
 
+## Failed authoring
+
+`fixtures/authoring/failed-local-source.board.json` is an unclosed architecture block marked `skillAuthored: true`. It is the failing fixture for a local skill or MCP run that did not produce a board.
+
+Import that file on Home. Home shows `Local skill or MCP authoring failed.` and the parser error (`Expected`). No board card is added. The message has no cloud retry and no remote agent control.
+
+The same source is refused by `create_board`. The tool returns the parser error and writes no file. From a clone:
+
+```bash
+npm test -- src/utils/localMcpBoards.test.ts -t "documented failing fixture"
+```
+
+A failed type-to-flow run in the editor keeps the open board as it was. Returning to Home shows the same local error. Nothing is sent to a DiagramTool cloud.
+
 ## Non-goals
 
 - No remote MCP, HTTP listener, OAuth, or VPS copy

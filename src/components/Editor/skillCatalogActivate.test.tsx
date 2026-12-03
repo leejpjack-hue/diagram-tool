@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DSLEditor } from './DSLEditor';
 import { useDiagramStore } from '../../store/diagramStore';
 import { activateSkill, getSkillCatalog, runTypeToFlow } from '../../utils/skillsHost';
+import { clearLocalAuthoringError, readLocalAuthoringError } from '../../utils/localAuthoringError';
 import fixture from '../../../fixtures/type-to-flow/spike-output.json';
 
 vi.mock('@monaco-editor/react', () => ({
@@ -41,6 +42,7 @@ async function activateTypeToFlow() {
 }
 
 beforeEach(() => {
+  clearLocalAuthoringError();
   catalog.mockReset();
   activate.mockReset();
   run.mockReset();
@@ -61,6 +63,8 @@ describe('catalog activate leaves the board intact until map succeeds', () => {
     fireEvent.change(screen.getByTestId('type-steps-input'), { target: { value: 'Receive request' } });
     await activateTypeToFlow();
     expect(await screen.findByTestId('skill-activate-error')).toHaveTextContent('Skill not found.');
+    expect(readLocalAuthoringError()).toMatch(/Local skill or MCP authoring failed\. Skill not found\./);
+    expect(readLocalAuthoringError()).not.toMatch(/cloud|retry|remote agent/i);
     expect(run).not.toHaveBeenCalled();
     expect(useDiagramStore.getState().dslText).toBe(ORIGINAL);
   });
@@ -74,7 +78,19 @@ describe('catalog activate leaves the board intact until map succeeds', () => {
     expect(await screen.findByTestId('skill-activate-error')).toHaveTextContent('Skill unavailable.');
     expect(activate).toHaveBeenCalledWith('type-to-flow');
     expect(useDiagramStore.getState().dslText).toBe(ORIGINAL);
+    expect(readLocalAuthoringError()).toMatch(/Skill unavailable\./);
     expect(screen.queryByTestId('skill-mermaid-pane')).not.toBeInTheDocument();
+  });
+
+  it('remembers a failed Run type-to-flow and leaves the board unchanged', async () => {
+    run.mockRejectedValue(new Error('Skill unavailable.'));
+    setup();
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    fireEvent.change(screen.getByTestId('type-steps-input'), { target: { value: 'Receive request' } });
+    fireEvent.click(screen.getByTestId('run-type-to-flow'));
+    expect(await screen.findByText('Skill unavailable.')).toBeInTheDocument();
+    expect(readLocalAuthoringError()).toBe('Local skill or MCP authoring failed. Skill unavailable.');
+    expect(useDiagramStore.getState().dslText).toBe(ORIGINAL);
   });
 
   it('maps the board only after activate and a valid run', async () => {

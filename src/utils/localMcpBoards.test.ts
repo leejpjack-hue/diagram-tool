@@ -204,6 +204,24 @@ end Pay
     }, dir)).toThrow(/Expected/i);
     expect(listBoards(dir)).toEqual([]);
   });
+
+  it('rejects the documented failing fixture and does not write a file', () => {
+    const fixture = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../fixtures/authoring/failed-local-source.board.json'), 'utf8')) as {
+      board: { title: string; mode: 'architecture'; source: { text: string } };
+    };
+    const dir = tempDir();
+    expect(() => createBoard({
+      title: fixture.board.title,
+      mode: fixture.board.mode,
+      source: fixture.board.source.text,
+    }, dir)).toThrow(LocalMcpError);
+    expect(() => createBoard({
+      title: fixture.board.title,
+      mode: fixture.board.mode,
+      source: fixture.board.source.text,
+    }, dir)).toThrow(/Expected/i);
+    expect(listBoards(dir)).toEqual([]);
+  });
 });
 
 describe('resolveBoardsDir', () => {

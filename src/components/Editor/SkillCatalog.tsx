@@ -9,6 +9,7 @@ import {
   isAbortError,
   type SkillCatalogEntry,
 } from '../../utils/skillsHost';
+import { clearLocalAuthoringError, rememberLocalAuthoringError } from '../../utils/localAuthoringError';
 
 export type SkillActivationResult = { committed: boolean };
 
@@ -74,6 +75,7 @@ export function SkillCatalog({ disabled = false, onActivate }: SkillCatalogProps
     setActivatedNote(null);
     void onActivate(skill)
       .then(result => {
+        clearLocalAuthoringError();
         const waiting = skill.name === 'type-to-flow' && !!result && result.committed === false;
         setActivatedNote(
           waiting
@@ -84,7 +86,9 @@ export function SkillCatalog({ disabled = false, onActivate }: SkillCatalogProps
         );
       })
       .catch(error => {
-        setActivateError(error instanceof Error ? error.message : 'The skill could not be activated.');
+        const message = error instanceof Error ? error.message : 'The skill could not be activated.';
+        setActivateError(message);
+        if (!isAbortError(error)) rememberLocalAuthoringError(message);
       })
       .finally(() => {
         if (activatingRef.current === skill.name) activatingRef.current = null;

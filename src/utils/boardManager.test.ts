@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createMemoryBoardManager,
@@ -319,6 +322,11 @@ describe('migration and import compatibility', () => {
 
   it('rejects invalid files', async () => {
     await expect(manager.importFromFile(asFile({ nope: true }, 'bad.json'))).rejects.toThrow('valid board file');
+
+    const failedAuthoring = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../fixtures/authoring/failed-local-source.board.json'), 'utf8'));
+    await expect(manager.importFromFile(new File([JSON.stringify(failedAuthoring)], 'failed-local-source.board.json', { type: 'application/json' })))
+      .rejects.toThrow(/Local skill or MCP authoring failed/);
+    expect(await manager.list()).toEqual([]);
   });
 
   it('checks the commit guard after the file is read and before any write', async () => {
