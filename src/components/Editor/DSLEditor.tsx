@@ -99,6 +99,9 @@ export function DSLEditor() {
   // True only after the person edits Type steps. Canvas refreshes and the
   // open-board seed must not be written back over the skill source.
   const stepsEditedByUser = useRef(false);
+  // Text already in the box when the board becomes skill-authored is the
+  // skill input, not a later edit. Writing it back would replace the result.
+  const skillStepsArmed = useRef(false);
 
   // Apply a template seed like Load steps: writes the payload via
   // applyLoadedPlainSteps (opens the panel) and clears the one-shot signal.
@@ -156,7 +159,15 @@ export function DSLEditor() {
   // refresh that text. Typing writes the board only once the text differs
   // from the steps already on the board, so the walk still sees the original source.
   useEffect(() => {
-    if (!skillAuthored || diagramMode !== 'flow' || !showSteps || isReadOnlyShared) return;
+    if (!skillAuthored || diagramMode !== 'flow' || !showSteps || isReadOnlyShared) {
+      skillStepsArmed.current = false;
+      return;
+    }
+    if (!skillStepsArmed.current) {
+      skillStepsArmed.current = true;
+      stepsEditedByUser.current = false;
+      return;
+    }
     if (!stepsEditedByUser.current) return;
     const handle = window.setTimeout(() => {
       if (!stepsEditedByUser.current) return;

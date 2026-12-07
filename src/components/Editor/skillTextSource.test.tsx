@@ -87,4 +87,27 @@ describe('skill-authored type steps follow a canvas tweak (#155)', () => {
     expect(labels).toContain('If a line is a decision?');
     expect(labels).not.toContain('Parse steps into ordered lines');
   });
+
+  it('does not replace a skill result with the steps that were already typed', async () => {
+    const draft = 'diagram: flow\ntitle: Draft\ndirection: LR\n';
+    useDiagramStore.setState({
+      dslText: draft,
+      parsedDiagram: parseDiagram(draft),
+      diagramMode: 'flow',
+      error: null,
+      sourceWarning: null,
+      skillAuthored: false,
+      typeStepsFollowsCanvas: false,
+      isReadOnlyShared: false,
+      typeStepsSeed: null,
+    });
+    render(<DSLEditor />);
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    fireEvent.change(screen.getByTestId('type-steps-input'), { target: { value: 'Receive request' } });
+    useDiagramStore.getState().setDslText(SOURCE);
+    useDiagramStore.getState().setParsedDiagram(parseDiagram(SOURCE));
+    useDiagramStore.getState().setSkillAuthored(true);
+    await new Promise(resolve => window.setTimeout(resolve, 200));
+    expect(useDiagramStore.getState().dslText).toBe(SOURCE);
+  });
 });
