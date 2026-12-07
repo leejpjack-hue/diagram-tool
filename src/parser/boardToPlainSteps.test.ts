@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { plainStepsFromBoardSource, applyLoadedPlainSteps, blankTypableFlowSource, flowSourceForPlainLabelEdits, flowSourceFromTypedSteps, flowSourceWhenStepsDiverge, seedTypeStepsForOpenAsText, seedTypeStepsForSkillBoard, seedTypeStepsForTemplate, sourceMatchesRoleLanes, stepsMatchingBoard, typedFlowTitle } from './boardToPlainSteps';
+import { plainStepsFromBoardSource, applyLoadedPlainSteps, blankTypableFlowSource, flowSourceForPlainLabelEdits, flowSourceFromTypedSteps, seedTypeStepsForOpenAsText, seedTypeStepsForSkillBoard, seedTypeStepsForTemplate, sourceMatchesRoleLanes, stepsMatchingBoard, typedFlowTitle } from './boardToPlainSteps';
 import { plainStepsToDSL } from './plainSteps';
 import { TEMPLATES } from '../components/TemplatePicker/templates';
 import { flowToPlainSteps } from './flowToPlainSteps';
@@ -121,8 +121,7 @@ describe('skill-authored steps stay the source after a canvas tweak (#155)', () 
   it('leaves the skill source untouched while the typed steps still match', () => {
     const steps = seedTypeStepsForSkillBoard('flow', source, true);
     expect(steps).toBe(stepsMatchingBoard(source));
-    expect(flowSourceWhenStepsDiverge(source, steps!, { title: typedFlowTitle(source) })).toBeNull();
-    expect(flowSourceWhenStepsDiverge(source, steps!, { lanesByRole: false })).toBeNull();
+    expect(flowSourceForPlainLabelEdits(source, steps!, steps!)).toBeNull();
   });
 
   it('reflects one renamed node in the typed steps and nowhere else', () => {
@@ -141,7 +140,7 @@ describe('skill-authored steps stay the source after a canvas tweak (#155)', () 
     const changed = beforeLines.filter((line, index) => line !== afterLines[index]);
     expect(changed).toEqual(['Parse steps into ordered lines']);
     expect(afterLines).toContain('Read the ordered lines');
-    expect(flowSourceWhenStepsDiverge(renamed, after!, { title: typedFlowTitle(renamed) })).toBeNull();
+    expect(flowSourceForPlainLabelEdits(renamed, after!, after!)).toBeNull();
   });
 
   it('renames one plain step in the skill source and leaves every other line', () => {
@@ -157,12 +156,5 @@ describe('skill-authored steps stay the source after a canvas tweak (#155)', () 
     const branch = steps.replace('Branch yes to next step and no toward end', 'Take the yes path');
     expect(stepsMatchingBoard(flowSourceForPlainLabelEdits(source, steps, branch)!)).toBe(branch);
     expect(flowSourceForPlainLabelEdits(source, steps, steps.replace('else Done', 'else Stop'))).toBeNull();
-  });
-
-  it('still builds a blank board when the typed steps are the only source', () => {
-    const blank = blankTypableFlowSource();
-    const next = flowSourceWhenStepsDiverge(blank, 'Collect request', { title: 'Untitled Workflow' });
-    expect(next).toContain('label: "Collect request"');
-    expect(flowSourceWhenStepsDiverge(next!, 'Collect request', { title: 'Untitled Workflow' })).toBeNull();
   });
 });

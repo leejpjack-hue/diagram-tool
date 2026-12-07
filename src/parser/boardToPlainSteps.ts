@@ -120,8 +120,7 @@ const ROLE_PREFIX = /^(human|model|tool|check|data|file|user|assistant|ai|system
 
 /**
  * New words for one plain step, or null when the line is a loop, a parallel
- * fork, a note, or a change of If/then/else or role. Those stay on the
- * existing whole-board converter.
+ * fork, a note, or a change of If/then/else or role. The board stays as it is.
  */
 function plainLabelEdit(before: string, after: string): string | null {
   if (/\bgo back to\b/i.test(before) || /\bgo back to\b/i.test(after)) return null;
@@ -142,8 +141,8 @@ function plainLabelEdit(before: string, after: string): string | null {
 /**
  * #155: a text edit that only renames plain steps. Uses the same node rename
  * as a canvas F2, so the rest of a skill-authored source stays in place.
- * Returns null when the edit is not a plain rename; the caller then uses the
- * whole-board converter.
+ * Returns null when the edit is not a plain rename. The caller leaves the
+ * board alone instead of rebuilding it.
  */
 export function flowSourceForPlainLabelEdits(
   currentDsl: string,
@@ -190,24 +189,4 @@ export function flowSourceForPlainLabelEdits(
     dsl = renamed;
   }
   return stepsMatchingBoard(dsl) === nextSteps ? dsl : null;
-}
-
-/**
- * #155: typed steps stay the source. Write them into the board only when they
- * no longer match the steps the board already shows, or when Lanes by role
- * disagrees with the board. Matching text leaves a skill-authored source as it is.
- */
-export function flowSourceWhenStepsDiverge(
-  currentDsl: string,
-  stepsText: string,
-  opts: { title?: string; lanesByRole?: boolean } = {},
-): string | null {
-  const next = flowSourceFromTypedSteps(stepsText, opts);
-  if (!next || next === currentDsl) return null;
-  const already = stepsMatchingBoard(currentDsl);
-  if (already !== null && already === stepsText) {
-    const wantsLanes = opts.lanesByRole === true;
-    if (wantsLanes === sourceMatchesRoleLanes(currentDsl)) return null;
-  }
-  return next;
 }

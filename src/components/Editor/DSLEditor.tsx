@@ -15,7 +15,7 @@ import { TypeTasksPreview } from './TypeTasksPreview';
 import { flowStepList, type FlowStep } from '../../parser/flowToPlainSteps';
 import { architectureWalkSequence } from '../../parser/architectureWalk';
 import { sequenceSourceCanWalk } from '../Sequence/sequenceWalk';
-import { plainStepsFromBoardSource, applyLoadedPlainSteps, flowSourceForPlainLabelEdits, flowSourceFromTypedSteps, flowSourceWhenStepsDiverge, sourceMatchesRoleLanes, stepsMatchingBoard, typedFlowTitle } from '../../parser/boardToPlainSteps';
+import { plainStepsFromBoardSource, applyLoadedPlainSteps, flowSourceForPlainLabelEdits, flowSourceFromTypedSteps, sourceMatchesRoleLanes, stepsMatchingBoard, typedFlowTitle } from '../../parser/boardToPlainSteps';
 import { insertRolePrefix, type RolePrefixRole } from '../../parser/insertRolePrefix';
 import { nextShowStepsAfterBuild, statsFromPlainStepsDsl, buildFromStepsSuccessMessage } from './buildFromStepsPanel';
 import { AI_PROMPT_TEXT } from './aiPrompt';
@@ -173,15 +173,11 @@ export function DSLEditor() {
       if (!stepsEditedByUser.current) return;
       const current = useDiagramStore.getState().dslText;
       const previous = stepsMatchingBoard(current);
-      const labelOnly = previous
+      const next = previous
         ? flowSourceForPlainLabelEdits(current, previous, stepsText)
         : null;
-      const next = labelOnly ?? flowSourceWhenStepsDiverge(current, stepsText, {
-        title: typedFlowTitle(current),
-        lanesByRole,
-      });
       if (!next) {
-        if (previous === stepsText) stepsEditedByUser.current = false;
+        stepsEditedByUser.current = false;
         return;
       }
       const result = applyBoardSource(next, 'flow');
@@ -200,7 +196,6 @@ export function DSLEditor() {
     diagramMode,
     showSteps,
     stepsText,
-    lanesByRole,
     isReadOnlyShared,
     setDslText,
     setParsedDiagram,
