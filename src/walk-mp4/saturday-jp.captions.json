@@ -1,0 +1,67 @@
+{
+  "boardTitle": "type-to-flow self-describe",
+  "source": "fixtures/type-to-flow/spike-output.json",
+  "fontFamily": "Noto Sans JP",
+  "fontWeight": 600,
+  "fontFile": "src/walk-mp4/NotoSansJP-saturday-subset.woff2",
+  "fontStack": [
+    "Noto Sans JP",
+    "Noto Sans CJK JP",
+    "Hiragino Sans",
+    "Hiragino Kaku Gothic ProN",
+    "Yu Gothic",
+    "WenQuanYi Micro Hei",
+    "Droid Sans Fallback",
+    "sans-serif"
+  ],
+  "captions": [
+    {
+      "step": 1,
+      "nodeId": "n1",
+      "walkLine": "Receive plain-text workflow from user",
+      "ja": "人が文章で手順を渡します"
+    },
+    {
+      "step": 2,
+      "nodeId": "n2",
+      "walkLine": "Parse steps into ordered lines",
+      "ja": "手順を並んだ行に分けます"
+    },
+    {
+      "step": 3,
+      "nodeId": "n3",
+      "walkLine": "If If a line is a decision?",
+      "ja": "この行は分岐ですか"
+    },
+    {
+      "step": 4,
+      "nodeId": "n4",
+      "walkLine": "then Branch yes to next step and no toward end",
+      "ja": "はいなら次の手順へ進みます"
+    },
+    {
+      "step": 5,
+      "nodeId": "n7",
+      "walkLine": "else Done",
+      "ja": "いいえならここで完了です"
+    },
+    {
+      "step": 6,
+      "nodeId": "n5",
+      "walkLine": "Emit typed flow JSON",
+      "ja": "型付きのフローJSONを出します"
+    },
+    {
+      "step": 7,
+      "nodeId": "n6",
+      "walkLine": "Render Mermaid flowchart",
+      "ja": "マーメイドのフロー図を描きます"
+    },
+    {
+      "step": 8,
+      "nodeId": "n7",
+      "walkLine": "go back to Done",
+      "ja": "完了へ戻ります"
+    }
+  ]
+}

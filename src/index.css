@@ -1,4 +1,13 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+/* Saturday walk MP4 captions. Subset covers the checked-in Japanese script. */
+@font-face {
+  font-family: "Noto Sans JP";
+  src: url("./walk-mp4/NotoSansJP-saturday-subset.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
 @import './styles/professional.css';
 
 @import "tailwindcss";
