@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { plainStepsFromBoardSource, applyLoadedPlainSteps, blankTypableFlowSource, flowSourceFromTypedSteps, seedTypeStepsForOpenAsText, seedTypeStepsForSkillBoard, seedTypeStepsForTemplate, sourceMatchesRoleLanes, typedFlowTitle } from './boardToPlainSteps';
+import { plainStepsFromBoardSource, applyLoadedPlainSteps, blankTypableFlowSource, flowSourceFromTypedSteps, flowSourceWhenStepsDiverge, seedTypeStepsForOpenAsText, seedTypeStepsForSkillBoard, seedTypeStepsForTemplate, sourceMatchesRoleLanes, stepsMatchingBoard, typedFlowTitle } from './boardToPlainSteps';
 import { plainStepsToDSL } from './plainSteps';
 import { TEMPLATES } from '../components/TemplatePicker/templates';
 import { flowToPlainSteps } from './flowToPlainSteps';
 import { parseDiagram } from './parser';
+import { renameNodeInSource } from '../utils/sourceText';
+import type { FlowNode } from '../store/types';
+import spikeOutput from '../../fixtures/type-to-flow/spike-output.json';
 
 describe('boardToPlainSteps (DT-AI-07 Load steps)', () => {
   const dsl = `diagram: flow
@@ -109,5 +112,63 @@ end Send
     for (const tpl of TEMPLATES.filter(entry => entry.id !== 'flow-ai-workflow')) {
       expect(seedTypeStepsForTemplate(tpl.id, tpl.dsl)).toBeNull();
     }
+  });
+});
+
+describe('skill-authored steps stay the source after a canvas tweak (#155)', () => {
+  const source = spikeOutput.mermaid;
+
+  it('leaves the skill source untouched while the typed steps still match', () => {
+    const steps = seedTypeStepsForSkillBoard('flow', source, true);
+    expect(steps).toBe(stepsMatchingBoard(source));
+    expect(flowSourceWhenStepsDiverge(source, steps!, { title: typedFlowTitle(source) })).toBeNull();
+    expect(flowSourceWhenStepsDiverge(source, steps!, { lanesByRole: false })).toBeNull();
+  });
+
+  it('reflects one renamed node in the typed steps and nowhere else', () => {
+    const steps = seedTypeStepsForSkillBoard('flow', source, true)!;
+    const node = parseDiagram(source).nodes.find(candidate => {
+      if (candidate.type !== 'flow') return false;
+      return (candidate as FlowNode).properties.label === 'Parse steps into ordered lines';
+    });
+    expect(node).toBeDefined();
+    const renamed = renameNodeInSource(source, node!, 'Read the ordered lines');
+    const after = stepsMatchingBoard(renamed);
+    expect(after).not.toBeNull();
+    const beforeLines = steps.split('\n');
+    const afterLines = after!.split('\n');
+    expect(afterLines).toHaveLength(beforeLines.length);
+    const changed = beforeLines.filter((line, index) => line !== afterLines[index]);
+    expect(changed).toEqual(['Parse steps into ordered lines']);
+    expect(afterLines).toContain('Read the ordered lines');
+    expect(flowSourceWhenStepsDiverge(renamed, after!, { title: typedFlowTitle(renamed) })).toBeNull();
+  });
+
+  it('writes a text edit back and the edited line is what the canvas will show', () => {
+    const steps = stepsMatchingBoard(source)!;
+    const edited = steps.replace('Parse steps into ordered lines', 'Read each ordered line');
+    const next = flowSourceWhenStepsDiverge(source, edited, { title: typedFlowTitle(source) });
+    expect(next).not.toBeNull();
+    expect(next).not.toBe(source);
+    const labels = parseDiagram(next!).nodes
+      .filter((node): node is FlowNode => node.type === 'flow')
+      .map(node => node.properties.label);
+    expect(labels).toContain('Read each ordered line');
+    expect(labels).not.toContain('Parse steps into ordered lines');
+    // The existing converter reads a leading "If" as syntax, so
+    // "If If a line is a decision?" settles as "If a line is a decision?".
+    // Every other line, including the edit, stays put, and a second pass does not move.
+    const roundTrip = stepsMatchingBoard(next!)!;
+    const keep = (text: string) => text.split('\n').filter(line => !line.startsWith('If '));
+    expect(keep(roundTrip)).toEqual(keep(edited));
+    expect(roundTrip).toContain('Read each ordered line');
+    expect(flowSourceWhenStepsDiverge(next!, roundTrip, { title: typedFlowTitle(next!) })).toBeNull();
+  });
+
+  it('still builds a blank board when the typed steps are the only source', () => {
+    const blank = blankTypableFlowSource();
+    const next = flowSourceWhenStepsDiverge(blank, 'Collect request', { title: 'Untitled Workflow' });
+    expect(next).toContain('label: "Collect request"');
+    expect(flowSourceWhenStepsDiverge(next!, 'Collect request', { title: 'Untitled Workflow' })).toBeNull();
   });
 });

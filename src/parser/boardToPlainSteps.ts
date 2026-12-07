@@ -104,3 +104,33 @@ export function flowSourceFromTypedSteps(
     return null;
   }
 }
+
+/** Plain steps for the live board, or null when there is nothing to type. */
+export function stepsMatchingBoard(dslText: string): string | null {
+  try {
+    const text = plainStepsFromBoardSource(dslText);
+    return text.trim() ? text : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * #155: typed steps stay the source. Write them into the board only when they
+ * no longer match the steps the board already shows, or when Lanes by role
+ * disagrees with the board. Matching text leaves a skill-authored source as it is.
+ */
+export function flowSourceWhenStepsDiverge(
+  currentDsl: string,
+  stepsText: string,
+  opts: { title?: string; lanesByRole?: boolean } = {},
+): string | null {
+  const next = flowSourceFromTypedSteps(stepsText, opts);
+  if (!next || next === currentDsl) return null;
+  const already = stepsMatchingBoard(currentDsl);
+  if (already !== null && already === stepsText) {
+    const wantsLanes = opts.lanesByRole === true;
+    if (wantsLanes === sourceMatchesRoleLanes(currentDsl)) return null;
+  }
+  return next;
+}
