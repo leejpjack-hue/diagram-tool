@@ -136,6 +136,16 @@ test.describe('skill-authored text stays the source after a walk', () => {
     await updated.scrollIntoViewIfNeeded();
 
     await page.screenshot({ path: join(SHOTS, 'skill-text-after-text-edit.png') });
+
+    const settled = await editorSource(page);
+    const withExtra = `${typed}\nExtra step`;
+    await input.fill(withExtra);
+    await page.waitForTimeout(300);
+    expect(await editorSource(page)).toBe(settled);
+    await expect(input).toHaveValue(withExtra);
+    await expect(page.locator('.react-flow__node')).toHaveCount(parsed.nodes.length);
+    await expect(page.locator('.react-flow__node', { hasText: 'Extra step' })).toHaveCount(0);
+
     await expect(page.getByRole('button', { name: /^Pin\b/i })).toHaveCount(0);
     await expect(page.getByText('Pin chrome')).toHaveCount(0);
     expect(cloud).toEqual([]);

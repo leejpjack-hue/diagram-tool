@@ -110,4 +110,30 @@ describe('skill-authored type steps follow a canvas tweak (#155)', () => {
     await new Promise(resolve => window.setTimeout(resolve, 200));
     expect(useDiagramStore.getState().dslText).toBe(SOURCE);
   });
+
+  it('leaves the skill source byte-identical when a line is added', async () => {
+    const steps = seedTypeStepsForSkillBoard('flow', SOURCE, true);
+    expect(steps).toBeTruthy();
+    useDiagramStore.setState({
+      dslText: SOURCE,
+      parsedDiagram: parseDiagram(SOURCE),
+      diagramMode: 'flow',
+      error: null,
+      sourceWarning: null,
+      skillAuthored: true,
+      typeStepsFollowsCanvas: false,
+      isReadOnlyShared: false,
+      typeStepsSeed: { payload: steps!, nonce: 2 },
+    });
+    render(<DSLEditor />);
+    const input = await screen.findByTestId('type-steps-input');
+    await waitFor(() => expect((input as HTMLTextAreaElement).value).toBe(steps));
+    await new Promise(resolve => window.setTimeout(resolve, 180));
+    expect(useDiagramStore.getState().dslText).toBe(SOURCE);
+
+    fireEvent.change(input, { target: { value: `${steps}\nExtra step` } });
+    await new Promise(resolve => window.setTimeout(resolve, 250));
+    expect(useDiagramStore.getState().dslText).toBe(SOURCE);
+    expect((input as HTMLTextAreaElement).value).toBe(`${steps}\nExtra step`);
+  });
 });
