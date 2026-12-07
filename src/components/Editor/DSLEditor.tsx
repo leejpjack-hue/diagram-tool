@@ -15,7 +15,7 @@ import { TypeTasksPreview } from './TypeTasksPreview';
 import { flowStepList, type FlowStep } from '../../parser/flowToPlainSteps';
 import { architectureWalkSequence } from '../../parser/architectureWalk';
 import { sequenceSourceCanWalk } from '../Sequence/sequenceWalk';
-import { plainStepsFromBoardSource, applyLoadedPlainSteps, flowSourceFromTypedSteps, flowSourceWhenStepsDiverge, sourceMatchesRoleLanes, stepsMatchingBoard, typedFlowTitle } from '../../parser/boardToPlainSteps';
+import { plainStepsFromBoardSource, applyLoadedPlainSteps, flowSourceForPlainLabelEdits, flowSourceFromTypedSteps, flowSourceWhenStepsDiverge, sourceMatchesRoleLanes, stepsMatchingBoard, typedFlowTitle } from '../../parser/boardToPlainSteps';
 import { insertRolePrefix, type RolePrefixRole } from '../../parser/insertRolePrefix';
 import { nextShowStepsAfterBuild, statsFromPlainStepsDsl, buildFromStepsSuccessMessage } from './buildFromStepsPanel';
 import { AI_PROMPT_TEXT } from './aiPrompt';
@@ -161,14 +161,22 @@ export function DSLEditor() {
     const handle = window.setTimeout(() => {
       if (!stepsEditedByUser.current) return;
       const current = useDiagramStore.getState().dslText;
-      const next = flowSourceWhenStepsDiverge(current, stepsText, {
+      const previous = stepsMatchingBoard(current);
+      const labelOnly = previous
+        ? flowSourceForPlainLabelEdits(current, previous, stepsText)
+        : null;
+      const next = labelOnly ?? flowSourceWhenStepsDiverge(current, stepsText, {
         title: typedFlowTitle(current),
         lanesByRole,
       });
-      if (!next) return;
+      if (!next) {
+        if (previous === stepsText) stepsEditedByUser.current = false;
+        return;
+      }
       const result = applyBoardSource(next, 'flow');
       if (!result.ok || result.kind !== 'diagram') return;
       stepsWroteDsl.current = next;
+      stepsEditedByUser.current = false;
       setDslText(next, false);
       setParsedDiagram(result.parsed);
       setDiagramMode(result.mode);
@@ -192,14 +200,15 @@ export function DSLEditor() {
 
   useEffect(() => {
     if (!skillAuthored || diagramMode !== 'flow' || !showSteps || isReadOnlyShared) return;
-    if (dslText === stepsWroteDsl.current) return;
+    if (dslText === stepsWroteDsl.current || stepsEditedByUser.current) return;
     const payload = stepsMatchingBoard(dslText);
     if (!payload) return;
-    setStepsText(prev => {
-      if (prev === payload) return prev;
-      stepsEditedByUser.current = false;
-      return payload;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setStepsText(prev => (prev === payload ? prev : payload));
     });
+    return () => { cancelled = true; };
   }, [skillAuthored, diagramMode, showSteps, dslText, isReadOnlyShared]);
 
   useEffect(() => {
@@ -875,10 +884,7 @@ Go live — milestone after Review`;
               type="checkbox"
               data-testid="type-steps-lanes-by-role"
               checked={lanesByRole}
-              onChange={event => {
-                stepsEditedByUser.current = true;
-                setLanesByRole(event.target.checked);
-              }}
+              onChange={event => setLanesByRole(event.target.checked)}
             />
             Lanes by role
           </label>

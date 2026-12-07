@@ -1,9 +1,9 @@
 // Shared board → Type-steps text for Copy as steps (DT-AI-05) and Load steps (DT-AI-07).
 // Local only — no network / no LLM.
 
-import { toDslSource } from '../utils/sourceText';
+import { renameNodeInSource, toDslSource } from '../utils/sourceText';
 import { parseDiagram } from './parser';
-import { flowToPlainSteps } from './flowToPlainSteps';
+import { flowStepList, flowToPlainSteps } from './flowToPlainSteps';
 import { diagramMatchesRoleLanes, plainStepsToDSL } from './plainSteps';
 
 /**
@@ -113,6 +113,83 @@ export function stepsMatchingBoard(dslText: string): string | null {
   } catch {
     return null;
   }
+}
+
+const STEP_PREFIX = /^(if|then|else)\s+/i;
+const ROLE_PREFIX = /^(human|model|tool|check|data|file|user|assistant|ai|system|memory|db)(?::\s*|\s+)/i;
+
+/**
+ * New words for one plain step, or null when the line is a loop, a parallel
+ * fork, a note, or a change of If/then/else or role. Those stay on the
+ * existing whole-board converter.
+ */
+function plainLabelEdit(before: string, after: string): string | null {
+  if (/\bgo back to\b/i.test(before) || /\bgo back to\b/i.test(after)) return null;
+  if (/\band at the same time\b/i.test(before) || /\band at the same time\b/i.test(after)) return null;
+  if (before.includes(' — ') || after.includes(' — ') || before.includes(' -- ') || after.includes(' -- ')) return null;
+  const beforePrefix = before.match(STEP_PREFIX)?.[0] ?? '';
+  const afterPrefix = after.match(STEP_PREFIX)?.[0] ?? '';
+  if (beforePrefix.toLowerCase() !== afterPrefix.toLowerCase()) return null;
+  const beforeRest = before.slice(beforePrefix.length).trim();
+  const afterRest = after.slice(afterPrefix.length).trim();
+  const beforeRole = beforeRest.match(ROLE_PREFIX)?.[0] ?? '';
+  const afterRole = afterRest.match(ROLE_PREFIX)?.[0] ?? '';
+  if (beforeRole.toLowerCase() !== afterRole.toLowerCase()) return null;
+  const label = afterRest.slice(afterRole.length).trim();
+  return label || null;
+}
+
+/**
+ * #155: a text edit that only renames plain steps. Uses the same node rename
+ * as a canvas F2, so the rest of a skill-authored source stays in place.
+ * Returns null when the edit is not a plain rename; the caller then uses the
+ * whole-board converter.
+ */
+export function flowSourceForPlainLabelEdits(
+  currentDsl: string,
+  previousSteps: string,
+  nextSteps: string,
+): string | null {
+  if (previousSteps === nextSteps) return null;
+  const before = previousSteps.split('\n');
+  const after = nextSteps.split('\n');
+  if (before.length !== after.length || before.length === 0) return null;
+  const edits: { index: number; label: string }[] = [];
+  for (let index = 0; index < before.length; index += 1) {
+    if (before[index] === after[index]) continue;
+    const label = plainLabelEdit(before[index], after[index]);
+    if (!label) return null;
+    edits.push({ index, label });
+  }
+  if (edits.length === 0) return null;
+
+  let parsed;
+  try {
+    parsed = parseDiagram(currentDsl);
+  } catch {
+    return null;
+  }
+  let steps;
+  try {
+    steps = flowStepList(parsed);
+  } catch {
+    return null;
+  }
+  if (steps.length !== before.length) return null;
+
+  const seen = new Set<string>();
+  let dsl = currentDsl;
+  for (const edit of edits) {
+    const step = steps[edit.index];
+    if (!step || seen.has(step.id)) return null;
+    seen.add(step.id);
+    const node = parsed.nodes.find(candidate => candidate.id === step.id);
+    if (!node) return null;
+    const renamed = renameNodeInSource(dsl, node, edit.label);
+    if (renamed === dsl) return null;
+    dsl = renamed;
+  }
+  return stepsMatchingBoard(dsl) === nextSteps ? dsl : null;
 }
 
 /**

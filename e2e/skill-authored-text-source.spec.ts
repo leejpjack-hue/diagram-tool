@@ -129,7 +129,9 @@ test.describe('skill-authored text stays the source after a walk', () => {
     await expect(page.locator('.react-flow__node', { hasText: CANVAS_LABEL })).toHaveCount(0);
     await expect(page.locator('.react-flow__node', { hasText: OLD_LABEL })).toHaveCount(0);
     await expect(page.locator('.react-flow__node', { hasText: 'Receive plain-text workflow from user' })).toBeVisible();
+    await expect(page.locator('.react-flow__node', { hasText: 'If a line is a decision?' })).toBeVisible();
     await expect(input).toHaveValue(typed);
+    expect(stepsMatchingBoard(await editorSource(page))).toBe(typed);
     await input.evaluate(el => { el.scrollTop = 0; });
     await updated.scrollIntoViewIfNeeded();
 

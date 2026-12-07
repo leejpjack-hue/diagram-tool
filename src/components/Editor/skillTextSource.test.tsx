@@ -73,13 +73,18 @@ describe('skill-authored type steps follow a canvas tweak (#155)', () => {
     const typed = renamedSteps!.replace('Read the ordered lines', 'Read each ordered line');
     fireEvent.change(input, { target: { value: typed } });
     await waitFor(() => {
-      expect(useDiagramStore.getState().dslText).toContain('label: "Read each ordered line"');
+      expect(useDiagramStore.getState().dslText).toContain('Read each ordered line');
     });
+    const written = useDiagramStore.getState().dslText;
+    expect(written.startsWith('flowchart')).toBe(true);
+    expect(written).toContain('If a line is a decision?');
     expect((input as HTMLTextAreaElement).value).toBe(typed);
+    expect(stepsMatchingBoard(written)).toBe(typed);
     const labels = useDiagramStore.getState().parsedDiagram?.nodes
       .filter((candidate): candidate is FlowNode => candidate.type === 'flow')
       .map(candidate => candidate.properties.label);
     expect(labels).toContain('Read each ordered line');
+    expect(labels).toContain('If a line is a decision?');
     expect(labels).not.toContain('Parse steps into ordered lines');
   });
 });

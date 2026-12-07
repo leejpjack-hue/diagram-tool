@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { plainStepsFromBoardSource, applyLoadedPlainSteps, blankTypableFlowSource, flowSourceFromTypedSteps, flowSourceWhenStepsDiverge, seedTypeStepsForOpenAsText, seedTypeStepsForSkillBoard, seedTypeStepsForTemplate, sourceMatchesRoleLanes, stepsMatchingBoard, typedFlowTitle } from './boardToPlainSteps';
+import { plainStepsFromBoardSource, applyLoadedPlainSteps, blankTypableFlowSource, flowSourceForPlainLabelEdits, flowSourceFromTypedSteps, flowSourceWhenStepsDiverge, seedTypeStepsForOpenAsText, seedTypeStepsForSkillBoard, seedTypeStepsForTemplate, sourceMatchesRoleLanes, stepsMatchingBoard, typedFlowTitle } from './boardToPlainSteps';
 import { plainStepsToDSL } from './plainSteps';
 import { TEMPLATES } from '../components/TemplatePicker/templates';
 import { flowToPlainSteps } from './flowToPlainSteps';
@@ -144,25 +144,19 @@ describe('skill-authored steps stay the source after a canvas tweak (#155)', () 
     expect(flowSourceWhenStepsDiverge(renamed, after!, { title: typedFlowTitle(renamed) })).toBeNull();
   });
 
-  it('writes a text edit back and the edited line is what the canvas will show', () => {
+  it('renames one plain step in the skill source and leaves every other line', () => {
     const steps = stepsMatchingBoard(source)!;
     const edited = steps.replace('Parse steps into ordered lines', 'Read each ordered line');
-    const next = flowSourceWhenStepsDiverge(source, edited, { title: typedFlowTitle(source) });
+    const next = flowSourceForPlainLabelEdits(source, steps, edited);
     expect(next).not.toBeNull();
-    expect(next).not.toBe(source);
-    const labels = parseDiagram(next!).nodes
-      .filter((node): node is FlowNode => node.type === 'flow')
-      .map(node => node.properties.label);
-    expect(labels).toContain('Read each ordered line');
-    expect(labels).not.toContain('Parse steps into ordered lines');
-    // The existing converter reads a leading "If" as syntax, so
-    // "If If a line is a decision?" settles as "If a line is a decision?".
-    // Every other line, including the edit, stays put, and a second pass does not move.
-    const roundTrip = stepsMatchingBoard(next!)!;
-    const keep = (text: string) => text.split('\n').filter(line => !line.startsWith('If '));
-    expect(keep(roundTrip)).toEqual(keep(edited));
-    expect(roundTrip).toContain('Read each ordered line');
-    expect(flowSourceWhenStepsDiverge(next!, roundTrip, { title: typedFlowTitle(next!) })).toBeNull();
+    expect(next!.startsWith('flowchart')).toBe(true);
+    expect(next).toContain('Read each ordered line');
+    expect(next).toContain('If a line is a decision?');
+    expect(stepsMatchingBoard(next!)).toBe(edited);
+    expect(flowSourceForPlainLabelEdits(source, steps, `${edited}\nExtra step`)).toBeNull();
+    const branch = steps.replace('Branch yes to next step and no toward end', 'Take the yes path');
+    expect(stepsMatchingBoard(flowSourceForPlainLabelEdits(source, steps, branch)!)).toBe(branch);
+    expect(flowSourceForPlainLabelEdits(source, steps, steps.replace('else Done', 'else Stop'))).toBeNull();
   });
 
   it('still builds a blank board when the typed steps are the only source', () => {
