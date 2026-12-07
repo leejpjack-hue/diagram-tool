@@ -138,6 +138,7 @@ edge User -> App { label: "asks" step: 1 }
     expect(screen.queryByRole('button', { name: 'Export step as PNG' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Export step as SVG' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Export step as PDF' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Export walk as MP4' })).toBeNull();
   });
 });
 
@@ -152,6 +153,7 @@ describe('walk-through session (enter, next, prev, exit)', () => {
     expect(screen.getByRole('button', { name: 'Export step as PNG' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Export step as SVG' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Export step as PDF' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Export walk as MP4' })).toBeEnabled();
 
     const askNode = container.querySelector('[data-id="Ask"]') as HTMLElement;
     const modelNode = container.querySelector('[data-id="Model"]') as HTMLElement;

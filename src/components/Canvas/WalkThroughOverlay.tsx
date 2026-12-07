@@ -23,11 +23,15 @@ interface WalkThroughOverlayProps {
   onChoose?: (index: number) => void; // DT-AI-19: jump the walk to the chosen branch target
   pathText?: string; // DT-AI-22: numbered session-path labels for Copy path (undefined on non-flow boards)
   captionText?: string; // DT-ARCH-02: replaces the Flow "Step N of M — label" line
+  /** CJK stack used while a walk movie is burning the Saturday captions. */
+  captionFontFamily?: string;
   onPrev: () => void;
   onNext: () => void;
   onExit: () => void;
   /** Local PNG/SVG/PDF of the stepped canvas. Omitted on boards that do not export a step. */
   onExportStep?: (format: WalkStepExportFormat) => void;
+  /** Local MP4 of the whole walk, in the shipped step order. */
+  onExportWalk?: () => void | Promise<unknown>;
   /**
    * DT-SEQ-03: `panel` sits in a React Flow panel (Flow and Architecture).
    * `anchor` is the same controls, positioned by the parent, for a canvas
@@ -46,11 +50,20 @@ const STEP_EXPORTS: WalkStepExportFormat[] = ['png', 'svg', 'pdf'];
  * Flow and sequence pass `onExportStep` to save the current view with the
  * existing PNG/SVG/PDF exporters.
  */
-export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, paths, choices, onChoose, pathText, captionText, onPrev, onNext, onExit, onExportStep, placement = 'panel' }: WalkThroughOverlayProps) {
+export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, paths, choices, onChoose, pathText, captionText, captionFontFamily, onPrev, onNext, onExit, onExportStep, onExportWalk, placement = 'panel' }: WalkThroughOverlayProps) {
   // DT-AI-22 — Copy path: writes the session path text to the clipboard and
   // briefly flips the label to "Copied". Failures are swallowed (silent), and
   // any pending reset timer is cleared on unmount.
   const [copied, setCopied] = useState(false);
+  const [exportingWalk, setExportingWalk] = useState(false);
+  const handleExportWalk = () => {
+    if (!onExportWalk || exportingWalk) return;
+    setExportingWalk(true);
+    void Promise.resolve(onExportWalk()).finally(() => setExportingWalk(false));
+  };
+  const captionStyle = captionFontFamily
+    ? { fontFamily: captionFontFamily, fontWeight: 600 }
+    : undefined;
   const copyTimerRef = useRef<number | null>(null);
   useEffect(() => () => {
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
@@ -75,7 +88,7 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
   // Caption kept as one span so steps without a note render exactly as
   // DT-AI-14 did; the note only wraps it in a column when present.
   const flowCaption = (
-    <span data-testid="walk-through-caption" className="whitespace-nowrap text-xs font-semibold text-slate-800">
+    <span data-testid="walk-through-caption" style={captionStyle} className="whitespace-nowrap text-xs font-semibold text-slate-800">
       Step {step} of {total}
       {role && ROLE_WORD[role] ? (
         <span data-testid="walk-through-role" className="ml-1 text-indigo-600">· {ROLE_WORD[role]}</span>
@@ -85,7 +98,7 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
   );
   const caption = captionText
     ? (
-      <span data-testid="walk-through-caption" className="whitespace-nowrap text-xs font-semibold text-slate-800">
+      <span data-testid="walk-through-caption" style={captionStyle} className="whitespace-nowrap text-xs font-semibold text-slate-800">
         {captionText}
       </span>
     )
@@ -110,21 +123,37 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
     return () => window.removeEventListener('keydown', onKey);
   }, [onNext, onPrev, onExit]);
 
-  const exportRow = onExportStep ? (
-    <div className="flex items-center gap-1 border-t border-slate-100 pt-1">
-      <span className="text-[10px] font-semibold text-slate-400">Export this step</span>
-      {STEP_EXPORTS.map(format => (
+  const exportRow = (onExportStep || onExportWalk) ? (
+    <div className="walk-through-controls flex flex-wrap items-center gap-1 border-t border-slate-100 pt-1">
+      {onExportStep ? (
+        <>
+          <span className="text-[10px] font-semibold text-slate-400">Export this step</span>
+          {STEP_EXPORTS.map(format => (
+            <button
+              key={format}
+              type="button"
+              data-testid={`walk-through-export-${format}`}
+              aria-label={`Export step as ${format.toUpperCase()}`}
+              onClick={() => onExportStep(format)}
+              className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold uppercase text-slate-600 hover:border-indigo-300 hover:text-indigo-700"
+            >
+              {format}
+            </button>
+          ))}
+        </>
+      ) : null}
+      {onExportWalk ? (
         <button
-          key={format}
           type="button"
-          data-testid={`walk-through-export-${format}`}
-          aria-label={`Export step as ${format.toUpperCase()}`}
-          onClick={() => onExportStep(format)}
-          className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold uppercase text-slate-600 hover:border-indigo-300 hover:text-indigo-700"
+          data-testid="walk-through-export-mp4"
+          aria-label="Export walk as MP4"
+          disabled={exportingWalk}
+          onClick={handleExportWalk}
+          className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:border-indigo-300 disabled:cursor-wait disabled:opacity-60"
         >
-          {format}
+          {exportingWalk ? 'Exporting MP4…' : 'Export walk as MP4'}
         </button>
-      ))}
+      ) : null}
     </div>
   ) : null;
 
@@ -178,6 +207,7 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
             ) : null}
           </span>
         ) : caption}
+        <div className="walk-through-controls flex items-center gap-2">
         <span className="w-px h-4 bg-slate-200" />
         <button
           type="button"
@@ -215,6 +245,7 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
           Exit
         </button>
         <span className="whitespace-nowrap text-[10px] text-slate-400">←/→ keys · Esc to exit</span>
+        </div>
         </div>
         {exportRow}
       </div>

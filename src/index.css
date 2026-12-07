@@ -1,4 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import './styles/professional.css';
+
+@import "tailwindcss";
 
 /* Saturday walk MP4 captions. Subset covers the checked-in Japanese script. */
 @font-face {
@@ -8,9 +11,6 @@
   font-style: normal;
   font-display: swap;
 }
-@import './styles/professional.css';
-
-@import "tailwindcss";
 
 /* Tailwind v4: tell the JIT where to look for class names */
 @source "../index.html";
