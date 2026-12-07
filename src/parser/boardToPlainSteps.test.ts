@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { plainStepsFromBoardSource, applyLoadedPlainSteps, blankTypableFlowSource, flowSourceFromTypedSteps, seedTypeStepsForOpenAsText, seedTypeStepsForSkillBoard, seedTypeStepsForTemplate, sourceMatchesRoleLanes, typedFlowTitle } from './boardToPlainSteps';
+import { plainStepsFromBoardSource, applyLoadedPlainSteps, blankTypableFlowSource, flowSourceForPlainLabelEdits, flowSourceFromTypedSteps, seedTypeStepsForOpenAsText, seedTypeStepsForSkillBoard, seedTypeStepsForTemplate, sourceMatchesRoleLanes, stepsMatchingBoard, typedFlowTitle } from './boardToPlainSteps';
 import { plainStepsToDSL } from './plainSteps';
 import { TEMPLATES } from '../components/TemplatePicker/templates';
 import { flowToPlainSteps } from './flowToPlainSteps';
 import { parseDiagram } from './parser';
+import { renameNodeInSource } from '../utils/sourceText';
+import type { FlowNode } from '../store/types';
+import spikeOutput from '../../fixtures/type-to-flow/spike-output.json';
 
 describe('boardToPlainSteps (DT-AI-07 Load steps)', () => {
   const dsl = `diagram: flow
@@ -109,5 +112,49 @@ end Send
     for (const tpl of TEMPLATES.filter(entry => entry.id !== 'flow-ai-workflow')) {
       expect(seedTypeStepsForTemplate(tpl.id, tpl.dsl)).toBeNull();
     }
+  });
+});
+
+describe('skill-authored steps stay the source after a canvas tweak (#155)', () => {
+  const source = spikeOutput.mermaid;
+
+  it('leaves the skill source untouched while the typed steps still match', () => {
+    const steps = seedTypeStepsForSkillBoard('flow', source, true);
+    expect(steps).toBe(stepsMatchingBoard(source));
+    expect(flowSourceForPlainLabelEdits(source, steps!, steps!)).toBeNull();
+  });
+
+  it('reflects one renamed node in the typed steps and nowhere else', () => {
+    const steps = seedTypeStepsForSkillBoard('flow', source, true)!;
+    const node = parseDiagram(source).nodes.find(candidate => {
+      if (candidate.type !== 'flow') return false;
+      return (candidate as FlowNode).properties.label === 'Parse steps into ordered lines';
+    });
+    expect(node).toBeDefined();
+    const renamed = renameNodeInSource(source, node!, 'Read the ordered lines');
+    const after = stepsMatchingBoard(renamed);
+    expect(after).not.toBeNull();
+    const beforeLines = steps.split('\n');
+    const afterLines = after!.split('\n');
+    expect(afterLines).toHaveLength(beforeLines.length);
+    const changed = beforeLines.filter((line, index) => line !== afterLines[index]);
+    expect(changed).toEqual(['Parse steps into ordered lines']);
+    expect(afterLines).toContain('Read the ordered lines');
+    expect(flowSourceForPlainLabelEdits(renamed, after!, after!)).toBeNull();
+  });
+
+  it('renames one plain step in the skill source and leaves every other line', () => {
+    const steps = stepsMatchingBoard(source)!;
+    const edited = steps.replace('Parse steps into ordered lines', 'Read each ordered line');
+    const next = flowSourceForPlainLabelEdits(source, steps, edited);
+    expect(next).not.toBeNull();
+    expect(next!.startsWith('flowchart')).toBe(true);
+    expect(next).toContain('Read each ordered line');
+    expect(next).toContain('If a line is a decision?');
+    expect(stepsMatchingBoard(next!)).toBe(edited);
+    expect(flowSourceForPlainLabelEdits(source, steps, `${edited}\nExtra step`)).toBeNull();
+    const branch = steps.replace('Branch yes to next step and no toward end', 'Take the yes path');
+    expect(stepsMatchingBoard(flowSourceForPlainLabelEdits(source, steps, branch)!)).toBe(branch);
+    expect(flowSourceForPlainLabelEdits(source, steps, steps.replace('else Done', 'else Stop'))).toBeNull();
   });
 });

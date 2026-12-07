@@ -15,7 +15,7 @@ import { TypeTasksPreview } from './TypeTasksPreview';
 import { flowStepList, type FlowStep } from '../../parser/flowToPlainSteps';
 import { architectureWalkSequence } from '../../parser/architectureWalk';
 import { sequenceSourceCanWalk } from '../Sequence/sequenceWalk';
-import { plainStepsFromBoardSource, applyLoadedPlainSteps, flowSourceFromTypedSteps, sourceMatchesRoleLanes, typedFlowTitle } from '../../parser/boardToPlainSteps';
+import { plainStepsFromBoardSource, applyLoadedPlainSteps, flowSourceForPlainLabelEdits, flowSourceFromTypedSteps, sourceMatchesRoleLanes, stepsMatchingBoard, typedFlowTitle } from '../../parser/boardToPlainSteps';
 import { insertRolePrefix, type RolePrefixRole } from '../../parser/insertRolePrefix';
 import { nextShowStepsAfterBuild, statsFromPlainStepsDsl, buildFromStepsSuccessMessage } from './buildFromStepsPanel';
 import { AI_PROMPT_TEXT } from './aiPrompt';
@@ -90,7 +90,18 @@ export function DSLEditor() {
   const typeStepsSeed = useDiagramStore(s => s.typeStepsSeed);
   const clearTypeStepsSeed = useDiagramStore(s => s.clearTypeStepsSeed);
   const typeStepsFollowsCanvas = useDiagramStore(s => s.typeStepsFollowsCanvas);
+  const skillAuthored = useDiagramStore(s => s.skillAuthored);
   const didFocusTypedBlank = useRef(false);
+  // DSL last written from the type-steps box. Canvas→text skips that echo
+  // so a keystroke is not replaced by the serializer (including StrictMode's
+  // second effect run).
+  const stepsWroteDsl = useRef<string | null>(null);
+  // True only after the person edits Type steps. Canvas refreshes and the
+  // open-board seed must not be written back over the skill source.
+  const stepsEditedByUser = useRef(false);
+  // Text already in the box when the board becomes skill-authored is the
+  // skill input, not a later edit. Writing it back would replace the result.
+  const skillStepsArmed = useRef(false);
 
   // Apply a template seed like Load steps: writes the payload via
   // applyLoadedPlainSteps (opens the panel) and clears the one-shot signal.
@@ -142,6 +153,69 @@ export function DSLEditor() {
     setError,
     setSourceWarning,
   ]);
+
+  // A skill-authored flow keeps the same contract after it is open: the
+  // textarea is the source. Canvas writes (a renamed node, a new arrow)
+  // refresh that text. Typing writes the board only once the text differs
+  // from the steps already on the board, so the walk still sees the original source.
+  useEffect(() => {
+    if (!skillAuthored || diagramMode !== 'flow' || !showSteps || isReadOnlyShared) {
+      skillStepsArmed.current = false;
+      return;
+    }
+    if (!skillStepsArmed.current) {
+      skillStepsArmed.current = true;
+      stepsEditedByUser.current = false;
+      return;
+    }
+    if (!stepsEditedByUser.current) return;
+    const handle = window.setTimeout(() => {
+      if (!stepsEditedByUser.current) return;
+      const current = useDiagramStore.getState().dslText;
+      const previous = stepsMatchingBoard(current);
+      const next = previous
+        ? flowSourceForPlainLabelEdits(current, previous, stepsText)
+        : null;
+      if (!next) {
+        stepsEditedByUser.current = false;
+        return;
+      }
+      const result = applyBoardSource(next, 'flow');
+      if (!result.ok || result.kind !== 'diagram') return;
+      stepsWroteDsl.current = next;
+      stepsEditedByUser.current = false;
+      setDslText(next, false);
+      setParsedDiagram(result.parsed);
+      setDiagramMode(result.mode);
+      setError(null);
+      setSourceWarning(result.warnings.length > 0 ? result.warnings.join('\n') : null);
+    }, 120);
+    return () => window.clearTimeout(handle);
+  }, [
+    skillAuthored,
+    diagramMode,
+    showSteps,
+    stepsText,
+    isReadOnlyShared,
+    setDslText,
+    setParsedDiagram,
+    setDiagramMode,
+    setError,
+    setSourceWarning,
+  ]);
+
+  useEffect(() => {
+    if (!skillAuthored || diagramMode !== 'flow' || !showSteps || isReadOnlyShared) return;
+    if (dslText === stepsWroteDsl.current || stepsEditedByUser.current) return;
+    const payload = stepsMatchingBoard(dslText);
+    if (!payload) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setStepsText(prev => (prev === payload ? prev : payload));
+    });
+    return () => { cancelled = true; };
+  }, [skillAuthored, diagramMode, showSteps, dslText, isReadOnlyShared]);
 
   useEffect(() => {
     if (!typeStepsFollowsCanvas || !showSteps || didFocusTypedBlank.current) return;
@@ -530,6 +604,7 @@ Go live — milestone after Review`;
     const input = stepsInputRef.current;
     if (!input) return;
     const next = insertRolePrefix(stepsText, input.selectionStart, input.selectionEnd, role);
+    stepsEditedByUser.current = true;
     setStepsText(next.text);
     requestAnimationFrame(() => {
       input.focus();
@@ -764,7 +839,10 @@ Go live — milestone after Review`;
             ref={stepsInputRef}
             data-testid="type-steps-input"
             value={stepsText}
-            onChange={e => setStepsText(e.target.value)}
+            onChange={e => {
+              stepsEditedByUser.current = true;
+              setStepsText(e.target.value);
+            }}
             placeholder={STEPS_PLACEHOLDER}
             rows={4}
             className="w-full rounded border border-indigo-200 bg-white p-2 font-mono text-xs text-slate-800 focus:border-indigo-400 focus:outline-none"
