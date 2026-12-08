@@ -42,6 +42,12 @@ body {
   opacity: 0.4;
   transition: opacity 120ms ease;
 }
+/* #156 — current walk step, drawn so someone watching the board can see it. */
+.react-flow__node.walk-through-node-current {
+  outline: 4px solid #4f46e5;
+  outline-offset: 6px;
+}
+
 .react-flow__node:hover .flow-handle,
 .react-flow__node.selected .flow-handle,
 .react-flow__node .flow-handle.connectingfrom,

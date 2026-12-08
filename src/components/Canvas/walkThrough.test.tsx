@@ -202,11 +202,20 @@ describe('walk-through session (enter, next, prev, exit)', () => {
   });
 
   it('Left/Right arrow keys step and Esc exits', () => {
-    setup(FLOW_DSL);
+    const { container } = setup(FLOW_DSL);
     fireEvent.click(screen.getByTestId('walk-through'));
+
+    const first = container.querySelector('.walk-through-node-current') as HTMLElement;
+    expect(first).toHaveAttribute('data-walk-current', 'true');
+    expect(first.style.opacity).toBe('1');
+    expect(first.style.boxShadow).toContain('8px');
 
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     expect(screen.getByTestId('walk-through-caption')).toHaveTextContent('Step 2 of 6');
+    const second = container.querySelector('[data-walk-current="true"]') as HTMLElement;
+    expect(second.classList.contains('walk-through-node-current')).toBe(true);
+    expect(second).not.toBe(first);
+    expect(container.querySelectorAll('[data-walk-current="true"]')).toHaveLength(1);
 
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
@@ -772,6 +781,71 @@ describe('Shared read-only banner Walk through (DT-AI-23)', () => {
     expect(useDiagramStore.getState().walkThroughStep).toBeNull();
     expect(useDiagramStore.getState().isReadOnlyShared).toBe(true);
     expect(screen.getByTestId('shared-readonly-banner')).toBeInTheDocument();
+  });
+
+  it('walks a flow board for a watcher: keyboard moves the obvious step, source is one click away, and pin chrome stays away', async () => {
+    setSupabaseClientForTests(
+      mockSharedClient({
+        title: 'Shared AI Workflow',
+        mode: 'flow',
+        dslText: FLOW_DSL,
+      }),
+    );
+    window.history.replaceState({}, '', '/app/?share=tok_focus_156');
+
+    const { container } = render(<App />);
+    await screen.findByTestId('shared-readonly-banner');
+    expect(screen.getByTestId('editor-panel')).toBeVisible();
+    expect(screen.queryByTestId('walk-source-toggle')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('shared-walk-through'));
+    expect(screen.getByTestId('focused-walk')).toBeInTheDocument();
+    const caption = screen.getByTestId('walk-through-caption');
+    expect(caption).toHaveClass('text-lg');
+    expect(caption).toHaveTextContent('Step 1 of 6');
+    expect(caption).toHaveTextContent('Human ask');
+
+    const editor = screen.getByTestId('editor-panel');
+    expect(editor).toHaveAttribute('data-walk-source', 'closed');
+    expect(editor).not.toBeVisible();
+    const source = screen.getByTestId('walk-source-toggle');
+    expect(source).toHaveAccessibleName('Show source');
+
+    const first = container.querySelector('.walk-through-node-current') as HTMLElement;
+    expect(first).toHaveAttribute('data-walk-current', 'true');
+    expect(first.style.opacity).toBe('1');
+    expect(first.style.boxShadow).toContain('8px');
+    expect(container.querySelector('.react-flow__minimap')).toBeNull();
+
+    const firstId = first.getAttribute('data-id');
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(caption).toHaveTextContent('Step 2 of 6');
+    expect(caption).toHaveTextContent('Model');
+    const second = container.querySelector('[data-walk-current="true"]') as HTMLElement;
+    expect(second.getAttribute('data-id')).not.toBe(firstId);
+    expect(second.style.opacity).toBe('1');
+    expect(container.querySelector(`.react-flow__node[data-id="${firstId}"]`)?.getAttribute('style')).not.toContain('opacity: 1');
+
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(caption).toHaveTextContent('Step 1 of 6');
+    expect(container.querySelector('[data-walk-current="true"]')?.getAttribute('data-id')).toBe(firstId);
+
+    fireEvent.click(source);
+    expect(editor).toHaveAttribute('data-walk-source', 'open');
+    expect(editor).toBeVisible();
+    expect(screen.getByTestId('monaco-stub')).toBeVisible();
+    expect(source).toHaveAccessibleName('Hide source');
+
+    fireEvent.click(source);
+    expect(editor).not.toBeVisible();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('walk-through-overlay')).toBeNull();
+    expect(screen.queryByTestId('focused-walk')).toBeNull();
+    expect(screen.getByTestId('editor-panel')).toBeVisible();
+    expect(screen.getByTestId('editor-panel')).not.toHaveAttribute('data-walk-source');
+    expect(screen.queryByRole('button', { name: /^Pin\b/i })).toBeNull();
+    expect(screen.queryByText('Pin chrome')).toBeNull();
   });
 
   it.each([

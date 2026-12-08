@@ -53,6 +53,11 @@ import { sideFromHandleId } from './architectureHandleIds';
 /** DT-AI-21 — mid readable opacity for walk-through session-path trail nodes. */
 const WALK_TRAIL_NODE_OPACITY = 0.55;
 
+/** #156 — white gap plus a thick ring so a watcher can pick out the current step. */
+function watcherHalo(color: string): string {
+  return `0 0 0 3px #ffffff, 0 0 0 8px ${color}`;
+}
+
 const architectureNodeTypes = {
   service: ServiceNode,
   database: DatabaseNode,
@@ -111,7 +116,14 @@ function isEndedDragChange(change: NodeChange<Node>): change is NodeChange<Node>
   return change.type === 'position' && change.dragging === false && !!change.position;
 }
 
-function DiagramCanvasInternal() {
+interface DiagramCanvasProps {
+  /** #156 — flow walk fills the board for a watcher. Source stays one click away. */
+  focusedWalk?: boolean;
+  walkSourceOpen?: boolean;
+  onToggleWalkSource?: () => void;
+}
+
+function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, onToggleWalkSource }: DiagramCanvasProps) {
   const { parsedDiagram, diagramMode, setZoomLevel, setSelectedNode, dslText, setDslText, setParsedDiagram, setError, selectedNodeId, isReadOnlyShared } = useDiagramStore();
   const typeStepsFollowsCanvas = useDiagramStore(s => s.typeStepsFollowsCanvas);
   const iconStyle = useDiagramStore(s => s.iconStyle);
@@ -1064,13 +1076,31 @@ function DiagramCanvasInternal() {
     return nodes.map(n => {
       const isCurrent = n.id === walkCurrentId;
       const isTrail = walkTrailNodeIds.has(n.id);
+      const walkClass = isCurrent
+        ? 'walk-through-node-current'
+        : isTrail
+          ? 'walk-through-node-trail'
+          : '';
+      const className = [n.className, walkClass].filter(Boolean).join(' ');
       return {
         ...n,
-        className: isTrail ? 'walk-through-node-trail' : n.className,
+        className: className || undefined,
+        zIndex: isCurrent ? 20 : n.zIndex,
+        domAttributes: isCurrent
+          ? {
+              ...n.domAttributes,
+              'aria-current': 'step',
+              'data-walk-current': 'true',
+            } as Node['domAttributes']
+          : n.domAttributes,
         style: {
           ...n.style,
           opacity: isCurrent ? 1 : isTrail ? WALK_TRAIL_NODE_OPACITY : 0.15,
-          ...(isCurrent ? { boxShadow: `0 0 0 3px ${flowTokens.walk.highlight}`, borderRadius: 10 } : {}),
+          ...(isCurrent ? {
+            boxShadow: watcherHalo(flowTokens.walk.highlight),
+            borderRadius: 10,
+            zIndex: 20,
+          } : {}),
         },
       };
     });
@@ -1514,6 +1544,7 @@ function DiagramCanvasInternal() {
     <div
       className="w-full h-full overflow-hidden bg-white relative"
       data-canvas-target="primary"
+      data-testid={focusedWalk && walkActive ? 'focused-walk' : undefined}
       data-icon-style={iconStyleOnCanvas ? iconStyle : undefined}
       style={iconStyleOnCanvas && iconStyle === 'blueprint' ? { background: flowTokens.pane } : undefined}
     >
@@ -1629,6 +1660,9 @@ function DiagramCanvasInternal() {
             onExit={exitWalkThrough}
             onExportStep={exportCurrentStep}
             onExportWalk={() => exportWalkMp4()}
+            focused={focusedWalk}
+            sourceOpen={walkSourceOpen}
+            onToggleSource={focusedWalk ? onToggleWalkSource : undefined}
           />
         )}
         {archWalkActive && currentArchHop && (
@@ -1648,7 +1682,7 @@ function DiagramCanvasInternal() {
             <ZoomControls />
           </div>
         </Panel>
-        <MiniMap
+        {!focusedWalk && <MiniMap
           className="bg-white border border-slate-200 rounded shadow-md"
           nodeColor={(node) => {
             switch (node.type) {
@@ -1689,7 +1723,7 @@ function DiagramCanvasInternal() {
             }
           }}
           maskColor="rgba(15, 23, 42, 0.08)"
-        />
+        />}
       </ReactFlow>
       </StepNumberContext.Provider>
 
@@ -1719,7 +1753,7 @@ function DiagramCanvasInternal() {
       )}
 
       {/* Shape library palette */}
-      {!isReadOnlyShared && <ShapeLibrary />}
+      {!isReadOnlyShared && !focusedWalk && <ShapeLibrary />}
 
       {/* C4 Level Switcher (architecture mode, only when levels are present) */}
       {diagramMode !== 'flow' && (
@@ -1755,10 +1789,10 @@ function DiagramCanvasInternal() {
   );
 }
 
-export function DiagramCanvas() {
+export function DiagramCanvas(props: DiagramCanvasProps = {}) {
   return (
     <ReactFlowProvider>
-      <DiagramCanvasInternal />
+      <DiagramCanvasInternal {...props} />
     </ReactFlowProvider>
   );
 }
