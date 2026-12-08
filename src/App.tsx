@@ -447,6 +447,21 @@ function App() {
   const [showTaskPanel, setShowTaskPanel] = useState(true);
   const [showDelayImpactPanel, setShowDelayImpactPanel] = useState(false);
   const [showEditor, setShowEditor] = useState(true);
+  const walkThroughStep = useDiagramStore(s => s.walkThroughStep);
+  const walkFocused = view === 'editor' && diagramMode === 'flow' && walkThroughStep !== null;
+  const [walkSourceOpen, setWalkSourceOpen] = useState(false);
+  const [trackedWalk, setTrackedWalk] = useState(walkFocused);
+  if (trackedWalk !== walkFocused) {
+    setTrackedWalk(walkFocused);
+    setWalkSourceOpen(false);
+  }
+  const editorPanelRef = useRef<HTMLDivElement>(null);
+  const walkSourceClosed = walkFocused && !walkSourceOpen;
+  useEffect(() => {
+    if (!walkSourceClosed) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && editorPanelRef.current?.contains(active)) active.blur();
+  }, [walkSourceClosed]);
   const [ganttView, setGanttView] = useState<'timeline' | 'board'>('timeline');
   const [showResourcePanel, setShowResourcePanel] = useState(false);
   const [editorWidth, setEditorWidth] = useState(250);
@@ -1443,24 +1458,39 @@ function App() {
       >
         {/* Editor Panel - Resizable */}
         {showEditor && (!isMobile || mobileView === 'editor') && (
-          <div 
-            style={{ 
-              width: isMobile ? '100%' : editorWidth, 
-              minWidth: 300, 
+          <div
+            ref={editorPanelRef}
+            data-testid="editor-panel"
+            data-walk-source={walkFocused ? (walkSourceOpen ? 'open' : 'closed') : undefined}
+            inert={walkSourceClosed}
+            style={walkSourceClosed ? {
+              position: 'absolute',
+              left: -10000,
+              width: isMobile ? '100%' : Math.max(editorWidth, 300),
+              minWidth: 300,
+              maxWidth: 800,
+              height: '100%',
+              visibility: 'hidden',
+              pointerEvents: 'none',
+              display: 'flex',
+              flexDirection: 'column',
+            } : {
+              width: isMobile ? '100%' : editorWidth,
+              minWidth: 300,
               maxWidth: 800,
               height: '100%',
               minHeight: '100%',
               display: 'flex',
-              flexDirection: 'column'
-            }} 
+              flexDirection: 'column',
+            }}
             className="flex-shrink-0"
           >
             <DSLEditor />
           </div>
         )}
         
-        {/* Resize Handle - Hide on mobile */}
-        {!isMobile && showEditor && (
+        {/* Resize Handle - Hide on mobile and while the walk source is tucked away */}
+        {!isMobile && showEditor && !walkSourceClosed && (
           <div
             onMouseDown={handleMouseDown}
             className={`w-1.5 bg-gray-200 hover:bg-blue-400 cursor-col-resize flex items-center justify-center transition-colors group ${
@@ -1560,13 +1590,17 @@ function App() {
             ) : activeTab === 'sequence' ? (
               <SequenceCanvas />
             ) : (
-              <DiagramCanvas />
+              <DiagramCanvas
+                focusedWalk={walkFocused}
+                walkSourceOpen={walkSourceOpen}
+                onToggleWalkSource={() => setWalkSourceOpen(open => !open)}
+              />
             )}
           </div>
         </div>
         
         {/* Side Panel - shared across all tabs, including Gantt */}
-        {activePanel !== 'none' && !(activePanel === 'properties' && (activeTab === 'gantt' || activeTab === 'sequence')) && (
+        {activePanel !== 'none' && !walkFocused && !(activePanel === 'properties' && (activeTab === 'gantt' || activeTab === 'sequence')) && (
           <div className="w-80 flex-shrink-0 border-l border-gray-200 bg-white">
             {activePanel === 'properties' && <PropertiesPanel />}
             {activePanel === 'import' && <ImportPanel onImport={handleCSVImport} />}
