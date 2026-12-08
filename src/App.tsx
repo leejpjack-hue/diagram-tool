@@ -467,7 +467,7 @@ function App() {
   // later parse of that same native text (a collapse should stick).
   const expandedMermaidConversion = useRef<string | null>(null);
   
-  const { exportPNG, exportJPG, exportSVG, exportPDF, exportJSON, exportCSV } = useExport();
+  const { exportPNG, exportJPG, exportSVG, exportPDF, exportJSON, exportCSV, exportWalkMp4 } = useExport();
   const toast = useToast();
 
   // Parse Gantt DSL when it changes. Invalid source keeps the last good plan.
@@ -1130,6 +1130,16 @@ function App() {
     else if (format === 'csv') exportCSV();
   };
 
+  const handleExportWalk = async () => {
+    try {
+      const exported = await exportWalkMp4();
+      if (exported) toast.success('Exported walk as MP4');
+    } catch (error) {
+      console.error('Export failed:', error);
+      toast.error(error instanceof Error ? error.message : 'Export failed. Please try again.');
+    }
+  };
+
   const handleCSVImport = (rows: SimpleCSVRow[], filename: string) => {
     const diagram = csvToDiagram(rows, filename);
     setParsedDiagram(diagram);
@@ -1560,7 +1570,7 @@ function App() {
           <div className="w-80 flex-shrink-0 border-l border-gray-200 bg-white">
             {activePanel === 'properties' && <PropertiesPanel />}
             {activePanel === 'import' && <ImportPanel onImport={handleCSVImport} />}
-            {activePanel === 'export' && <ExportPanel onExport={handleExport} />}
+            {activePanel === 'export' && <ExportPanel onExport={handleExport} onExportWalk={() => void handleExportWalk()} />}
           </div>
         )}
         

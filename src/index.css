@@ -3,6 +3,15 @@
 
 @import "tailwindcss";
 
+/* Saturday walk MP4 captions. Subset covers the checked-in Japanese script. */
+@font-face {
+  font-family: "Noto Sans JP";
+  src: url("./walk-mp4/NotoSansJP-saturday-subset.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* Tailwind v4: tell the JIT where to look for class names */
 @source "../index.html";
 @source "../app/index.html";

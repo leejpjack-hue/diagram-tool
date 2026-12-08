@@ -5,6 +5,9 @@ import type { DiagramNode } from '../store/types';
 import { buildBoardDocument, EXPORT_WATERMARK, showStepNumbersForStorage } from './boardFormat';
 import type { BoardMode } from './boardManager';
 import { ICON_STYLES, iconStyleForStorage } from '../components/Canvas/iconStyles';
+import { captionFontEmbedCss } from '../walk-mp4/captionFontCss';
+import { captureWalkFrames } from '../walk-mp4/captureWalkFrames';
+import { canvasesFromShots, encodeCanvasesToMp4 } from '../walk-mp4/encodeWalkMp4';
 
 /** Local download name. A walk step is appended only while step-through is on. */
 export function exportFileName(
@@ -17,6 +20,14 @@ export function exportFileName(
   const cleanTitle = (title || 'diagram').toLowerCase().replace(/[^a-z0-9]/g, '-');
   const stepPart = walkStep === null ? '' : `-step-${walkStep + 1}`;
   return `${cleanTitle}-${mode}${stepPart}-${date}.${format}`;
+}
+
+let walkMp4Busy = false;
+
+/** Local walk movie. The step number stays out of the name; the file is the whole walk. */
+export function exportWalkFileName(title: string, mode: string, date: string): string {
+  const cleanTitle = (title || 'diagram').toLowerCase().replace(/[^a-z0-9]/g, '-');
+  return `${cleanTitle}-${mode}-walk-${date}.mp4`;
 }
 
 export const useExport = () => {
@@ -36,7 +47,7 @@ export const useExport = () => {
 
   const walkChrome = () => document.querySelectorAll<HTMLElement>('.walk-through-chrome');
 
-  const hideControls = () => {
+  const hideControls = (keepWalkCaption = false) => {
     const minimap = document.querySelector('.react-flow__minimap') as HTMLElement;
     const controls = document.querySelector('.react-flow__controls') as HTMLElement;
     const attribution = document.querySelector('.react-flow__attribution') as HTMLElement;
@@ -44,9 +55,15 @@ export const useExport = () => {
     if (minimap) minimap.style.display = 'none';
     if (controls) controls.style.display = 'none';
     if (attribution) attribution.style.display = 'none';
-    // Step-through chrome sits inside the flow capture target. Hide it so the
-    // file is the current stepped diagram, then restore it with the controls.
-    walkChrome().forEach(el => { el.style.display = 'none'; });
+    // Still exports hide the whole step-through chrome. A walk movie keeps the
+    // caption and hides the buttons plus the zoom panel.
+    if (keepWalkCaption) {
+      document.querySelectorAll<HTMLElement>('.walk-through-controls, .walk-export-hide').forEach(el => {
+        el.style.display = 'none';
+      });
+    } else {
+      walkChrome().forEach(el => { el.style.display = 'none'; });
+    }
   };
 
   const showControls = () => {
@@ -58,6 +75,9 @@ export const useExport = () => {
     if (controls) controls.style.display = 'flex';
     if (attribution) attribution.style.display = 'block';
     walkChrome().forEach(el => { el.style.display = ''; });
+    document.querySelectorAll<HTMLElement>('.walk-through-controls, .walk-export-hide').forEach(el => {
+      el.style.display = '';
+    });
   };
 
   const getCanvas = () =>
@@ -71,6 +91,7 @@ export const useExport = () => {
     encoder: typeof toPng | typeof toJpeg,
     pixelRatio: number,
     backgroundColor: string,
+    options?: { keepWalkCaption?: boolean; fontEmbedCSS?: string },
   ): Promise<string | null> => {
     const canvas = getCanvas();
     if (!canvas) {
@@ -79,15 +100,22 @@ export const useExport = () => {
     }
 
     try {
-      hideControls();
+      hideControls(options?.keepWalkCaption === true);
       // Wait a bit for DOM to update
       await new Promise(resolve => setTimeout(resolve, 100));
       // skipFonts: html-to-image otherwise scans every document stylesheet to
       // inline @font-face rules, which throws SecurityError/SyntaxError on
       // cross-origin sheets (Google Fonts, the Monaco CDN CSS) and spams the
       // console. The canvas fonts (Inter) are already loaded in the page, so
-      // foreignObject rasterization still renders them correctly.
-      return await encoder(canvas, { backgroundColor, pixelRatio, quality: 0.95, skipFonts: true });
+      // foreignObject rasterization still renders them correctly. Walk MP4
+      // passes fontEmbedCSS for the local Japanese subset only.
+      return await encoder(canvas, {
+        backgroundColor,
+        pixelRatio,
+        quality: 0.95,
+        skipFonts: true,
+        ...(options?.fontEmbedCSS ? { fontEmbedCSS: options.fontEmbedCSS } : {}),
+      });
     } finally {
       showControls();
     }
@@ -310,6 +338,32 @@ export const useExport = () => {
     downloadCSV(rows, 'csv');
   };
 
+  const exportWalkMp4 = async (): Promise<boolean> => {
+    if (walkMp4Busy) return false;
+    walkMp4Busy = true;
+    try {
+      const fontEmbedCSS = await captionFontEmbedCss();
+      const shots = await captureWalkFrames(() => captureCanvas(
+        toPng,
+        2,
+        exportBackground ?? '#FDFDFD',
+        { keepWalkCaption: true, fontEmbedCSS },
+      ));
+      const bytes = await encodeCanvasesToMp4(await canvasesFromShots(shots));
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' }));
+      const { parsedDiagram: liveDiagram, diagramMode: liveMode } = useDiagramStore.getState();
+      const date = new Date().toISOString().split('T')[0];
+      triggerDownload(url, exportWalkFileName(liveDiagram?.title || 'diagram', liveMode, date));
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      return true;
+    } catch (error) {
+      console.error('Export failed:', error);
+      throw error instanceof Error ? error : new Error('Export failed. Please try again.');
+    } finally {
+      walkMp4Busy = false;
+    }
+  };
+
   return {
     exportPNG,
     exportJPG,
@@ -317,6 +371,7 @@ export const useExport = () => {
     exportPDF,
     exportJSON,
     exportCSV,
+    exportWalkMp4,
   };
 };
 

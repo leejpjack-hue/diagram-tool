@@ -46,6 +46,7 @@ import { LayoutDirectionContext } from './layoutDirection';
 import { Position } from '@xyflow/react';
 import { addConnectionDSL, updateFlowEdgeDSL } from '../../utils/connectDSL';
 import { useExport } from '../../utils/useExport';
+import { saturdayCaptionFontFamily } from '../../walk-mp4/saturdayJpCaptions';
 import { computeConnectionRouting, flowRoutingBox, sidesForConnection } from './connectionRouting';
 import { sideFromHandleId } from './architectureHandleIds';
 
@@ -762,11 +763,12 @@ function DiagramCanvasInternal() {
   // nodes, edges, positions, DSL and undo history are untouched.
   const walkThroughStep = useDiagramStore(s => s.walkThroughStep);
   const walkThroughStack = useDiagramStore(s => s.walkThroughStack);
+  const walkCaptionOverride = useDiagramStore(s => s.walkCaptionOverride);
   const setWalkThroughStep = useDiagramStore(s => s.setWalkThroughStep);
   const pushWalkThroughStep = useDiagramStore(s => s.pushWalkThroughStep);
   const popWalkThroughStep = useDiagramStore(s => s.popWalkThroughStep);
   const exitWalkThrough = useDiagramStore(s => s.exitWalkThrough);
-  const { exportPNG, exportSVG, exportPDF } = useExport();
+  const { exportPNG, exportSVG, exportPDF, exportWalkMp4 } = useExport();
   const exportCurrentStep = (format: WalkStepExportFormat) => {
     if (format === 'png') void exportPNG();
     else if (format === 'svg') void exportSVG();
@@ -1019,8 +1021,13 @@ function DiagramCanvasInternal() {
   // Keep the current step in view (pan/fit) on large boards.
   useEffect(() => {
     if (!walkCurrentId) return;
-    fitView({ nodes: [{ id: walkCurrentId }], padding: 0.8, maxZoom: 1, duration: 300 });
-  }, [walkCurrentId, fitView]);
+    fitView({
+      nodes: [{ id: walkCurrentId }],
+      padding: 0.8,
+      maxZoom: 1,
+      duration: walkCaptionOverride ? 0 : 300,
+    });
+  }, [walkCurrentId, fitView, walkCaptionOverride]);
 
   useEffect(() => {
     if (!currentArchHop) return;
@@ -1615,10 +1622,13 @@ function DiagramCanvasInternal() {
               if (choice && choice.index >= 0) pushWalkThroughStep(choice.index);
             }}
             pathText={walkCopyPathText}
+            captionText={walkCaptionOverride ?? undefined}
+            captionFontFamily={walkCaptionOverride ? saturdayCaptionFontFamily() : undefined}
             onPrev={popWalkThroughStep}
             onNext={() => pushWalkThroughStep(Math.min(walkSteps.length - 1, walkIndex + 1))}
             onExit={exitWalkThrough}
             onExportStep={exportCurrentStep}
+            onExportWalk={() => exportWalkMp4()}
           />
         )}
         {archWalkActive && currentArchHop && (
@@ -1633,7 +1643,7 @@ function DiagramCanvasInternal() {
             onExit={exitWalkThrough}
           />
         )}
-        <Panel position="bottom-left" className="!m-4 !ml-16">
+        <Panel position="bottom-left" className="walk-export-hide !m-4 !ml-16">
           <div className="bg-white/95 backdrop-blur-md rounded-lg shadow-md border border-slate-200 p-2">
             <ZoomControls />
           </div>

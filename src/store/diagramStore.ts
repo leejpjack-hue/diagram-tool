@@ -74,6 +74,8 @@ interface DiagramStore {
   // Next or Choose, cleared when a walk session starts/ends.
   walkThroughStep: number | null;
   walkThroughStack: number[];
+  /** Set while a walk MP4 is recording so the overlay shows that step's caption. */
+  walkCaptionOverride: string | null;
   enterWalkThrough: () => void;
   setWalkThroughStep: (step: number) => void;
   pushWalkThroughStep: (step: number) => void;
@@ -323,7 +325,8 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
 
   walkThroughStep: null,
   walkThroughStack: [],
-  enterWalkThrough: () => set({ walkThroughStep: 0, walkThroughStack: [] }),
+  walkCaptionOverride: null,
+  enterWalkThrough: () => set({ walkThroughStep: 0, walkThroughStack: [], walkCaptionOverride: null }),
   setWalkThroughStep: (step) => set({ walkThroughStep: step }),
   // DT-AI-19: Next/Choose record where the walk came from so Prev follows the
   // path actually taken, not the board's topological order.
@@ -347,7 +350,7 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
       const prev = stack.pop()!;
       return { walkThroughStep: prev, walkThroughStack: stack };
     }),
-  exitWalkThrough: () => set({ walkThroughStep: null, walkThroughStack: [] }),
+  exitWalkThrough: () => set({ walkThroughStep: null, walkThroughStack: [], walkCaptionOverride: null }),
   
   // Undo/Redo implementation. History stores full snapshots, including the
   // live one at historyIndex, so one style or text edit is a single step

@@ -1,16 +1,29 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { flowStepList } from '../../parser/flowToPlainSteps';
+import { useDiagramStore } from '../../store/diagramStore';
 
 type ExportFormat = 'png' | 'svg' | 'jpg' | 'pdf' | 'json' | 'csv';
 
 interface ExportPanelProps {
   onExport: (format: ExportFormat, quality?: number) => void;
+  onExportWalk: () => void;
 }
 
 const RASTER_FORMATS: ExportFormat[] = ['png', 'jpg', 'pdf'];
 
-export function ExportPanel({ onExport }: ExportPanelProps) {
+export function ExportPanel({ onExport, onExportWalk }: ExportPanelProps) {
   const [selectedFormat, setSelectedFormat] = useState<ExportFormat>('png');
   const [quality, setQuality] = useState(3);
+  const diagramMode = useDiagramStore(s => s.diagramMode);
+  const parsedDiagram = useDiagramStore(s => s.parsedDiagram);
+  const walkAvailable = useMemo(() => {
+    if (diagramMode !== 'flow' || !parsedDiagram) return false;
+    try {
+      return flowStepList(parsedDiagram).length > 0;
+    } catch {
+      return false;
+    }
+  }, [diagramMode, parsedDiagram]);
 
   const handleExport = () => {
     onExport(selectedFormat, quality);
@@ -159,6 +172,21 @@ export function ExportPanel({ onExport }: ExportPanelProps) {
             </select>
           </div>
         )}
+
+        <button
+          type="button"
+          data-testid="export-walk-mp4"
+          aria-label="Export walk as MP4"
+          disabled={!walkAvailable}
+          title={walkAvailable ? 'Download a walk movie on this device' : 'Export walk as MP4 works on Flow boards.'}
+          onClick={onExportWalk}
+          className="w-full rounded-lg border-2 border-indigo-200 bg-indigo-50 px-3 py-3 text-left font-bold text-indigo-800 hover:border-indigo-300 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Export walk as MP4
+          <span className="mt-0.5 block text-xs font-normal text-indigo-700">
+            Steps the walk in order and downloads an MP4 on this device. Japanese captions play when the board matches the Saturday script.
+          </span>
+        </button>
 
         {/* Export Button */}
         <button
