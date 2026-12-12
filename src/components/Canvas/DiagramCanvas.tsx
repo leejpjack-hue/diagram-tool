@@ -41,7 +41,7 @@ import { ArchitectureStepEdge } from './ArchitectureStepEdge';
 import { NO_STEP_NUMBERS, StepNumberContext } from './stepNumberContext';
 import { withStepNumber } from './stepNumberSlot';
 import { LoopEdge } from './LoopEdge';
-import { isUpstreamEdge } from './loopEdge';
+import { gutterSideForReturn, isUpstreamEdge } from './loopEdge';
 import { CARD_FRAME, CARD_ACCENT, CARD_POSTER } from './cardFlowTheme';
 import { CardEdge } from './CardEdge';
 import { getHelperLines, type HelperLineResult } from './helperLines';
@@ -554,8 +554,8 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         const flowAxis: 'TB' | 'LR' = (parsedDiagram.lanes?.length ?? 0) > 0 || isLR ? 'LR' : 'TB';
         const from = initialNodes.find(node => node.id === edge.from)?.position;
         const to = initialNodes.find(node => node.id === edge.to)?.position;
-        if (!isUpstreamEdge(from, to, flowAxis)) return edge;
-        const side = flowAxis === 'LR' ? 'top' as const : 'left' as const;
+        const side = gutterSideForReturn(from, to, flowAxis);
+        if (!side) return edge;
         return { ...edge, sourceSide: side, targetSide: side };
       }),
       diagramMode === 'flow'

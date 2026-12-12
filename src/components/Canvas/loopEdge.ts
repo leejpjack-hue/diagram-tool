@@ -45,6 +45,19 @@ export function loopReturnPath(
   return { path, labelX: channel, labelY: (sy + ty) / 2, channel };
 }
 
+/**
+ * Side a return arrow should use so it stays in the gutter and does not take
+ * a slot on the forward face. Undefined when the edge is not a return.
+ */
+export function gutterSideForReturn(
+  source: { x: number; y: number } | undefined,
+  target: { x: number; y: number } | undefined,
+  axis: 'TB' | 'LR',
+): 'left' | 'top' | undefined {
+  if (!isUpstreamEdge(source, target, axis)) return undefined;
+  return axis === 'LR' ? 'top' : 'left';
+}
+
 /** Target sits clearly upstream of source along the flow axis. */
 export function isUpstreamEdge(
   source: { x: number; y: number } | undefined,

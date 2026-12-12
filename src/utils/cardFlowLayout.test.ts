@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { Position } from '@xyflow/react';
+import { cardLabelShift } from '../components/Canvas/cardEdgeAttach';
+import { gutterSideForReturn } from '../components/Canvas/loopEdge';
 import { parseDiagram } from '../parser/parser';
 import { cardNodeBox, forwardEdges, layoutCardFlow, measureCardInner } from './cardFlowLayout';
 
@@ -70,6 +73,65 @@ describe('layoutCardFlow — pasted MOA path', () => {
     const leftmost = Math.min(s.x, j.x, p.x, t.x, r.x, f.x);
     expect(leftmost).toBeGreaterThanOrEqual(64);
     expect(t.x).toBe(leftmost);
+  });
+
+  it('lifts the stepped ok and hard labels clear of the crossbar and keeps tool beside the drop', () => {
+    const { nodes, positions, parsed } = moaModel();
+    const center = (id: string) => {
+      const pos = positions.get(id)!;
+      const box = cardNodeBox(nodes.find(node => node.id === id)!.type);
+      return { x: pos.x + box.w / 2, y: pos.y + box.h / 2 };
+    };
+    const labelOf = (from: string, to: string) => parsed.edges.find(edge => edge.from === from && edge.to === to)!.label!;
+    const s = center('s');
+    const j = center('j');
+    const t = center('t');
+    const r = center('r');
+
+    expect(Math.abs(s.x - j.x)).toBeLessThan(6);
+    const tool = cardLabelShift({
+      sourceX: s.x,
+      sourceY: s.y,
+      targetX: j.x,
+      targetY: j.y,
+      sourcePosition: Position.Bottom,
+      targetPosition: Position.Top,
+      label: labelOf('s', 'j'),
+    });
+    expect(tool.y).toBe(0);
+    expect(tool.x).not.toBe(0);
+
+    for (const [from, to, source, target] of [
+      ['j', 't', j, t],
+      ['j', 'r', j, r],
+    ] as const) {
+      expect(Math.abs(source.x - target.x)).toBeGreaterThanOrEqual(6);
+      const shift = cardLabelShift({
+        sourceX: source.x,
+        sourceY: source.y,
+        targetX: target.x,
+        targetY: target.y,
+        sourcePosition: Position.Bottom,
+        targetPosition: Position.Top,
+        label: labelOf(from, to),
+      });
+      expect(shift).toEqual({ x: 0, y: -22 });
+      const crossbarY = (source.y + target.y) / 2;
+      expect(crossbarY + shift.y + 8).toBeLessThan(crossbarY);
+    }
+
+    const flatOk = cardLabelShift({
+      sourceX: r.x,
+      sourceY: r.y,
+      targetX: t.x,
+      targetY: t.y,
+      sourcePosition: Position.Left,
+      targetPosition: Position.Right,
+      label: labelOf('r', 't'),
+    });
+    expect(flatOk).toEqual({ x: 0, y: -22 });
+    expect(gutterSideForReturn(t, s, 'TB')).toBe('left');
+    expect(gutterSideForReturn(s, j, 'TB')).toBeUndefined();
   });
 
   it('strips Mermaid quotes from edge labels', () => {

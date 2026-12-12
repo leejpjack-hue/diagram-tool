@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isUpstreamEdge, loopReturnPath } from './loopEdge';
+import { gutterSideForReturn, isUpstreamEdge, loopReturnPath } from './loopEdge';
 
 const source = { x: 400, y: 340, width: 160, height: 64 };
 const target = { x: 400, y: 100, width: 160, height: 64 };
@@ -46,6 +46,12 @@ describe('loop return routing (DT-AI-25)', () => {
     expect(inset.channel).toBe(plain.channel);
     expect(inset.path.startsWith('M 402 ')).toBe(true);
     expect(inset.path.endsWith('H 402')).toBe(true);
+  });
+
+  it('keeps a top-to-bottom return on the left and a left-to-right return above', () => {
+    expect(gutterSideForReturn({ x: 96, y: 520 }, { x: 206, y: 40 }, 'TB')).toBe('left');
+    expect(gutterSideForReturn({ x: 206, y: 40 }, { x: 206, y: 280 }, 'TB')).toBeUndefined();
+    expect(gutterSideForReturn({ x: 540, y: 220 }, { x: 100, y: 220 }, 'LR')).toBe('top');
   });
 
   it('treats an upward or leftward target as upstream and ignores forward edges', () => {
