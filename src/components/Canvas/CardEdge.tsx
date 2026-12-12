@@ -19,7 +19,8 @@ function labelShift(
   const dx = targetX - sourceX;
   const dy = targetY - sourceY;
   const word = label.trim().toLowerCase();
-  const reach = Math.max(36, word.length * 4);
+  // Half the painted word, plus a gap, so the letters sit beside the stroke.
+  const reach = Math.max(24, word.length * 7.4) / 2 + 14;
   if (word === 'no') {
     return { x: sourceX + 136 - labelX, y: sourceY - 18 - labelY };
   }
@@ -27,12 +28,12 @@ function labelShift(
     return { x: 78, y: 0 };
   }
   if (Math.abs(dy) >= Math.abs(dx)) {
-    let side = dy > 0 ? -1 : 1;
+    let side = 1;
     if (word === 'yes') side = 1;
     else if (Math.abs(dx) >= 12) side = dx < 0 ? -1 : 1;
     return { x: side * reach, y: 0 };
   }
-  return { x: 0, y: -16 };
+  return { x: 0, y: -22 };
 }
 
 export function CardEdge({
@@ -97,7 +98,7 @@ export function CardEdge({
         <EdgeLabelRenderer>
           <div
             className="nodrag nopan"
-            data-card-edge-label=""
+            data-card-edge-label={String(label)}
             style={{
               position: 'absolute',
               transform: `translate(-50%, -50%) translate(${labelX + shift.x}px, ${labelY + shift.y}px)`,
@@ -106,8 +107,10 @@ export function CardEdge({
               fontSize,
               fontWeight: 500,
               lineHeight: 1,
+              whiteSpace: 'nowrap',
               pointerEvents: 'all',
               background: 'transparent',
+              zIndex: 5,
             }}
           >
             {label}

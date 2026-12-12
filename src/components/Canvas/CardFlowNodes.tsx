@@ -322,12 +322,17 @@ function PlanCircles({ nodeData, face, tokens, selected, data }: CardNodeProps) 
   );
 }
 
-/** Card look for the decision diamond: lock glyph centred, question beside it. */
+/**
+ * Card decision diamond. The title sits in the wide middle of the diamond,
+ * clear of the points where arrows arrive. A lock with no title is only used
+ * when the node has nothing to say.
+ */
 export const CardDecisionNode = memo(({ data, selected }: NodeProps) => {
   const nodeData = data as unknown as FlowNodeData;
   const iconStyle = useDiagramStore(s => s.iconStyle) as IconStyleId;
   const face = resolveFace(iconStyle, { ...nodeData, nodeType: nodeData.nodeType ?? 'decision' }, 'diamond');
   const tokens = ICON_STYLES[iconStyle];
+  const title = nodeData.label?.trim();
   return (
     <div className="relative" data-card-node="decision" data-style-kind={face.kind} style={{ width: 120, height: 120 }}>
       <div
@@ -341,24 +346,28 @@ export const CardDecisionNode = memo(({ data, selected }: NodeProps) => {
           outlineOffset: selected ? tokens.selection.offset : undefined,
         }}
       />
-      <div className="absolute inset-0 flex items-center justify-center" style={{ color: face.color }}>
-        <StyleIcon name={face.icon} size={20} strokeWidth={1.75} decorative cardGlyph />
-      </div>
-      {nodeData.label && (
+      {title ? (
         <div
-          data-card-part="decision-question"
-          style={{
-            position: 'absolute',
-            left: 132,
-            top: 28,
-            whiteSpace: 'nowrap',
-            fontFamily: MONO_FONT,
-            fontSize: 11,
-            fontWeight: 700,
-            color: CARD_INK.dark,
-          }}
+          className="absolute flex items-center justify-center text-center"
+          style={{ left: 22, right: 22, top: 36, bottom: 36, pointerEvents: 'none' }}
         >
-          {nodeData.label}
+          <div
+            data-card-part="decision-title"
+            style={{
+              color: face.labelColor,
+              fontFamily: face.fontFamily,
+              fontWeight: 650,
+              fontSize: 12.5,
+              lineHeight: 1.15,
+              maxWidth: 78,
+            }}
+          >
+            {title}
+          </div>
+        </div>
+      ) : (
+        <div className="absolute inset-0 flex items-center justify-center" style={{ color: face.color }}>
+          <StyleIcon name={face.icon} size={20} strokeWidth={1.75} decorative cardGlyph />
         </div>
       )}
       <FlowHandles accent={face.borderColor} slots={readFlowHandleSlots(data)} />
