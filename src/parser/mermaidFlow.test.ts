@@ -76,6 +76,14 @@ describe('mermaidFlowToDSL → parseDiagram', () => {
     const parsed = parseDiagram('flowchart LR\n  A -- submits --> B');
     expect(parsed.edges.find(e => e.from === 'a' && e.to === 'b')?.label).toBe('submits');
   });
+
+  it('drops Mermaid quotes around an edge label', () => {
+    const parsed = parseDiagram(`flowchart TB
+  S["S Driver"] -->|"tool"| J["Jev"]
+  J -->|"ok"| T["Run tool"]`);
+    expect(parsed.edges.find(e => e.from === 's' && e.to === 'j')?.label).toBe('tool');
+    expect(parsed.edges.find(e => e.from === 'j' && e.to === 't')?.label).toBe('ok');
+  });
 });
 
 describe('mermaid position pins', () => {

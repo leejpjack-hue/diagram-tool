@@ -134,15 +134,22 @@ function readNode(s: string, i: number, lineNo: number): { node: NodeDef; end: n
 // Returns the label (if any), whether it's a no-arrow line, and the end index.
 const PIPE_LINK_RE = /^\s*(<?[-.=]{1,}[-.=]*[->ox]?>?|-{2,3}|={2,3}|-\.->|-\.-)\s*(?:\|([^|]*)\|)?\s*/;
 
+function cleanEdgeLabel(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  // Mermaid writes |'tool'| — the quotes are delimiters, not part of the word.
+  const stripped = stripQuotes(raw.trim());
+  return stripped.length > 0 ? stripped : undefined;
+}
+
 function readLink(s: string, i: number): { label?: string; end: number } | null {
   // Inline-label form first: `-- text -->`, `== text ==>`, `-. text .->`
   const inline = /^\s*(--|==|-\.)\s+([^|]+?)\s+(-{2,3}>?|={2,3}>?|\.-?->?)\s*/.exec(s.slice(i));
   if (inline) {
-    return { label: inline[2].trim(), end: i + inline[0].length };
+    return { label: cleanEdgeLabel(inline[2]), end: i + inline[0].length };
   }
   const m = PIPE_LINK_RE.exec(s.slice(i));
   if (!m || m[0].trim() === '') return null;
-  return { label: m[2]?.trim() || undefined, end: i + m[0].length };
+  return { label: cleanEdgeLabel(m[2]), end: i + m[0].length };
 }
 
 interface Edge { from: string; to: string; label?: string; }

@@ -24,18 +24,24 @@ export interface LoopReturnGeometry {
 
 const RETURN_GAP = 40;
 
-export function loopReturnPath(source: NodeBox, target: NodeBox, axis: 'TB' | 'LR'): LoopReturnGeometry {
+export function loopReturnPath(
+  source: NodeBox,
+  target: NodeBox,
+  axis: 'TB' | 'LR',
+  /** Pull both ends onto the node so a diamond point is not left short of the stroke. */
+  endInset = 0,
+): LoopReturnGeometry {
   if (axis === 'LR') {
     const channel = Math.min(source.y, target.y) - RETURN_GAP;
     const sx = source.x + source.width / 2;
     const tx = target.x + target.width / 2;
-    const path = `M ${sx} ${source.y} V ${channel} H ${tx} V ${target.y}`;
+    const path = `M ${sx} ${source.y + endInset} V ${channel} H ${tx} V ${target.y + endInset}`;
     return { path, labelX: (sx + tx) / 2, labelY: channel, channel };
   }
   const channel = Math.min(source.x, target.x) - RETURN_GAP;
   const sy = source.y + source.height / 2;
   const ty = target.y + target.height / 2;
-  const path = `M ${source.x} ${sy} H ${channel} V ${ty} H ${target.x}`;
+  const path = `M ${source.x + endInset} ${sy} H ${channel} V ${ty} H ${target.x + endInset}`;
   return { path, labelX: channel, labelY: (sy + ty) / 2, channel };
 }
 

@@ -28,6 +28,7 @@ import { ICON_STYLES, resolveStyleEdge } from './iconStyles';
 import { useDiagramStore } from '../../store/diagramStore';
 import type { FlowNode, C4Level, ServiceNode as ServiceNodeType, CloudNode as CloudNodeType, ClassNode as ClassNodeType, AnnotationNode as AnnotationNodeType } from '../../store/types';
 import { calculateAutoLayout, resolveGroupOverlaps } from '../../utils/autoLayout';
+import { cardNodeBox, layoutCardFlow, measureCardInner } from '../../utils/cardFlowLayout';
 import { setReverseDSL, setReverseMermaidDSL } from '../../utils/flowDSL';
 import { applyCanvasPins, setGroupPin } from '../../utils/pinUtils';
 import { applyBoardSource, renameNodeInSource, visibleNodeLabel } from '../../utils/sourceText';
@@ -336,8 +337,18 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         return [...laneBandNodes, ...flowReactNodes, ...annotationNodes];
       }
 
-      // No lanes: stack along the active layout axis.
-      // TB → vertical column; LR → horizontal row.
+      // No lanes: an unpinned Card flow takes the ranked layout so a side
+      // branch stays off the arrows under the node above it. Every other
+      // style keeps the column (TB) or row (LR). Pins still win.
+      const cardLayout = iconStyle === 'card' && !parsedDiagram.pins
+        ? layoutCardFlow(
+            parsedDiagram.nodes
+              .filter(n => n.type !== 'annotation')
+              .map(node => ({ id: node.id, type: flowNodeFor(node).type })),
+            parsedDiagram.edges.map(edge => ({ from: edge.from, to: edge.to })),
+            layoutDirection,
+          )
+        : null;
       let yOffset = 100;
       let xOffset = 100;
       const flowReactNodes = parsedDiagram.nodes
@@ -345,11 +356,15 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         .map((node) => {
           const { type, data } = flowNodeFor(node);
           const pin = parsedDiagram.pins?.[node.id];
+          const laid = cardLayout?.get(node.id);
           let x: number;
           let y: number;
           if (pin) {
             x = pin.x;
             y = pin.y;
+          } else if (laid) {
+            x = laid.x;
+            y = laid.y;
           } else if (isLR) {
             x = xOffset;
             y = 220;
@@ -527,14 +542,27 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
       // Render groups first so they sit behind the actual component nodes.
       return [...groupNodes, ...archNodes];
     }
-  }, [parsedDiagram, diagramMode, c4Level, drillParent, layoutDirection, isLR, directionalNodeProps, onGroupResize]);
+  }, [parsedDiagram, diagramMode, c4Level, drillParent, layoutDirection, isLR, directionalNodeProps, onGroupResize, iconStyle]);
 
   const architectureRouting = useMemo(
     () => computeConnectionRouting(
-      parsedDiagram?.edges ?? [],
+      (parsedDiagram?.edges ?? []).map(edge => {
+        // A return already drawn in the gutter must not take a slot on the
+        // forward side. That slot was pushing `tool` off S Driver's bottom point.
+        if (!parsedDiagram || iconStyle !== 'card' || parsedDiagram.pins || diagramMode !== 'flow') return edge;
+        if (edge.sourceSide && edge.targetSide) return edge;
+        const flowAxis: 'TB' | 'LR' = (parsedDiagram.lanes?.length ?? 0) > 0 || isLR ? 'LR' : 'TB';
+        const from = initialNodes.find(node => node.id === edge.from)?.position;
+        const to = initialNodes.find(node => node.id === edge.to)?.position;
+        if (!isUpstreamEdge(from, to, flowAxis)) return edge;
+        const side = flowAxis === 'LR' ? 'top' as const : 'left' as const;
+        return { ...edge, sourceSide: side, targetSide: side };
+      }),
       diagramMode === 'flow'
         ? initialNodes.map(node => {
-            const box = flowRoutingBox(node.type);
+            const box = iconStyle === 'card' && !parsedDiagram?.pins
+              ? cardNodeBox(node.type)
+              : flowRoutingBox(node.type);
             return box ? { ...node, width: box.w, height: box.h } : node;
           })
         : initialNodes,
@@ -542,7 +570,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
       // result / next step arrow pair draws as two parallel arrows.
       { sharedSideSlots: diagramMode === 'flow' && iconStyle === 'card' },
     ),
-    [diagramMode, parsedDiagram, initialNodes, iconStyle],
+    [diagramMode, parsedDiagram, initialNodes, iconStyle, isLR],
   );
 
   const routedNodes = useMemo((): Node[] => {
@@ -777,8 +805,9 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         );
         const sourceNode = initialNodes.find(item => item.id === edge.source);
         const targetNode = initialNodes.find(item => item.id === edge.target);
-        const sourceBox = flowRoutingBox(sourceNode?.type);
-        const targetBox = flowRoutingBox(targetNode?.type);
+        const fittedCard = iconStyle === 'card' && !parsedDiagram.pins;
+        const sourceBox = fittedCard ? cardNodeBox(sourceNode?.type) : flowRoutingBox(sourceNode?.type);
+        const targetBox = fittedCard ? cardNodeBox(targetNode?.type) : flowRoutingBox(targetNode?.type);
         const sourcePos = nodePos.get(edge.source);
         const targetPos = nodePos.get(edge.target);
         if (!hasTwin && sourcePos && targetPos) {
@@ -1581,6 +1610,21 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
     persistCanvasPositions(positions);
   }, [parsedDiagram, diagramMode, nodes, persistCanvasPositions]);
 
+  // An unpinned Card flow hugs the diagram. A pinned Card board (the sample
+  // poster) keeps the authored frame.
+  const fittedCardInner = useMemo(() => {
+    if (!cardFrame || parsedDiagram?.pins || (parsedDiagram?.lanes?.length ?? 0) > 0) return null;
+    const graph = initialNodes.filter(node => node.type !== 'annotation' && node.type !== 'swimlane');
+    if (graph.length === 0) return null;
+    return measureCardInner(graph);
+  }, [cardFrame, parsedDiagram, initialNodes]);
+  const cardFrameWidth = fittedCardInner
+    ? fittedCardInner.width + CARD_FRAME.padding * 2
+    : CARD_POSTER.width;
+  const cardFrameHeight = fittedCardInner
+    ? fittedCardInner.height + CARD_FRAME.padding * 2
+    : CARD_POSTER.height;
+
   if (!parsedDiagram) {
     return (
       <div className="w-full h-full flex items-center justify-center bg-canvas-white">
@@ -1604,8 +1648,8 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
       data-card-frame={cardFrame ? '' : undefined}
       style={cardFrame
         ? {
-            width: CARD_POSTER.width,
-            height: CARD_POSTER.height,
+            width: cardFrameWidth,
+            height: cardFrameHeight,
             boxSizing: 'border-box',
             background: CARD_FRAME.mat,
             padding: CARD_FRAME.padding,
@@ -1633,7 +1677,11 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
       <StepNumberContext.Provider value={stepNumbers}>
       <ReactFlow
         style={cardFrame
-          ? { background: CARD_FRAME.panel, borderRadius: CARD_FRAME.panelRadius }
+          ? {
+              background: CARD_FRAME.panel,
+              borderRadius: CARD_FRAME.panelRadius,
+              ...(fittedCardInner ? { width: fittedCardInner.width, height: fittedCardInner.height } : {}),
+            }
           : iconStyleOnCanvas && iconStyle === 'blueprint' ? { background: flowTokens.pane } : undefined}
         nodes={displayNodes}
         edges={displayEdges}

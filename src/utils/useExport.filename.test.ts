@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exportFileName, exportWalkFileName } from './useExport';
+import { exportFileName, exportWalkFileName, isExportChrome } from './useExport';
 
 describe('exportFileName', () => {
   it('keeps the existing name when step-through is off', () => {
@@ -21,5 +21,21 @@ describe('exportFileName', () => {
     expect(exportWalkFileName('Flowchart', 'flow', '2026-12-08')).toBe(
       'flowchart-flow-walk-2026-12-08.mp4',
     );
+  });
+});
+
+describe('isExportChrome', () => {
+  const node = (token: string) => ({ classList: { contains: (name: string) => name === token } });
+
+  it('hides the zoom control and the React Flow editor chrome', () => {
+    expect(isExportChrome(node('walk-export-hide'))).toBe(true);
+    expect(isExportChrome(node('react-flow__controls'))).toBe(true);
+    expect(isExportChrome(node('react-flow__minimap'))).toBe(true);
+    expect(isExportChrome(node('react-flow__node'))).toBe(false);
+  });
+
+  it('keeps the walk caption when a movie asks for it', () => {
+    expect(isExportChrome(node('walk-through-chrome'), true)).toBe(false);
+    expect(isExportChrome(node('walk-through-chrome'), false)).toBe(true);
   });
 });

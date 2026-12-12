@@ -40,6 +40,14 @@ describe('loop return routing (DT-AI-25)', () => {
     expect(lr.path).toContain(`V ${lr.channel}`);
   });
 
+  it('can pull both ends onto the node without moving the return channel', () => {
+    const plain = loopReturnPath(source, target, 'TB');
+    const inset = loopReturnPath(source, target, 'TB', 2);
+    expect(inset.channel).toBe(plain.channel);
+    expect(inset.path.startsWith('M 402 ')).toBe(true);
+    expect(inset.path.endsWith('H 402')).toBe(true);
+  });
+
   it('treats an upward or leftward target as upstream and ignores forward edges', () => {
     expect(isUpstreamEdge(source, target, 'TB')).toBe(true);
     expect(isUpstreamEdge(target, source, 'TB')).toBe(false);

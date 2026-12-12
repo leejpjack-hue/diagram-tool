@@ -24,6 +24,19 @@ export function exportFileName(
 
 let walkMp4Busy = false;
 
+/** Editor chrome that must not appear in a PNG, SVG, JPEG, or PDF export. */
+export function isExportChrome(node: unknown, keepWalkCaption = false): boolean {
+  if (!node || typeof node !== 'object') return false;
+  const classList = (node as { classList?: { contains?: (token: string) => boolean } }).classList;
+  if (!classList || typeof classList.contains !== 'function') return false;
+  if (classList.contains('walk-export-hide')) return true;
+  if (classList.contains('react-flow__controls')) return true;
+  if (classList.contains('react-flow__minimap')) return true;
+  if (classList.contains('react-flow__attribution')) return true;
+  if (!keepWalkCaption && classList.contains('walk-through-chrome')) return true;
+  return false;
+}
+
 /** Local walk movie. The step number stays out of the name; the file is the whole walk. */
 export function exportWalkFileName(title: string, mode: string, date: string): string {
   const cleanTitle = (title || 'diagram').toLowerCase().replace(/[^a-z0-9]/g, '-');
@@ -55,10 +68,13 @@ export const useExport = () => {
     if (minimap) minimap.style.display = 'none';
     if (controls) controls.style.display = 'none';
     if (attribution) attribution.style.display = 'none';
-    // Still exports hide the whole step-through chrome. A walk movie keeps the
-    // caption and hides the buttons plus the zoom panel.
+    // Zoom and other editor chrome leave every export. A walk movie still
+    // keeps the caption; a still hides the whole step-through chrome.
+    document.querySelectorAll<HTMLElement>('.walk-export-hide').forEach(el => {
+      el.style.display = 'none';
+    });
     if (keepWalkCaption) {
-      document.querySelectorAll<HTMLElement>('.walk-through-controls, .walk-export-hide').forEach(el => {
+      document.querySelectorAll<HTMLElement>('.walk-through-controls').forEach(el => {
         el.style.display = 'none';
       });
     } else {
@@ -114,6 +130,7 @@ export const useExport = () => {
         pixelRatio,
         quality: 0.95,
         skipFonts: true,
+        filter: node => !isExportChrome(node, options?.keepWalkCaption === true),
         ...(options?.fontEmbedCSS ? { fontEmbedCSS: options.fontEmbedCSS } : {}),
       });
     } finally {
