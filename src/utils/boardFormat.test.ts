@@ -281,7 +281,7 @@ describe('public portable board format', () => {
     };
     expect(schemaBoard.required).not.toContain('iconStyle');
     expect(schemaBoard.required).not.toContain('showStepNumbers');
-    expect(schemaBoard.properties.iconStyle.enum).toEqual(['clean', 'line', 'bold', 'blueprint']);
+    expect(schemaBoard.properties.iconStyle.enum).toEqual(['clean', 'line', 'bold', 'blueprint', 'card']);
     expect(schemaBoard.properties.iconStyle.default).toBe('clean');
     expect((schemaBoard.properties.iconStyle as { description?: string }).description).toMatch(/Architecture/);
     expect((schemaBoard.properties.iconStyle as { description?: string }).description).toMatch(/Sequence/);

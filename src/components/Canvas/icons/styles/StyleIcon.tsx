@@ -21,6 +21,8 @@ interface StyleIconProps {
   role?: 'human' | 'model' | 'tool' | 'check';
   kind?: string;
   decorative?: boolean;
+  /** Card poster glyph. Keeps the same icon name for tests. */
+  cardGlyph?: boolean;
 }
 
 export function StyleIcon({
@@ -34,6 +36,7 @@ export function StyleIcon({
   role,
   kind,
   decorative = false,
+  cardGlyph = false,
 }: StyleIconProps) {
   // Scale the stroke into viewBox units so a 16px glyph really is 1.75px.
   const sw = strokeWidth * (24 / size);
@@ -53,7 +56,7 @@ export function StyleIcon({
       style={{ color, flexShrink: 0, display: 'block' }}
     >
       {!decorative && label ? <title>{label}</title> : null}
-      <IconPaths name={name} stroke={stroke} sw={sw} fill={fill} filled={filled} mark={markColor} />
+      <IconPaths name={name} stroke={stroke} sw={sw} fill={fill} filled={filled} mark={markColor} cardGlyph={cardGlyph} />
     </svg>
   );
 }
@@ -65,6 +68,7 @@ function IconPaths({
   fill,
   filled,
   mark,
+  cardGlyph = false,
 }: {
   name: StyleIconName | ArchIconName;
   stroke: string;
@@ -72,7 +76,16 @@ function IconPaths({
   fill: string;
   filled: boolean;
   mark?: string;
+  cardGlyph?: boolean;
 }) {
+  if (cardGlyph && name === 'wrench') {
+    return (
+      <>
+        <circle cx="15" cy="8.5" r="4.2" fill="none" stroke={stroke} strokeWidth={sw} />
+        <path d="M12.1 11.4 5.5 19" fill="none" stroke={stroke} strokeWidth={sw} strokeLinecap="round" />
+      </>
+    );
+  }
   const common = {
     stroke,
     strokeWidth: sw,
@@ -137,6 +150,21 @@ function IconPaths({
       return <polygon {...common} points="6 3 20 12 6 21 6 3" />;
     case 'square':
       return <rect {...common} x="3" y="3" width="18" height="18" rx="2" />;
+    case 'cpu':
+      return (
+        <>
+          <rect {...common} x="4" y="4" width="16" height="16" rx="2" />
+          <rect {...common} x="9" y="9" width="6" height="6" />
+          <path {...common} fill="none" d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2" />
+        </>
+      );
+    case 'lock':
+      return (
+        <>
+          <rect {...common} x="4" y="11" width="16" height="10" rx="2" />
+          <path {...common} fill="none" d="M8 11V7a4 4 0 0 1 8 0v4" />
+        </>
+      );
     case 'server':
       return (
         <>

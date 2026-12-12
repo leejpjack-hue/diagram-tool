@@ -3,6 +3,7 @@ import Editor, { type OnMount } from '@monaco-editor/react';
 import { useDiagramStore } from '../../store/diagramStore';
 import { installDiagramDslTestHook } from '../../utils/devTestHook';
 import { applyBoardSource, toDslSource, toMermaidSource } from '../../utils/sourceText';
+import { applyAiFlowDefaultStyle } from '../../utils/aiFlowStyle';
 import { plainStepsToDSL } from '../../parser/plainSteps';
 import { plainArchitectureToDSL, plainPartsFromBoardSource, typePartsSuccessMessage } from '../../parser/plainArchitecture';
 import { plainSequenceToMermaid, plainMessagesFromBoardSource, typeMessagesSuccessMessage } from '../../parser/plainSequence';
@@ -70,6 +71,21 @@ export function DSLEditor() {
   // setValue/executeEdits fires onChange. Ignore that echo while we replace
   // pasted Mermaid with the converted native DSL.
   const applyingConversion = useRef(false);
+  // DT-STYLE-02: set by a real paste into the Monaco source (capture phase, so
+  // it runs before the editor consumes the event). A pasted AI reply that
+  // parses as a flow takes the Card style; hand typing never sets it.
+  const sourcePasted = useRef(false);
+  const editorWrapRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = editorWrapRef.current;
+    if (!el) return;
+    const onPaste = () => { sourcePasted.current = true; };
+    el.addEventListener('paste', onPaste, true);
+    return () => el.removeEventListener('paste', onPaste, true);
+  }, []);
+  // DT-STYLE-02: same signal for the Type steps box — a pasted AI reply built
+  // with Build board also takes the Card default.
+  const stepsPasted = useRef(false);
   // DT-AI-08: textarea ref so role-prefix buttons can read the caret/selection.
   const stepsInputRef = useRef<HTMLTextAreaElement | null>(null);
   const openTypeSteps = useCallback(() => setShowSteps(true), []);
@@ -262,10 +278,16 @@ else Flag for review`;
         setDiagramMode(result.mode);
         setParsedDiagram(null);
       }
+      // DT-STYLE-02: a pasted AI reply that lands as a flow takes the Card
+      // style, unless a style was already picked or saved. One paste, one use.
+      if (sourcePasted.current && result.kind === 'diagram' && result.mode === 'flow') {
+        applyAiFlowDefaultStyle();
+      }
     } else {
       setError(result.error);
       setSourceWarning(null);
     }
+    sourcePasted.current = false;
     setLoading(false);
   }, [diagramMode, setDiagramMode, setDslText, setParsedDiagram, setError, setSourceWarning, setLoading]);
 
@@ -301,6 +323,12 @@ else Flag for review`;
       // DT-AI-11: keep panel open; DT-AI-13: success toast with step→node count (+ roles).
       setShowSteps(prev => nextShowStepsAfterBuild(prev, 'success'));
       applySource(dsl);
+      // DT-STYLE-02: an AI reply pasted into Type steps and built with
+      // Build board takes the Card default on a fresh flow board.
+      if (stepsPasted.current) {
+        stepsPasted.current = false;
+        applyAiFlowDefaultStyle();
+      }
       // DT-AI-16: offer Walk through on the success toast when the freshly
       // built board has steps to walk (same flowStepList rule that enables the
       // toolbar control). Re-read the store because the walkSteps memo above
@@ -839,6 +867,7 @@ Go live — milestone after Review`;
             ref={stepsInputRef}
             data-testid="type-steps-input"
             value={stepsText}
+            onPaste={() => { stepsPasted.current = true; }}
             onChange={e => {
               stepsEditedByUser.current = true;
               setStepsText(e.target.value);
@@ -1086,7 +1115,7 @@ Go live — milestone after Review`;
       )}
 
       <div className="editor-content" style={{ flex: '1 1 auto', minHeight: '400px', display: 'flex', flexDirection: 'column' }}>
-        <div style={{ flex: 1, width: '100%', minHeight: '400px' }}>
+        <div ref={editorWrapRef} style={{ flex: 1, width: '100%', minHeight: '400px' }}>
           <Editor
             height="100%"
             width="100%"

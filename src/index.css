@@ -3,6 +3,21 @@
 
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Card Inter";
+  src: url("./fonts/Inter-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "Card Inter";
+  src: url("./fonts/Inter-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}
+
 /* Saturday walk MP4 captions. Subset covers the checked-in Japanese script. */
 @font-face {
   font-family: "Noto Sans JP";
@@ -53,5 +68,18 @@ body {
 .react-flow__node .flow-handle.connectingfrom,
 .react-flow__node .flow-handle.connectingto,
 .react-flow__node .flow-handle.connectionindicator {
+  opacity: 1;
+}
+
+[data-icon-style="card"] .react-flow__node .flow-handle,
+[data-icon-style="card"] .react-flow__node .flow-handle.connectionindicator {
+  opacity: 0;
+  box-shadow: none;
+}
+
+[data-icon-style="card"] .react-flow__node:hover .flow-handle,
+[data-icon-style="card"] .react-flow__node.selected .flow-handle,
+[data-icon-style="card"] .react-flow__node .flow-handle.connectingfrom,
+[data-icon-style="card"] .react-flow__node .flow-handle.connectingto {
   opacity: 1;
 }

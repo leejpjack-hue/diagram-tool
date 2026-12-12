@@ -42,13 +42,49 @@ export function LoopEdge({
   const sourceNode = useInternalNode(source);
   const targetNode = useInternalNode(target);
   const layout = useLayoutDirection();
-  const hinted = (data as { axis?: 'TB' | 'LR' } | undefined)?.axis;
-  const axis = hinted ?? (layout === 'LR' ? 'LR' : 'TB');
+  const hinted = (data as { axis?: 'TB' | 'LR'; verticalLabel?: boolean; labelBeside?: boolean } | undefined);
+  const axis = hinted?.axis ?? (layout === 'LR' ? 'LR' : 'TB');
   const { path, labelX, labelY } = loopReturnPath(
     boxFrom(sourceNode, sourceX, sourceY),
     boxFrom(targetNode, targetX, targetY),
     axis,
   );
+  // DT-STYLE-02: on a Card board the return-path caption runs up the channel
+  // like the sample (rotated, mono, no pill background).
+  if (hinted?.verticalLabel && label) {
+    const fill = (labelStyle as { fill?: string } | undefined)?.fill ?? '#334155';
+    const beside = hinted?.labelBeside === true;
+    const textX = beside && axis === 'TB' ? labelX + 22 : labelX;
+    const textY = beside && axis === 'LR' ? labelY + 22 : labelY;
+    return (
+      <>
+        <BaseEdge
+          id={id}
+          path={path}
+          style={style}
+          markerEnd={markerEnd}
+          markerStart={markerStart}
+          interactionWidth={interactionWidth}
+        />
+        <text
+          data-testid="loop-edge-vertical-label"
+          transform={`rotate(-90 ${textX} ${textY})`}
+          x={textX}
+          y={textY}
+          textAnchor="middle"
+          dominantBaseline="central"
+          style={{
+            fill,
+            fontFamily: "'JetBrains Mono', monospace",
+            fontSize: 12.5,
+            fontWeight: 700,
+          }}
+        >
+          {label}
+        </text>
+      </>
+    );
+  }
   return (
     <BaseEdge
       id={id}

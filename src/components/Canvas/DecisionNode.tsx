@@ -8,10 +8,12 @@ import { faceBoxShadow, ICON_STYLES, resolveFace, type IconStyleId } from './ico
 import { FlowGlyph } from './FlowGlyph';
 import { FlowHandles } from './FlowHandles';
 import { readFlowHandleSlots } from './connectionRouting';
+import { CardDecisionNode } from './CardFlowNodes';
 
 export const DecisionNode = memo((props: NodeProps) => {
   const iconStyle = useDiagramStore(s => s.iconStyle);
   if (iconStyle === 'clean') return <CleanDecisionNode {...props} />;
+  if (iconStyle === 'card') return <CardDecisionNode {...props} />;
   return <StyledDecisionNode {...props} iconStyle={iconStyle} />;
 });
 

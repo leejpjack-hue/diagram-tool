@@ -41,6 +41,8 @@ import { NO_STEP_NUMBERS, StepNumberContext } from './stepNumberContext';
 import { withStepNumber } from './stepNumberSlot';
 import { LoopEdge } from './LoopEdge';
 import { isUpstreamEdge } from './loopEdge';
+import { CARD_FRAME, CARD_ACCENT, CARD_POSTER } from './cardFlowTheme';
+import { CardEdge } from './CardEdge';
 import { getHelperLines, type HelperLineResult } from './helperLines';
 import { LayoutDirectionContext } from './layoutDirection';
 import { Position } from '@xyflow/react';
@@ -68,7 +70,7 @@ const architectureNodeTypes = {
   annotation: AnnotationNode,
 };
 
-const flowEdgeTypes = { loop: LoopEdge, archStep: ArchitectureStepEdge };
+const flowEdgeTypes = { loop: LoopEdge, archStep: ArchitectureStepEdge, card: CardEdge };
 
 const flowNodeTypes = {
   flow: withStepNumber(ProcessNode),
@@ -130,8 +132,10 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
   const showStepNumbers = useDiagramStore(s => s.showStepNumbers);
   const flowTokens = ICON_STYLES[iconStyle];
   const iconStyleOnCanvas = diagramMode === 'flow' || diagramMode === 'architecture';
+  // DT-STYLE-02: Card draws a thick warm mat around a near-white warm panel.
+  const cardFrame = iconStyleOnCanvas && iconStyle === 'card';
   const [renameDraft, setRenameDraft] = useState<string | null>(null);
-  const { getZoom, fitView } = useReactFlow();
+  const { getZoom, fitView, setViewport } = useReactFlow();
   const [c4Level, setC4Level] = useState<C4Level | 'all'>('all');
   // When the user clicks a parent node, we filter to its direct children.
   // drillParent stores the parent id; null means no drill is active.
@@ -534,8 +538,11 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
             return box ? { ...node, width: box.w, height: box.h } : node;
           })
         : initialNodes,
+      // DT-STYLE-02: Card shares one slot sequence per side so the sample's
+      // result / next step arrow pair draws as two parallel arrows.
+      { sharedSideSlots: diagramMode === 'flow' && iconStyle === 'card' },
     ),
-    [diagramMode, parsedDiagram, initialNodes],
+    [diagramMode, parsedDiagram, initialNodes, iconStyle],
   );
 
   const routedNodes = useMemo((): Node[] => {
@@ -685,7 +692,14 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
           label?: string;
         };
         const dslStroke = parsedDiagram.edges.find(item => item.id === base.id)?.color;
-        const stroke = dslStroke || tokens.edge.color;
+        // DT-STYLE-02: Card keeps an explicit DSL colour, remaps the semantic
+        // branch colours onto the card palette (sage yes, coral no), and only
+        // then falls back to the style edge colour.
+        const branch = branchColor(edge.label);
+        const branchMapped = iconStyle === 'card' && branch && !dslStroke
+          ? (branch === '#16a34a' ? CARD_ACCENT.yes : CARD_ACCENT.no)
+          : null;
+        const stroke = dslStroke || branchMapped || tokens.edge.color;
         return {
           ...edge,
           type: tokens.edge.route === 'step' ? 'step' : tokens.edge.route === 'smoothstep' ? 'smoothstep' : edge.type,
@@ -695,20 +709,18 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
             ...(tokens.edge.dash ? { strokeDasharray: tokens.edge.dash } : {}),
           },
           labelStyle: {
-            fill: tokens.edge.labelColor,
+            fill: branchMapped ?? tokens.edge.labelColor,
             fontWeight: 700,
-            fontSize: 11,
+            fontSize: iconStyle === 'card' ? 13 : 11,
             fontFamily: "'JetBrains Mono', monospace",
           },
           labelBgStyle: {
             fill: tokens.edge.labelBg,
             fillOpacity: 0.97,
-            stroke,
-            strokeOpacity: 0.35,
-            strokeWidth: 1,
+            ...(iconStyle === 'card' ? {} : { stroke, strokeOpacity: 0.35, strokeWidth: 1 }),
           },
           labelBgPadding: [6, 8] as [number, number],
-          labelBgBorderRadius: 999,
+          labelBgBorderRadius: iconStyle === 'card' ? 6 : 999,
           markerEnd: {
             type: tokens.edge.marker === 'open' ? MarkerType.Arrow : MarkerType.ArrowClosed,
             color: stroke,
@@ -753,11 +765,44 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
       };
     }).map(edge => {
       if (diagramMode !== 'flow') return edge;
+      // DT-STYLE-02: on a Card board, a short straight return between two
+      // vertically aligned nodes (the sample's "adds a step" arrow) stays a
+      // direct edge instead of swinging onto the return channel. A
+      // bidirectional pair (the sample's result / next step arrows) draws as
+      // two parallel straight arrows for the same reason.
+      if (iconStyle === 'card' && flowAxis === 'TB') {
+        const source = parsedDiagram.edges.find(item => item.id === edge.id);
+        const hasTwin = source !== undefined && parsedDiagram.edges.some(
+          item => item.from === source.to && item.to === source.from && item.id !== source.id,
+        );
+        const sourceNode = initialNodes.find(item => item.id === edge.source);
+        const targetNode = initialNodes.find(item => item.id === edge.target);
+        const sourceBox = flowRoutingBox(sourceNode?.type);
+        const targetBox = flowRoutingBox(targetNode?.type);
+        const sourcePos = nodePos.get(edge.source);
+        const targetPos = nodePos.get(edge.target);
+        if (!hasTwin && sourcePos && targetPos) {
+          const sourceCx = sourcePos.x + (sourceBox?.w ?? 170) / 2;
+          const targetCx = targetPos.x + (targetBox?.w ?? 170) / 2;
+          const rise = sourcePos.y - targetPos.y;
+          if (Math.abs(sourceCx - targetCx) < 48 && rise < 280) return edge;
+        }
+        if (hasTwin) return edge;
+      }
       if (!isUpstreamEdge(nodePos.get(edge.source), nodePos.get(edge.target), flowAxis)) return edge;
       return {
         ...edge,
         type: 'loop',
-        data: { loop: true, axis: flowAxis },
+        data: { loop: true, axis: flowAxis, ...(iconStyle === 'card' ? { verticalLabel: true } : {}) },
+      };
+    }).map(edge => {
+      if (iconStyle !== 'card' || diagramMode !== 'flow') return edge;
+      const route = edge.type === 'loop' ? 'loop' : edge.type === 'straight' ? 'straight' : 'smoothstep';
+      return {
+        ...edge,
+        type: 'card',
+        labelShowBg: false,
+        data: { ...(edge.data as object), route },
       };
     });
   }, [parsedDiagram, diagramMode, c4Level, drillParent, architectureRouting, iconStyle, flowTokens, initialNodes, isLR]);
@@ -1018,6 +1063,14 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
     if (total === 0) exitWalkThrough();
     else if (walkThroughStep >= total) setWalkThroughStep(total - 1);
   }, [walkThroughStep, walkSteps, archHops, diagramMode, exitWalkThrough, setWalkThroughStep]);
+
+  useEffect(() => {
+    if (!cardFrame) return;
+    const id = window.requestAnimationFrame(() => {
+      setViewport({ x: 0, y: 0, zoom: 1 });
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [cardFrame, parsedDiagram, setViewport]);
 
   // A new blank flow from Home: keep the typed steps in frame. Cap the zoom so
   // a short flow is not enlarged to the canvas maximum before nodes are measured.
@@ -1542,11 +1595,23 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
   return (
     <LayoutDirectionContext.Provider value={layoutDirection}>
     <div
-      className="w-full h-full overflow-hidden bg-white relative"
+      className={cardFrame
+        ? 'relative overflow-hidden'
+        : 'w-full h-full overflow-hidden bg-white relative'}
       data-canvas-target="primary"
       data-testid={focusedWalk && walkActive ? 'focused-walk' : undefined}
       data-icon-style={iconStyleOnCanvas ? iconStyle : undefined}
-      style={iconStyleOnCanvas && iconStyle === 'blueprint' ? { background: flowTokens.pane } : undefined}
+      data-card-frame={cardFrame ? '' : undefined}
+      style={cardFrame
+        ? {
+            width: CARD_POSTER.width,
+            height: CARD_POSTER.height,
+            boxSizing: 'border-box',
+            background: CARD_FRAME.mat,
+            padding: CARD_FRAME.padding,
+            borderRadius: CARD_FRAME.frameRadius,
+          }
+        : iconStyleOnCanvas && iconStyle === 'blueprint' ? { background: flowTokens.pane } : undefined}
     >
       {renameDraft !== null && selectedNodeId && (
         <div className="absolute top-4 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-indigo-200 bg-white px-3 py-2 shadow-md">
@@ -1567,7 +1632,9 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
       )}
       <StepNumberContext.Provider value={stepNumbers}>
       <ReactFlow
-        style={iconStyleOnCanvas && iconStyle === 'blueprint' ? { background: flowTokens.pane } : undefined}
+        style={cardFrame
+          ? { background: CARD_FRAME.panel, borderRadius: CARD_FRAME.panelRadius }
+          : iconStyleOnCanvas && iconStyle === 'blueprint' ? { background: flowTokens.pane } : undefined}
         nodes={displayNodes}
         edges={displayEdges}
         // DT-AI-14 / DT-SAVE-01: walk-through and shared view are read-only —
@@ -1594,15 +1661,19 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         connectionLineStyle={{ stroke: '#6366f1', strokeWidth: 2, strokeDasharray: '6 4' }}
         panActivationKeyCode={null}
         fitViewOptions={{ padding: 0.2 }}
-        onInit={instance => { instance.fitView({ padding: 0.2 }); }}
+        onInit={instance => {
+          if (cardFrame) instance.setViewport({ x: 0, y: 0, zoom: 1 });
+          else instance.fitView({ padding: 0.2 });
+        }}
+        proOptions={cardFrame ? { hideAttribution: true } : undefined}
+        defaultViewport={cardFrame ? { x: 0, y: 0, zoom: 1 } : { x: 0, y: 0, zoom: 0.8 }}
         attributionPosition="bottom-left"
         minZoom={0.1}
         maxZoom={4}
-        defaultViewport={{ x: 0, y: 0, zoom: 0.8 }}
       >
         {iconStyleOnCanvas && flowTokens.grid ? (
           <Background color={flowTokens.grid.color} gap={flowTokens.grid.gap} variant={BackgroundVariant.Lines} />
-        ) : (
+        ) : cardFrame ? null : (
           <Background color="#CBD5E1" gap={25} variant={BackgroundVariant.Dots} />
         )}
         {(helperLines.horizontal !== undefined || helperLines.vertical !== undefined) && (
@@ -1766,9 +1837,11 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
 
       {/* Color-coded role legend at the top of the canvas. Mirrors the
           chip strip from the Diagram Kit reference — process / service /
-          data / decision. Architecture mode only. */}
+          data / decision. Architecture mode only. Hidden on Card boards
+          (DT-STYLE-02): the poster is self-labelled and the pills would
+          cover its titles. */}
       {diagramMode !== 'flow' && <ColorLegend />}
-      {diagramMode === 'flow' && <FlowStyleLegend />}
+      {diagramMode === 'flow' && iconStyle !== 'card' && <FlowStyleLegend />}
 
       {/* Drill-down breadcrumb (architecture mode, only when drilled in) */}
       {diagramMode !== 'flow' && drillParent && (

@@ -549,6 +549,61 @@ node B {
       expect(parseRole('role: systemrole')).toBeUndefined();
     });
   });
+
+  describe('DT-STYLE-02 card infographic fields', () => {
+    const parseProps = (block: string) => {
+      const dsl = `
+diagram: flow
+title: Card sample
+
+A -> B
+
+node A {
+  label: Tool
+  ${block}
+}
+node B {
+  label: Next
+}
+`;
+      const result = parseDiagram(dsl);
+      const a = result.nodes.find(n => n.id === 'a');
+      if (!a || a.type !== 'flow') throw new Error('flow node a missing');
+      return a.properties;
+    };
+
+    it('parses calls, filled, and dot counts', () => {
+      const props = parseProps('type: calls\ncalls: 6\nfilled: 2\ndot: 3');
+      expect(props.nodeType).toBe('calls');
+      expect(props.calls).toBe(6);
+      expect(props.filled).toBe(2);
+      expect(props.dot).toBe(3);
+    });
+
+    it('parses meter value and fill percentage', () => {
+      const props = parseProps('type: meter\nvalue: "38.51k"\nfill: 45');
+      expect(props.nodeType).toBe('meter');
+      expect(props.value).toBe('38.51k');
+      expect(props.fill).toBe(45);
+    });
+
+    it('parses a takeaway tone and rejects unknown tones', () => {
+      expect(parseProps('type: takeaway\ntone: bad').tone).toBe('bad');
+      expect(parseProps('type: takeaway\ntone: good').tone).toBe('good');
+      expect(parseProps('type: takeaway\ntone: meh').tone).toBeUndefined();
+    });
+
+    it('parses a comma list of saved-plan circle states', () => {
+      expect(parseProps('type: plan\nplan: filled, filled, dashed, open, open').plan)
+        .toBe('filled,filled,dashed,open,open');
+    });
+
+    it('parses every new infographic node type through type:', () => {
+      for (const kind of ['columnhead', 'caption', 'divider', 'calls', 'meter', 'takeaway', 'citation', 'plan'] as const) {
+        expect(parseProps(`type: ${kind}`).nodeType).toBe(kind);
+      }
+    });
+  });
 });
 
 describe('lane names', () => {

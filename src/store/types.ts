@@ -74,7 +74,17 @@ export type FlowNodeKind =
   | 'eventmessage'
   // BPMN subprocess (collapsed = drillable; expanded = inline)
   | 'subprocesscollapsed'
-  | 'subprocessexpanded';
+  | 'subprocessexpanded'
+  // DT-STYLE-02: Card-style infographic parts an AI-drawn flow can declare.
+  // Other styles render them as the plain process box; Card paints each one.
+  | 'columnhead'
+  | 'caption'
+  | 'divider'
+  | 'calls'
+  | 'meter'
+  | 'takeaway'
+  | 'citation'
+  | 'plan';
 
 export interface FlowNode {
   type: 'flow';
@@ -106,6 +116,21 @@ export interface FlowNode {
      * steps as `Label — note`.
      */
     note?: string;
+    /**
+     * DT-STYLE-02 Card infographic fields. Only the Card style paints them;
+     * every other style renders the node as its plain process box.
+     * calls/filled/dot: a row of small squares (LLM calls).
+     * value/fill: a thin meter bar with a right-aligned value.
+     * tone: good|bad for a takeaway line's circled icon.
+     * plan: comma list of circle states (filled | dashed | open).
+     */
+    calls?: number;
+    filled?: number;
+    dot?: number;
+    value?: string;
+    fill?: number;
+    tone?: 'good' | 'bad';
+    plan?: string;
   };
   isStart?: boolean;
   isEnd?: boolean;

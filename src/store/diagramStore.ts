@@ -58,6 +58,13 @@ interface DiagramStore {
   // Persisted on the board, not in the DSL. One undo step per change.
   iconStyle: IconStyleId;
   setIconStyle: (style: unknown, trackHistory?: boolean) => void;
+  /**
+   * DT-STYLE-02: true once a person picked a style in this session or the
+   * board carries a saved style. An AI-drawn flow then keeps that style
+   * instead of taking the Card default.
+   */
+  styleChosen: boolean;
+  setStyleChosen: (on: boolean) => void;
 
   // DT-AI-29: Flow step numbers. Off when the board omits the field.
   // Persisted on the board, not in the DSL. One undo step per change.
@@ -238,6 +245,7 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
   typeStepsSeed: null,
   typeStepsFollowsCanvas: false,
   iconStyle: 'clean',
+  styleChosen: false,
   showStepNumbers: false,
   skillAuthored: false,
   history: [],
@@ -255,6 +263,9 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
 
   setIconStyle: (style, trackHistory = true) => {
     const next = resolveIconStyle(style);
+    // A person picking a style in the picker pins it for this session, so a
+    // later AI-drawn flow will not override the choice.
+    if (trackHistory !== false && next !== get().iconStyle) set({ styleChosen: true });
     if (next === get().iconStyle) return;
     if (!trackHistory) {
       set({ iconStyle: next });
@@ -262,6 +273,12 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
     }
     if (get().isReadOnlyShared) return;
     commitHistory(set, get, { iconStyle: next });
+  },
+
+  setStyleChosen: (on) => {
+    const next = on === true;
+    if (next === get().styleChosen) return;
+    set({ styleChosen: next });
   },
 
   setShowStepNumbers: (on, trackHistory = true) => {

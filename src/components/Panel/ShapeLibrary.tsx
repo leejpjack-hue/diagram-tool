@@ -68,7 +68,7 @@ export function ShapeLibrary() {
   };
 
   return (
-    <div className="absolute top-4 left-4 z-10">
+    <div className="absolute top-4 left-4 z-10" data-testid="shape-library">
       <button
         onClick={() => setOpen(o => !o)}
         className="bg-white/95 backdrop-blur-md rounded-lg shadow-md border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:text-indigo-600 transition-colors flex items-center gap-1.5"

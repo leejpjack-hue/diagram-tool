@@ -1487,7 +1487,11 @@ export class Parser {
           `Unclosed "node ${name} {" block (started at line ${nodeTok.line}) before "${propToken.value} ->" at line ${propToken.line}. Add "}" to close "node ${name}" first.`,
         );
       }
-      if (propToken.type === TokenType.KEYWORD) {
+      // DT-STYLE-02: non-keyword property keys (`calls:`, `tone:`, `plan:`, …)
+      // are accepted when a colon follows. Bare identifiers keep the old
+      // skip-one-token behaviour so sloppy blocks still parse.
+      const identKey = propToken.type === TokenType.IDENTIFIER && this.peekAt(1).type === TokenType.COLON;
+      if (propToken.type === TokenType.KEYWORD || identKey) {
         const lowerKey = String(propToken.value).toLowerCase();
         if ((lowerKey === 'node' || lowerKey === 'lane' || lowerKey === 'start' || lowerKey === 'end') && this.peekAt(1).type !== TokenType.COLON) {
           throw new Error(
@@ -1569,6 +1573,42 @@ export class Parser {
             // never drawn on the node face; shown in Walk through and emitted
             // by Copy as steps as `Label — note`.
             nodeData.properties!.note = fullValue;
+            break;
+          case 'calls': {
+            // DT-STYLE-02 Card: number of small squares in a calls strip.
+            const n = this.parseStepNumber(firstValue);
+            if (n !== undefined) nodeData.properties!.calls = n;
+            break;
+          }
+          case 'filled': {
+            const n = this.parseStepNumber(firstValue);
+            if (n !== undefined) nodeData.properties!.filled = n;
+            break;
+          }
+          case 'dot': {
+            const n = this.parseStepNumber(firstValue);
+            if (n !== undefined) nodeData.properties!.dot = n;
+            break;
+          }
+          case 'value':
+            // Right-aligned meter value, e.g. `value: 38.51k`.
+            nodeData.properties!.value = fullValue;
+            break;
+          case 'fill': {
+            // Meter bar share as a whole percentage, e.g. `fill: 45`.
+            const n = this.parseStepNumber(firstValue);
+            if (n !== undefined) nodeData.properties!.fill = n;
+            break;
+          }
+          case 'tone': {
+            // Takeaway line: good (green check) or bad (pink cross).
+            const raw = firstValue.toLowerCase().trim();
+            if (raw === 'good' || raw === 'bad') nodeData.properties!.tone = raw;
+            break;
+          }
+          case 'plan':
+            // Saved-plan circles: comma list of filled | dashed | open.
+            nodeData.properties!.plan = valueParts.join(',').trim();
             break;
         }
       } else {

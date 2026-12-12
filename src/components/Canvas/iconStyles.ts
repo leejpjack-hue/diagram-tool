@@ -1,10 +1,11 @@
-// DT-STYLE-01 / DT-ARCH-03 / DT-SEQ-04 — four named icon styles. One token
-// table; Clean is today's look (and the default when a board has no iconStyle,
-// or an unknown value). Flow, Architecture, and Sequence share the table.
-// Line / Bold / Blueprint colours are consumed by the nodes, edges, and legend.
+// DT-STYLE-01 / DT-ARCH-03 / DT-SEQ-04 — named icon styles. One token table;
+// Clean is today's look (and the default when a board has no iconStyle, or an
+// unknown value). Flow, Architecture, and Sequence share the table. Line /
+// Bold / Blueprint colours are consumed by the nodes, edges, and legend.
+// Card (DT-STYLE-02) is the pastel card look for AI-drawn flows.
 // No runtime icon CDN.
 
-export const ICON_STYLE_IDS = ['clean', 'line', 'bold', 'blueprint'] as const;
+export const ICON_STYLE_IDS = ['clean', 'line', 'bold', 'blueprint', 'card'] as const;
 export type IconStyleId = (typeof ICON_STYLE_IDS)[number];
 
 export const STYLE_NODE_KINDS = [
@@ -30,6 +31,8 @@ export const STYLE_ICON_NAMES = [
   'circle-dot',
   'play',
   'square',
+  'cpu',
+  'lock',
 ] as const;
 export type StyleIconName = (typeof STYLE_ICON_NAMES)[number];
 
@@ -67,6 +70,8 @@ export interface TypeToken {
   icon: StyleIconName;
   /** Surface the type colour sits on when it is the foreground (clean chips / labels). */
   surface: string;
+  /** Mid-tone border for the card style's tinted fill. Optional. */
+  border?: string;
 }
 
 export interface ArchTypeToken {
@@ -85,11 +90,11 @@ export interface StyleTokens {
   pane: string;
   grid: { color: string; gap: number; variant: 'dots' | 'lines' } | null;
   shape: {
-    /** white card, solid type fill, or the canvas colour (blueprint). */
-    fill: 'white' | 'solid' | 'canvas';
+    /** white card, solid type fill, tinted type surface (card), or the canvas colour (blueprint). */
+    fill: 'white' | 'solid' | 'tint' | 'canvas';
     borderWidth: number;
-    /** Fixed border, or the type colour. */
-    border: string | 'type';
+    /** Fixed border, the type colour, or the type's softer card border tone. */
+    border: string | 'type' | 'type-soft';
     radius: number;
     pillRadius: number;
     diamondRadius: number;
@@ -147,13 +152,16 @@ const GLYPHS: Record<StyleNodeKind, StyleIconName> = {
 function types(
   colors: Record<StyleNodeKind, string>,
   surface: string | Record<StyleNodeKind, string>,
+  borders?: Record<StyleNodeKind, string>,
+  icons?: Record<StyleNodeKind, StyleIconName>,
 ): Record<StyleNodeKind, TypeToken> {
   const out = {} as Record<StyleNodeKind, TypeToken>;
   for (const kind of STYLE_NODE_KINDS) {
     out[kind] = {
       color: colors[kind],
-      icon: GLYPHS[kind],
+      icon: icons?.[kind] ?? GLYPHS[kind],
       surface: typeof surface === 'string' ? surface : surface[kind],
+      ...(borders ? { border: borders[kind] } : {}),
     };
   }
   return out;
@@ -278,6 +286,18 @@ const BLUEPRINT_ARCH = archTypes(
   },
   BLUEPRINT_CANVAS,
 );
+
+/** Card is a Flow-only style; architecture boards that inherit it render chips. */
+const CARD_ARCH = archTypes(
+  {
+    service: '#4c3585',
+    database: '#6b21a8',
+    queue: '#3f5d2e',
+    cloud: '#7a4a21',
+    group: '#334155',
+  },
+  '#ffffff',
+);
 const BLUEPRINT_TYPES = types(
   {
     agent: '#c4b5fd',
@@ -291,6 +311,59 @@ const BLUEPRINT_TYPES = types(
     end: '#fda4af',
   },
   BLUEPRINT_CANVAS,
+);
+
+/**
+ * DT-STYLE-02 — Card is the pastel card look an AI-drawn flow gets by default
+ * (sample: two-column harness card). Dark label ink on a tinted surface, a
+ * softer border tone, and a glyph that matches the sample (cpu for the model,
+ * lock for the check diamond). Colours are read against the warm panel.
+ */
+const CARD_TYPES = types(
+  {
+    agent: '#4c3585',
+    tool: '#7a4a21',
+    check: '#3f5d2e',
+    human: '#334155',
+    decision: '#7a5b12',
+    data: '#334155',
+    step: '#43483f',
+    start: '#3f5d2e',
+    end: '#9f1239',
+  },
+  {
+    agent: '#ece6f5',
+    tool: '#f5efe4',
+    check: '#eaf1e6',
+    human: '#edf1f5',
+    decision: '#f9f2dd',
+    data: '#eef1f4',
+    step: '#f1eee8',
+    start: '#e4edda',
+    end: '#f9e3e1',
+  },
+  {
+    agent: '#c0aaf0',
+    tool: '#dfa872',
+    check: '#94b37b',
+    human: '#b6c2cf',
+    decision: '#d9bc55',
+    data: '#b9c4ce',
+    step: '#c9c4ba',
+    start: '#94b37b',
+    end: '#e7a9a2',
+  },
+  {
+    agent: 'cpu',
+    tool: 'wrench',
+    check: 'shield-check',
+    human: 'user',
+    decision: 'lock',
+    data: 'database',
+    step: 'circle-dot',
+    start: 'play',
+    end: 'square',
+  } as Record<StyleNodeKind, StyleIconName>,
 );
 
 export const ICON_STYLES: Record<IconStyleId, StyleTokens> = {
@@ -423,6 +496,38 @@ export const ICON_STYLES: Record<IconStyleId, StyleTokens> = {
     roleChip: 'icon',
     stepBadge: { background: '#e0f2fe', color: '#0b1f3a', border: '#7dd3fc' },
   },
+  card: {
+    id: 'card',
+    name: 'Card',
+    canvas: '#fbfcf9',
+    pane: '#fbfcf9',
+    grid: null,
+    shape: {
+      fill: 'tint',
+      borderWidth: 1.5,
+      border: 'type-soft',
+      radius: 16,
+      pillRadius: 999,
+      diamondRadius: 10,
+      doubleStroke: false,
+    },
+    icon: { show: true, size: 17, strokeWidth: 1.75, filled: false, color: 'type' },
+    label: { color: '#2d3530', font: '"Card Inter", Inter, system-ui, sans-serif', weight: 600, on: 'surface' },
+    types: CARD_TYPES,
+    arch: CARD_ARCH,
+    edge: {
+      color: '#b5b6b3',
+      width: 1.6,
+      marker: 'closed',
+      route: 'inherit',
+      labelColor: '#5c5e5c',
+      labelBg: '#fbfcf9',
+    },
+    selection: { color: '#8b5cf6', width: 3, offset: 0 },
+    walk: { highlight: '#8b5cf6', trail: '#c4b5fd' },
+    roleChip: 'text',
+    stepBadge: { background: '#4c3585', color: '#ffffff', border: '#4c3585' },
+  },
 };
 
 export function isIconStyleId(value: unknown): value is IconStyleId {
@@ -507,12 +612,19 @@ export function resolveFace(styleId: IconStyleId, input: FlowFaceInput, shape: F
   const tokens = ICON_STYLES[styleId];
   const kind = styleKindOf(input);
   const typeColor = hexOr(input.color, tokens.types[kind].color);
+  const typeToken = tokens.types[kind];
   const fill = tokens.shape.fill === 'solid'
     ? typeColor
-    : tokens.shape.fill === 'canvas'
-      ? tokens.canvas
-      : '#ffffff';
-  const borderColor = tokens.shape.border === 'type' ? typeColor : tokens.shape.border;
+    : tokens.shape.fill === 'tint'
+      ? typeToken.surface
+      : tokens.shape.fill === 'canvas'
+        ? tokens.canvas
+        : '#ffffff';
+  const borderColor = tokens.shape.border === 'type'
+    ? typeColor
+    : tokens.shape.border === 'type-soft'
+      ? (typeToken.border ?? typeColor)
+      : tokens.shape.border;
   const radius = shape === 'pill'
     ? tokens.shape.pillRadius
     : shape === 'diamond'
@@ -663,7 +775,13 @@ export function styleContrastPairs(): ContrastPair[] {
       pairs.push({ set: id, kind, role: 'label', fg: labelFg, bg: labelBg, min: 4.5 });
       if (tokens.icon.show) {
         const iconFg = tokens.icon.color === 'white' ? '#ffffff' : type.color;
-        const iconBg = tokens.icon.color === 'white' ? type.color : (tokens.shape.fill === 'canvas' ? tokens.canvas : '#ffffff');
+        const iconBg = tokens.icon.color === 'white'
+          ? type.color
+          : tokens.shape.fill === 'canvas'
+            ? tokens.canvas
+            : tokens.shape.fill === 'tint'
+              ? type.surface
+              : '#ffffff';
         const min = id === 'line' ? 3 : 4.5;
         pairs.push({ set: id, kind, role: 'icon', fg: iconFg, bg: iconBg, min });
       } else {

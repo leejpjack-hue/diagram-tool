@@ -165,9 +165,9 @@
         "schemaVersion": { "type": "integer" },
         "iconStyle": {
           "type": "string",
-          "enum": ["clean", "line", "bold", "blueprint"],
+          "enum": ["clean", "line", "bold", "blueprint", "card"],
           "default": "clean",
-          "description": "Optional icon style for Flow, Architecture, and Sequence boards. Omitted or unknown values load as clean. An explicit node color: in the DSL wins over the style colour on Flow and Architecture. Sequence roles stay in the Mermaid source (%% role comments, actor, or a name guess) and are not a board field. Gantt and C4 do not show the picker. Format version stays 3.0."
+          "description": "Optional icon style for Flow, Architecture, and Sequence boards. card is a Flow-only pastel card look and the default for AI-drawn flows; person-drawn flows and files with no saved style stay clean. Omitted or unknown values load as clean. An explicit node color: in the DSL wins over the style colour on Flow and Architecture. Sequence roles stay in the Mermaid source (%% role comments, actor, or a name guess) and are not a board field. Gantt and C4 do not show the picker. Format version stays 3.0."
         },
         "showStepNumbers": {
           "type": "boolean",

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDiagramStore } from '../../store/diagramStore';
 import {
@@ -14,7 +14,8 @@ const PREVIEW: StyleNodeKind[] = ['agent', 'tool', 'human'];
 
 /**
  * Style menu for Flow, Architecture, and Sequence. Hidden on Gantt and C4,
- * and hidden while a share link is read-only.
+ * and hidden while a share link is read-only. Card (DT-STYLE-02) is a Flow
+ * style, so it only appears on a Flow board.
  */
 export function IconStylePicker() {
   const iconStyle = useDiagramStore(s => s.iconStyle);
@@ -27,6 +28,11 @@ export function IconStylePicker() {
   const popoverRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ top: number; left: number } | null>(null);
   const listId = useId();
+
+  const styleIds = useMemo(
+    () => (diagramMode === 'flow' ? ICON_STYLE_IDS : ICON_STYLE_IDS.filter(id => id !== 'card')),
+    [diagramMode],
+  );
 
   const close = (restoreFocus: boolean) => {
     setOpen(false);
@@ -43,7 +49,7 @@ export function IconStylePicker() {
       setBox({ top: rect.bottom + 6, left });
     };
     place();
-    const index = Math.max(0, ICON_STYLE_IDS.indexOf(iconStyle));
+    const index = Math.max(0, (styleIds as readonly IconStyleId[]).indexOf(iconStyle));
     optionRefs.current[index]?.focus();
     const onPointer = (event: MouseEvent) => {
       const target = event.target as Node;
@@ -65,28 +71,28 @@ export function IconStylePicker() {
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', place);
     };
-  }, [open, iconStyle]);
+  }, [open, iconStyle, styleIds]);
 
   if (readOnly || !boardShowsIconStyle(diagramMode)) return null;
 
   const onOptionKey = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
       event.preventDefault();
-      const next = (index + 1) % ICON_STYLE_IDS.length;
+      const next = (index + 1) % styleIds.length;
       optionRefs.current[next]?.focus();
     } else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
       event.preventDefault();
-      const next = (index - 1 + ICON_STYLE_IDS.length) % ICON_STYLE_IDS.length;
+      const next = (index - 1 + styleIds.length) % styleIds.length;
       optionRefs.current[next]?.focus();
     } else if (event.key === 'Home') {
       event.preventDefault();
       optionRefs.current[0]?.focus();
     } else if (event.key === 'End') {
       event.preventDefault();
-      optionRefs.current[ICON_STYLE_IDS.length - 1]?.focus();
+      optionRefs.current[styleIds.length - 1]?.focus();
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      setIconStyle(ICON_STYLE_IDS[index]);
+      setIconStyle(styleIds[index]);
       close(true);
     } else if (event.key === 'Escape') {
       event.preventDefault();
@@ -127,7 +133,7 @@ export function IconStylePicker() {
           style={{ position: 'fixed', top: box.top, left: box.left, width: 280, zIndex: 80 }}
           className="rounded-lg border border-slate-200 bg-white p-1 shadow-lg"
         >
-          {ICON_STYLE_IDS.map((id, index) => (
+          {styleIds.map((id, index) => (
             <button
               key={id}
               ref={el => { optionRefs.current[index] = el; }}

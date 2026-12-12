@@ -8,10 +8,12 @@ import { RoleChip } from './RoleChip';
 import { useDiagramStore } from '../../store/diagramStore';
 import { faceBoxShadow, ICON_STYLES, resolveFace, type IconStyleId } from './iconStyles';
 import { FlowGlyph } from './FlowGlyph';
+import { CardFlowNode } from './CardFlowNodes';
 
 export const ProcessNode = memo((props: NodeProps) => {
   const iconStyle = useDiagramStore(s => s.iconStyle);
   if (iconStyle === 'clean') return <CleanProcessNode {...props} />;
+  if (iconStyle === 'card') return <CardFlowNode {...props} />;
   return <StyledProcessNode {...props} iconStyle={iconStyle} />;
 });
 
