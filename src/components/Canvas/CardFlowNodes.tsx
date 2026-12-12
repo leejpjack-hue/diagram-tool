@@ -333,15 +333,19 @@ export const CardDecisionNode = memo(({ data, selected }: NodeProps) => {
   const face = resolveFace(iconStyle, { ...nodeData, nodeType: nodeData.nodeType ?? 'decision' }, 'diamond');
   const tokens = ICON_STYLES[iconStyle];
   const title = nodeData.label?.trim();
+  // The rotated square's vertices are the diamond points. Size it so those
+  // points meet the node edge, and keep the corner tight so the point is a point.
+  const diamondSide = 120 / Math.SQRT2;
+  const diamondInset = (120 - diamondSide) / 2;
   return (
     <div className="relative" data-card-node="decision" data-style-kind={face.kind} style={{ width: 120, height: 120 }}>
       <div
         className="absolute transform rotate-45"
         style={{
-          inset: 20,
+          inset: diamondInset,
           background: face.fill,
           border: face.borderWidth ? `${face.borderWidth}px solid ${face.borderColor}` : 'none',
-          borderRadius: face.radius,
+          borderRadius: 2,
           outline: selected ? `${tokens.selection.width}px solid ${tokens.selection.color}` : undefined,
           outlineOffset: selected ? tokens.selection.offset : undefined,
         }}

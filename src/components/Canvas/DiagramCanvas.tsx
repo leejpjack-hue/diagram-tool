@@ -546,7 +546,18 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
 
   const architectureRouting = useMemo(
     () => computeConnectionRouting(
-      parsedDiagram?.edges ?? [],
+      (parsedDiagram?.edges ?? []).map(edge => {
+        // A return already drawn in the gutter must not take a slot on the
+        // forward side. That slot was pushing `tool` off S Driver's bottom point.
+        if (!parsedDiagram || iconStyle !== 'card' || parsedDiagram.pins || diagramMode !== 'flow') return edge;
+        if (edge.sourceSide && edge.targetSide) return edge;
+        const flowAxis: 'TB' | 'LR' = (parsedDiagram.lanes?.length ?? 0) > 0 || isLR ? 'LR' : 'TB';
+        const from = initialNodes.find(node => node.id === edge.from)?.position;
+        const to = initialNodes.find(node => node.id === edge.to)?.position;
+        if (!isUpstreamEdge(from, to, flowAxis)) return edge;
+        const side = flowAxis === 'LR' ? 'top' as const : 'left' as const;
+        return { ...edge, sourceSide: side, targetSide: side };
+      }),
       diagramMode === 'flow'
         ? initialNodes.map(node => {
             const box = iconStyle === 'card' && !parsedDiagram?.pins
@@ -559,7 +570,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
       // result / next step arrow pair draws as two parallel arrows.
       { sharedSideSlots: diagramMode === 'flow' && iconStyle === 'card' },
     ),
-    [diagramMode, parsedDiagram, initialNodes, iconStyle],
+    [diagramMode, parsedDiagram, initialNodes, iconStyle, isLR],
   );
 
   const routedNodes = useMemo((): Node[] => {

@@ -42,12 +42,13 @@ export function LoopEdge({
   const sourceNode = useInternalNode(source);
   const targetNode = useInternalNode(target);
   const layout = useLayoutDirection();
-  const hinted = (data as { axis?: 'TB' | 'LR'; verticalLabel?: boolean; labelBeside?: boolean } | undefined);
+  const hinted = (data as { axis?: 'TB' | 'LR'; verticalLabel?: boolean; labelBeside?: boolean; endInset?: number } | undefined);
   const axis = hinted?.axis ?? (layout === 'LR' ? 'LR' : 'TB');
   const { path, labelX, labelY } = loopReturnPath(
     boxFrom(sourceNode, sourceX, sourceY),
     boxFrom(targetNode, targetX, targetY),
     axis,
+    hinted?.endInset ?? 0,
   );
   // DT-STYLE-02: on a Card board the return-path caption runs up the channel
   // like the sample (rotated, mono, no pill background).

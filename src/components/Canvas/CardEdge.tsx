@@ -3,9 +3,24 @@ import {
   EdgeLabelRenderer,
   getSmoothStepPath,
   getStraightPath,
+  useInternalNode,
   type EdgeProps,
 } from '@xyflow/react';
+import { attachToNodeOutline, straightenAlignedCardEdge } from './cardEdgeAttach';
 import { LoopEdge } from './LoopEdge';
+
+function outlineOf(
+  node: { measured?: { width?: number; height?: number }; internals?: { positionAbsolute?: { x: number; y: number } }; type?: string } | undefined,
+): { box: { x: number; y: number; width: number; height: number }; diamond: boolean } | null {
+  const width = node?.measured?.width;
+  const height = node?.measured?.height;
+  const abs = node?.internals?.positionAbsolute;
+  if (!width || !height || !abs) return null;
+  return {
+    box: { x: abs.x, y: abs.y, width, height },
+    diamond: node?.type === 'decision',
+  };
+}
 
 function labelShift(
   sourceX: number,
@@ -55,6 +70,8 @@ export function CardEdge({
   data,
 }: EdgeProps) {
   const hinted = data as { route?: string; axis?: 'TB' | 'LR' } | undefined;
+  const sourceNode = useInternalNode(source);
+  const targetNode = useInternalNode(target);
   if (hinted?.route === 'loop') {
     return (
       <LoopEdge
@@ -73,15 +90,39 @@ export function CardEdge({
         interactionWidth={interactionWidth}
         label={label}
         labelStyle={labelStyle}
-        data={{ ...hinted, verticalLabel: true, labelBeside: true }}
+        data={{ ...hinted, verticalLabel: true, labelBeside: true, endInset: 1.5 }}
       />
     );
   }
-  const pathArgs = { sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition };
+  const sourceOutline = outlineOf(sourceNode);
+  const targetOutline = outlineOf(targetNode);
+  const sourceAttached = sourceOutline
+    ? attachToNodeOutline({ x: sourceX, y: sourceY }, sourcePosition, sourceOutline.box, sourceOutline.diamond)
+    : { x: sourceX, y: sourceY };
+  const targetAttached = targetOutline
+    ? attachToNodeOutline({ x: targetX, y: targetY }, targetPosition, targetOutline.box, targetOutline.diamond)
+    : { x: targetX, y: targetY };
+  const aligned = straightenAlignedCardEdge(sourceAttached, targetAttached, sourcePosition, targetPosition);
+  const pathArgs = {
+    sourceX: aligned.source.x,
+    sourceY: aligned.source.y,
+    targetX: aligned.target.x,
+    targetY: aligned.target.y,
+    sourcePosition,
+    targetPosition,
+  };
   const [path, labelX, labelY] = hinted?.route === 'straight'
     ? getStraightPath(pathArgs)
     : getSmoothStepPath({ ...pathArgs, borderRadius: 8 });
-  const shift = labelShift(sourceX, sourceY, targetX, targetY, labelX, labelY, String(label ?? ''));
+  const shift = labelShift(
+    pathArgs.sourceX,
+    pathArgs.sourceY,
+    pathArgs.targetX,
+    pathArgs.targetY,
+    labelX,
+    labelY,
+    String(label ?? ''),
+  );
   const fill = (labelStyle as { fill?: string } | undefined)?.fill ?? '#5c5e5c';
   const fontSize = (labelStyle as { fontSize?: number } | undefined)?.fontSize ?? 12;
   return (
