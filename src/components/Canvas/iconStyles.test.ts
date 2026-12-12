@@ -60,8 +60,7 @@ describe('ICON_STYLES', () => {
     expect(card.shape).toMatchObject({ fill: 'tint', border: 'type-soft', radius: 16, borderWidth: 1.5, doubleStroke: false });
     expect(card.grid).toBeNull();
     expect(card.pane).toBe(card.canvas);
-    // The sample card is warm: a near-white warm panel, no grid lines.
-    expect(card.canvas.toLowerCase()).toBe('#faf8f3');
+    expect(card.canvas.toLowerCase()).toBe('#fbfcf9');
     // Sample glyphs: wrench tool, cpu model, lock check diamond.
     expect(card.types.tool.icon).toBe('wrench');
     expect(card.types.agent.icon).toBe('cpu');
@@ -70,7 +69,7 @@ describe('ICON_STYLES', () => {
     const toolFace = resolveFace('card', { role: 'tool' });
     expect(toolFace.fill).toBe(card.types.tool.surface);
     expect(toolFace.borderColor).toBe(card.types.tool.border);
-    expect(toolFace.labelColor).toBe(card.types.tool.color);
+    expect(toolFace.labelColor).toBe('#2d3530');
     const agentFace = resolveFace('card', { role: 'model' });
     expect(agentFace.icon).toBe('cpu');
     const diamond = resolveFace('card', { nodeType: 'decision' }, 'diamond');

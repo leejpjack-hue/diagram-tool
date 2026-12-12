@@ -18,7 +18,7 @@ Check ->|yes| SavedPlan
 Check ->|no| LlmR
 edge Check -> LlmR { from: right to: right }
 LlmR ->|adds a step| SavedPlan
-edge LlmR -> SavedPlan { color: "#a78bfa" }
+edge LlmR -> SavedPlan { color: "#9589bc" }
 SavedPlan ->|"runs next step, no LLM"| ToolR
 edge SavedPlan -> ToolR { color: "#8a9a4b" }
 
@@ -77,7 +77,7 @@ node ColL {
 
 node ColR {
   type: columnhead
-  color: "#a78bfa"
+  color: "#9589bc"
   label: HarnessMM
   system: "reuses decisions, LLM only for new ones"
   at: 550, 40
@@ -91,7 +91,7 @@ node DividerCol {
 
 node Woken {
   type: caption
-  color: "#d25e4e"
+  color: "#c0847d"
   label: "LLM woken up 2×"
   at: 140, 690
 }
@@ -106,7 +106,7 @@ node CallsL {
 
 node MeterL {
   type: meter
-  color: "#e2725b"
+  color: "#cb7c70"
   label: tokens per task
   value: "38.51k"
   fill: 45

@@ -70,13 +70,13 @@ export const CardFlowNode = memo(({ data, selected }: NodeProps) => {
         background: face.fill,
         border: `${face.borderWidth}px solid ${face.borderColor}`,
         borderRadius: face.radius,
-        padding: '20px 18px',
-        boxShadow: '0 1px 2px rgba(17,24,39,0.05), 0 10px 22px -16px rgba(17,24,39,0.28)',
+        padding: '14px 16px',
+        boxShadow: 'none',
         outline: selected ? `${tokens.selection.width}px solid ${tokens.selection.color}` : undefined,
         outlineOffset: selected ? tokens.selection.offset : undefined,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
         <span
           aria-hidden
           data-card-part="icon-chip"
@@ -101,8 +101,8 @@ export const CardFlowNode = memo(({ data, selected }: NodeProps) => {
               display: 'block',
               color: face.labelColor,
               fontFamily: face.fontFamily,
-              fontWeight: 700,
-              fontSize: 25,
+              fontWeight: face.fontWeight,
+              fontSize: 24,
               lineHeight: 1.2,
             }}
           >
@@ -140,11 +140,11 @@ function ColumnHead({ nodeData, selected }: { nodeData: FlowNodeData; selected?:
       data-card-node="columnhead"
       style={{ width: 'max-content', padding: '4px 6px', outline: selected ? '3px solid #8b5cf6' : undefined }}
     >
-      <div data-card-part="column-title" style={{ color, fontFamily: TITLE_FONT, fontWeight: 800, fontSize: 40, lineHeight: 1.1 }}>
+      <div data-card-part="column-title" style={{ color, fontFamily: '"Card Inter", Inter, system-ui, sans-serif', fontWeight: 600, fontSize: 38, lineHeight: 1.05 }}>
         {nodeData.label}
       </div>
       {nodeData.system && (
-        <div style={{ marginTop: 8, fontFamily: MONO_FONT, fontSize: 15, color: CARD_INK.muted }}>
+        <div style={{ marginTop: 12, fontFamily: MONO_FONT, fontSize: 13, color: CARD_INK.muted }}>
           {nodeData.system}
         </div>
       )}

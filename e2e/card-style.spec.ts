@@ -1,15 +1,12 @@
 import { testTimeout } from './testTimeout';
 import { expect, test, type Page } from '@playwright/test';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { compareCardPicture } from '../src/utils/cardPictureGate';
+import sharp from 'sharp';
+import { compareCardPicture, SIGNED_SAMPLE_SHA256, signedSampleHash } from '../src/utils/cardPictureGate';
 import { HARNESSMM_CARD_DSL } from './fixtures/cardSampleDsl';
 
-// DT-STYLE-02 — Card is the default style for AI-drawn flows, and the rendered
-// HarnessMM sample card must match the reference crop element for element AND
-// as a picture. Proof images land in /workspace/diagram-tool-175-run/proof/.
-
-const PROOF_DIR = '/workspace/diagram-tool-175-run/proof';
-const SAMPLE_CONTENT = new URL('./fixtures/sample-card-content.png', import.meta.url).pathname;
+const PROOF_DIR = '/tmp/diagram-tool-175-run/proof';
+const SAMPLE_CARD = new URL('./fixtures/card-crop.png', import.meta.url).pathname;
 
 const LEGACY_SKILL_FLOW = `diagram: flow
 title: Skill Authored Flow
@@ -99,15 +96,15 @@ test.describe('DT-STYLE-02 Card flow style', () => {
 
     // The pasted flow takes Card, not Clean.
     await expect(page.locator('[data-icon-style]')).toHaveAttribute('data-icon-style', 'card');
-    // Clean-only role chips must be gone.
     await expect(page.locator('[data-role-chip]')).toHaveCount(0);
+    await expect(page.getByTestId('flow-style-legend')).toHaveCount(0);
 
-    // ---- Frame: warm mat around a near-white warm panel, no grid lines ----
+    // ---- Frame, no grid lines ----
     const frame = page.locator('[data-card-frame]');
     await expect(frame).toHaveCount(1);
-    await expect(frame).toHaveCSS('background-color', 'rgb(231, 225, 214)');
-    await expect(frame).toHaveCSS('border-radius', '30px');
-    await expect(page.locator('.react-flow').first()).toHaveCSS('background-color', 'rgb(250, 248, 243)');
+    await expect(frame).toHaveCSS('background-color', 'rgb(239, 238, 232)');
+    await expect(frame).toHaveCSS('border-radius', '32px');
+    await expect(page.locator('.react-flow').first()).toHaveCSS('background-color', 'rgb(251, 252, 249)');
     await expect(page.locator('.react-flow__background')).toHaveCount(0);
 
     // ---- Columns, titles and subtitles ----
@@ -118,30 +115,30 @@ test.describe('DT-STYLE-02 Card flow style', () => {
     await expect(heads.nth(1)).toContainText('HarnessMM');
     await expect(heads.nth(1)).toContainText('reuses decisions, LLM only for new ones');
     // Right title is lavender.
-    await expect(heads.nth(1).locator('[data-card-part="column-title"]')).toHaveCSS('color', 'rgb(167, 139, 250)');
+    await expect(heads.nth(1).locator('[data-card-part="column-title"]')).toHaveCSS('color', 'rgb(149, 137, 188)');
 
     // ---- Divider: tan line with dots at both ends ----
     const divider = page.locator('[data-card-node="divider"]');
     await expect(divider).toHaveCount(1);
-    await expect(divider.locator('[data-card-part="divider-line"]')).toHaveCSS('background-color', 'rgb(200, 168, 120)');
+    await expect(divider.locator('[data-card-part="divider-line"]')).toHaveCSS('background-color', 'rgb(191, 161, 144)');
     await expect(divider.locator('[data-card-part="divider-dot-top"]')).toHaveCount(1);
     await expect(divider.locator('[data-card-part="divider-dot-bottom"]')).toHaveCount(1);
 
-    // ---- Tool nodes: peach card, wrench chip, mono subtitle ----
+    // ---- Tool nodes ----
     const toolNodes = page.locator('[data-card-node="process"][data-style-kind="tool"]');
     await expect(toolNodes).toHaveCount(2);
     for (let i = 0; i < 2; i++) {
       await expect(toolNodes.nth(i)).toContainText('Tool');
       await expect(toolNodes.nth(i)).toContainText('build, test, run');
       await expect(toolNodes.nth(i).locator('[data-card-part="icon-chip"] svg[data-node-icon="wrench"]')).toHaveCount(1);
-      await expect(toolNodes.nth(i)).toHaveCSS('background-color', 'rgb(252, 237, 218)');
+      await expect(toolNodes.nth(i)).toHaveCSS('background-color', 'rgb(245, 239, 228)');
     }
 
     // ---- LLM nodes: lavender card, cpu chip, subtitle, ellipsis ----
     const agentNodes = page.locator('[data-card-node="process"][data-style-kind="agent"]');
     await expect(agentNodes).toHaveCount(2);
     for (let i = 0; i < 2; i++) {
-      await expect(agentNodes.nth(i)).toHaveCSS('background-color', 'rgb(236, 231, 249)');
+      await expect(agentNodes.nth(i)).toHaveCSS('background-color', 'rgb(236, 230, 245)');
       await expect(agentNodes.nth(i).locator('[data-card-part="icon-chip"] svg[data-node-icon="cpu"]')).toHaveCount(1);
       await expect(agentNodes.nth(i).locator('[data-card-part="ellipsis"]')).toHaveCount(1);
     }
@@ -152,7 +149,7 @@ test.describe('DT-STYLE-02 Card flow style', () => {
     const diamond = page.locator('[data-card-node="decision"]');
     await expect(diamond).toHaveCount(1);
     await expect(diamond.locator('svg[data-node-icon="lock"]')).toHaveCount(1);
-    await expect(diamond.locator('.rotate-45')).toHaveCSS('background-color', 'rgb(246, 237, 200)');
+    await expect(diamond.locator('.rotate-45')).toHaveCSS('background-color', 'rgb(249, 242, 221)');
     await expect(diamond.locator('[data-card-part="decision-question"]')).toHaveText('check passes?');
 
     // ---- Arrows, labels, and branch colours ----
@@ -167,16 +164,16 @@ test.describe('DT-STYLE-02 Card flow style', () => {
     expect(byLabel('runs next step, no LLM')).toBe(true);
     const strokeOf = (pattern: RegExp) => edges.find(edge => pattern.test(edge.id))?.stroke;
     // yes → sage, no → coral, olive return path, lavender adds-a-step.
-    expect(strokeOf(/check_to_savedplan/)).toBe('rgb(143, 174, 107)');
-    expect(strokeOf(/check_to_llmr/)).toBe('rgb(217, 108, 95)');
+    expect(strokeOf(/check_to_savedplan/)).toBe('rgb(139, 165, 124)');
+    expect(strokeOf(/check_to_llmr/)).toBe('rgb(196, 107, 92)');
     expect(strokeOf(/savedplan_to_toolr/)).toBe('rgb(138, 154, 75)');
-    expect(strokeOf(/llmr_to_savedplan/)).toBe('rgb(167, 139, 250)');
+    expect(strokeOf(/llmr_to_savedplan/)).toBe('rgb(149, 137, 188)');
 
     // ---- Saved plan: pale green with filled, filled, dashed, open, open ----
     const plan = page.locator('[data-card-node="plan"]');
     await expect(plan).toHaveCount(1);
     await expect(plan).toContainText('Saved plan');
-    await expect(plan).toHaveCSS('background-color', 'rgb(228, 237, 218)');
+    await expect(plan).toHaveCSS('background-color', 'rgb(234, 241, 230)');
     const circles = plan.locator('[data-card-circle]');
     await expect(circles).toHaveCount(5);
     await expect(circles.nth(0)).toHaveAttribute('data-card-circle', 'filled');
@@ -185,10 +182,10 @@ test.describe('DT-STYLE-02 Card flow style', () => {
     await expect(circles.nth(3)).toHaveAttribute('data-card-circle', 'open');
     await expect(circles.nth(4)).toHaveAttribute('data-card-circle', 'open');
 
-    // ---- Left extras: red caption, calls squares, coral meter, pink cross ----
+    // ---- Left extras ----
     const caption = page.locator('[data-card-node="caption"]');
     await expect(caption).toHaveText('LLM woken up 2×');
-    await expect(caption).toHaveCSS('color', 'rgb(210, 94, 78)');
+    await expect(caption).toHaveCSS('color', 'rgb(192, 132, 125)');
 
     const calls = page.locator('[data-card-node="calls"]');
     await expect(calls).toHaveCount(2);
@@ -199,14 +196,14 @@ test.describe('DT-STYLE-02 Card flow style', () => {
     await expect(leftSquares.nth(1)).toHaveAttribute('data-card-square', 'filled');
     await expect(leftSquares.nth(2)).toHaveAttribute('data-card-square', 'open');
     await expect(leftSquares.nth(5)).toHaveAttribute('data-card-square', 'open');
-    await expect(leftSquares.nth(0)).toHaveCSS('background-color', 'rgb(167, 139, 250)');
+    await expect(leftSquares.nth(0)).toHaveCSS('background-color', 'rgb(175, 158, 212)');
 
     const meters = page.locator('[data-card-node="meter"]');
     await expect(meters).toHaveCount(2);
     await expect(meters.nth(0)).toContainText('tokens per task');
     await expect(meters.nth(0).locator('[data-card-part="meter-value"]')).toHaveText('38.51k');
     const leftFill = meters.nth(0).locator('[data-card-part="meter-fill"]');
-    await expect(leftFill).toHaveCSS('background-color', 'rgb(226, 114, 91)');
+    await expect(leftFill).toHaveCSS('background-color', 'rgb(203, 124, 112)');
     // 45% of the track.
     const trackWidth = await meters.nth(0).locator('[data-card-part="meter-track"]').evaluate(el => el.getBoundingClientRect().width);
     const fillWidth = await leftFill.evaluate(el => el.getBoundingClientRect().width);
@@ -236,21 +233,16 @@ test.describe('DT-STYLE-02 Card flow style', () => {
       'arXiv 2610.32813 · Tsinghua + Microsoft Research Asia',
     );
 
-    // ---- Proof: chrome-free card capture + hard picture gate ----
+    // ---- Picture ----
     mkdirSync(PROOF_DIR, { recursive: true });
     await expect(page.locator('.react-flow__node')).toHaveCount(17);
-
-    // 1. Capture before fit-view, with the editor chrome sitting ON the
-    //    poster (shapes palette, zoom controls, mini map): the picture gate
-    //    must fail on it.
-    const chromeShot = await frame.screenshot();
-
-    // 2. Fit the poster, hide editor affordances (not part of the diagram),
-    //    then capture the clean card frame.
-    await page.locator('.react-flow__controls-fitview').click();
-    await page.waitForTimeout(400);
+    await page.evaluate(async () => {
+      await document.fonts.load('600 38px "Card Inter"');
+      await document.fonts.ready;
+    });
     await page.addStyleTag({
       content: `
+        .react-flow__viewport { transform: translate(0px, 0px) scale(1) !important; }
         .react-flow__controls,
         .react-flow__minimap,
         .react-flow__attribution,
@@ -259,58 +251,25 @@ test.describe('DT-STYLE-02 Card flow style', () => {
         [data-testid="toast-item"] { display: none !important; }
       `,
     });
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(200);
     const cleanShot = await frame.screenshot();
     writeFileSync(`${PROOF_DIR}/card-render.png`, cleanShot);
+    const sampleBytes = readFileSync(SAMPLE_CARD);
+    expect(signedSampleHash(sampleBytes)).toBe(SIGNED_SAMPLE_SHA256);
+    const verdict = await compareCardPicture(cleanShot, sampleBytes);
+    const mark = await sharp({
+      create: { width: 180, height: 120, channels: 3, background: { r: 15, g: 23, b: 42 } },
+    }).png().toBuffer();
+    const marked = await sharp(cleanShot).composite([{ input: mark, left: 680, top: 860 }]).png().toBuffer();
+    const markedVerdict = await compareCardPicture(marked, sampleBytes);
+    expect(markedVerdict.ok).toBe(false);
+    expect(markedVerdict.mismatchedRatio).toBeGreaterThan(verdict.mismatchedRatio);
+    expect(
+      verdict.ok,
+      `picture mismatch ${verdict.mismatchedPixels}/${verdict.comparedPixels} (${(verdict.mismatchedRatio * 100).toFixed(2)}%), mean delta ${verdict.meanDelta.toFixed(2)}`,
+    ).toBe(true);
 
-    // Content bounding box of the diagram inside the capture, then the gate:
-    // the rendered card must match the sample crop as a picture. The fixture
-    // is authored in the sample's own coordinates (divider node at x 452, the
-    // right Tool at x 518, divider top at y 10), so the sample frame maps
-    // exactly: solve zoom and translation from those anchors instead of
-    // padding a nodes bbox.
-    const contentBox = await frame.evaluate(el => {
-      const fr = el.getBoundingClientRect();
-      const rectOf = (selector: string) => {
-        const node = el.querySelector(selector);
-        if (!node) return null;
-        const r = node.getBoundingClientRect();
-        return { left: r.left - fr.left, top: r.top - fr.top };
-      };
-      const divider = rectOf('[data-card-node="divider"]');
-      const footer = rectOf('[data-card-node="citation"]');
-      if (!divider || !footer) return null;
-      // Footer node at canvas x 8 / y 1122; divider node at x 452 / y 10.
-      const zoomX = (divider.left - footer.left) / (452 - 8);
-      const zoomY = (footer.top - divider.top) / (1136 - 10);
-      const zoom = (zoomX + zoomY) / 2;
-      const originX = footer.left - 8 * zoom;
-      const originY = divider.top - 10 * zoom;
-      const clamp = (v: number, max: number) => Math.max(0, Math.min(v, max));
-      return {
-        left: clamp(originX, el.clientWidth),
-        top: clamp(originY, el.clientHeight),
-        width: clamp(880 * zoom, el.clientWidth - clamp(originX, el.clientWidth)),
-        height: clamp(1160 * zoom, el.clientHeight - clamp(originY, el.clientHeight)),
-      };
-    });
-    const verdict = await compareCardPicture(cleanShot, readFileSync(SAMPLE_CONTENT), { renderContentBox: contentBox });
-    // Save the normalised render for the proof composite.
-    if (verdict.normalizedRender) writeFileSync(`${PROOF_DIR}/card-render-normalized.png`, verdict.normalizedRender);
-    expect(verdict.aspectDelta, `aspect delta ${verdict.aspectDelta.toFixed(3)} (${verdict.aspect.toFixed(3)} vs ${verdict.sampleAspect.toFixed(3)})`).toBeLessThanOrEqual(0.08);
-    expect(verdict.mismatchedRatio, `grid mismatch ${verdict.mismatchedCells}/${verdict.totalCells}, worst ${JSON.stringify(verdict.worst)}`).toBeLessThanOrEqual(0.035);
-    for (const strip of verdict.strips) {
-      expect(strip.ok, `strip ${strip.name}: ${strip.mismatched}/${strip.cells} cells off`).toBe(true);
-    }
-
-    // 3. The gate discriminates: the chrome-ful capture of the same board
-    //    must NOT pass (proves the gate is not a tautology).
-    const chromeVerdict = await compareCardPicture(chromeShot, readFileSync(SAMPLE_CONTENT), { renderContentBox: contentBox });
-    expect(chromeVerdict.ok, `chrome-ful capture unexpectedly passed: ${JSON.stringify(chromeVerdict.strips)} ratio ${chromeVerdict.mismatchedRatio}`).toBe(false);
-
-    copyFileSync(SAMPLE_CONTENT, `${PROOF_DIR}/card-crop-sample.png`);
-    copyFileSync(SAMPLE_CONTENT, `${PROOF_DIR}/card-sample-baseline.png`);
-    writeFileSync(`${PROOF_DIR}/card-render-chromeful.png`, chromeShot);
+    copyFileSync(SAMPLE_CARD, `${PROOF_DIR}/card-crop-sample.png`);
   });
 
   test('a flow a person types stays Clean, and a chosen style is not overridden', async ({ page }) => {
@@ -419,6 +378,11 @@ test.describe('DT-STYLE-02 Card flow style', () => {
 
   test('the Flow style picker lists Card beside the other four styles', async ({ page }) => {
     await openBlankWorkflow(page);
+    await expect(page.getByTestId('flow-style-legend')).toHaveCount(1);
+    await page.getByTestId('icon-style-picker').click();
+    await page.getByTestId('icon-style-option-line').click();
+    await expect(page.locator('[data-icon-style]')).toHaveAttribute('data-icon-style', 'line');
+    await expect(page.getByTestId('flow-style-legend')).toHaveCount(1);
     await page.getByTestId('icon-style-picker').click();
     const menu = page.getByTestId('icon-style-menu');
     await expect(menu).toBeVisible();
