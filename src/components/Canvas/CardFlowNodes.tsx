@@ -19,7 +19,7 @@ import { CARD_ACCENT, CARD_INK } from './cardFlowTheme';
 
 const SUBTITLE_STYLE: CSSProperties = {
   fontFamily: MONO_FONT,
-  fontSize: 10.5,
+  fontSize: 14,
   color: CARD_INK.muted,
 };
 
@@ -66,11 +66,11 @@ export const CardFlowNode = memo(({ data, selected }: NodeProps) => {
       data-card-node="process"
       data-style-kind={face.kind}
       style={{
-        width: 230,
+        width: 340,
         background: face.fill,
         border: `${face.borderWidth}px solid ${face.borderColor}`,
         borderRadius: face.radius,
-        padding: '13px 16px',
+        padding: '20px 18px',
         boxShadow: '0 1px 2px rgba(17,24,39,0.05), 0 10px 22px -16px rgba(17,24,39,0.28)',
         outline: selected ? `${tokens.selection.width}px solid ${tokens.selection.color}` : undefined,
         outlineOffset: selected ? tokens.selection.offset : undefined,
@@ -81,8 +81,8 @@ export const CardFlowNode = memo(({ data, selected }: NodeProps) => {
           aria-hidden
           data-card-part="icon-chip"
           style={{
-            width: 38,
-            height: 38,
+            width: 50,
+            height: 50,
             borderRadius: 999,
             border: `1.5px solid ${face.borderColor}`,
             background: 'rgba(255,255,255,0.55)',
@@ -93,7 +93,7 @@ export const CardFlowNode = memo(({ data, selected }: NodeProps) => {
             flexShrink: 0,
           }}
         >
-          <StyleIcon name={face.icon} size={17} strokeWidth={1.75} decorative />
+          <StyleIcon name={face.icon} size={20} strokeWidth={1.75} decorative />
         </span>
         <span style={{ minWidth: 0 }}>
           <span
@@ -102,8 +102,8 @@ export const CardFlowNode = memo(({ data, selected }: NodeProps) => {
               color: face.labelColor,
               fontFamily: face.fontFamily,
               fontWeight: 700,
-              fontSize: 15,
-              lineHeight: 1.25,
+              fontSize: 25,
+              lineHeight: 1.2,
             }}
           >
             {nodeData.label}
@@ -138,13 +138,13 @@ function ColumnHead({ nodeData, selected }: { nodeData: FlowNodeData; selected?:
     <div
       className="relative"
       data-card-node="columnhead"
-      style={{ width: 300, padding: '4px 6px', outline: selected ? '3px solid #8b5cf6' : undefined }}
+      style={{ width: 'max-content', padding: '4px 6px', outline: selected ? '3px solid #8b5cf6' : undefined }}
     >
-      <div data-card-part="column-title" style={{ color, fontFamily: TITLE_FONT, fontWeight: 800, fontSize: 23, lineHeight: 1.2 }}>
+      <div data-card-part="column-title" style={{ color, fontFamily: TITLE_FONT, fontWeight: 800, fontSize: 40, lineHeight: 1.1 }}>
         {nodeData.label}
       </div>
       {nodeData.system && (
-        <div style={{ marginTop: 5, fontFamily: MONO_FONT, fontSize: 11, color: CARD_INK.muted }}>
+        <div style={{ marginTop: 8, fontFamily: MONO_FONT, fontSize: 15, color: CARD_INK.muted }}>
           {nodeData.system}
         </div>
       )}
@@ -157,7 +157,7 @@ function Caption({ nodeData }: { nodeData: FlowNodeData }) {
     <div
       className="relative"
       data-card-node="caption"
-      style={{ padding: '2px 4px', color: nodeData.color ?? CARD_INK.dark, fontFamily: TITLE_FONT, fontWeight: 700, fontSize: 13.5 }}
+      style={{ padding: '2px 4px', color: nodeData.color ?? CARD_INK.dark, fontFamily: TITLE_FONT, fontWeight: 700, fontSize: 20 }}
     >
       {nodeData.label}
     </div>
@@ -166,7 +166,7 @@ function Caption({ nodeData }: { nodeData: FlowNodeData }) {
 
 function Divider() {
   return (
-    <div className="relative" data-card-node="divider" style={{ width: 14, height: 900 }}>
+    <div className="relative" data-card-node="divider" style={{ width: 14, height: 1068 }}>
       <span
         aria-hidden
         data-card-part="divider-line"
@@ -183,11 +183,11 @@ function CallsStrip({ nodeData }: { nodeData: FlowNodeData }) {
   const filled = Math.max(0, Math.min(total, nodeData.filled ?? 0));
   const dot = Math.max(0, Math.min(total, nodeData.dot ?? 0));
   return (
-    <div className="relative" data-card-node="calls" style={{ width: 252, padding: '2px 2px' }}>
-      <div style={{ textAlign: 'center', fontFamily: MONO_FONT, fontSize: 11, color: CARD_INK.muted }}>
+    <div className="relative" data-card-node="calls" style={{ width: 300, padding: '2px 2px' }}>
+      <div style={{ textAlign: 'center', fontFamily: MONO_FONT, fontSize: 14, color: CARD_INK.muted }}>
         {nodeData.label}
       </div>
-      <div data-card-part="calls-squares" style={{ marginTop: 7, display: 'flex', justifyContent: 'center', gap: 7 }}>
+      <div data-card-part="calls-squares" style={{ marginTop: 9, display: 'flex', justifyContent: 'center', gap: 12 }}>
         {Array.from({ length: total }, (_, i) => {
           const isFilled = i < filled;
           const hasDot = i + 1 === dot;
@@ -196,9 +196,9 @@ function CallsStrip({ nodeData }: { nodeData: FlowNodeData }) {
               key={i}
               data-card-square={isFilled ? 'filled' : hasDot ? 'dot' : 'open'}
               style={{
-                width: 19,
-                height: 19,
-                borderRadius: 6,
+                width: 33,
+                height: 33,
+                borderRadius: 9,
                 background: isFilled ? CARD_ACCENT.callFilled : 'transparent',
                 border: isFilled ? 'none' : `1.5px solid ${CARD_ACCENT.callOutline}`,
                 display: 'inline-flex',
@@ -206,7 +206,7 @@ function CallsStrip({ nodeData }: { nodeData: FlowNodeData }) {
                 justifyContent: 'center',
               }}
             >
-              {hasDot && !isFilled && <span style={{ width: 4, height: 4, borderRadius: 99, background: CARD_ACCENT.callFilled }} />}
+              {hasDot && !isFilled && <span style={{ width: 6, height: 6, borderRadius: 99, background: CARD_ACCENT.callFilled }} />}
             </span>
           );
         })}
@@ -221,12 +221,12 @@ function Meter({ nodeData }: { nodeData: FlowNodeData }) {
   return (
     <div className="relative" data-card-node="meter" style={{ width: 340, padding: '2px 2px' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
-        <span style={{ fontFamily: MONO_FONT, fontSize: 11, color: CARD_INK.muted }}>{nodeData.label}</span>
-        <span data-card-part="meter-value" style={{ fontFamily: MONO_FONT, fontSize: 12.5, fontWeight: 600, color: CARD_INK.dark }}>
+        <span style={{ fontFamily: MONO_FONT, fontSize: 15, color: CARD_INK.muted }}>{nodeData.label}</span>
+        <span data-card-part="meter-value" style={{ fontFamily: MONO_FONT, fontSize: 19, fontWeight: 600, color: CARD_INK.dark }}>
           {nodeData.value}
         </span>
       </div>
-      <div data-card-part="meter-track" style={{ marginTop: 7, height: 7, borderRadius: 999, background: CARD_ACCENT.track, overflow: 'hidden' }}>
+      <div data-card-part="meter-track" style={{ marginTop: 9, height: 14, borderRadius: 999, background: CARD_ACCENT.track, overflow: 'hidden' }}>
         <div data-card-part="meter-fill" style={{ width: `${share}%`, height: '100%', borderRadius: 999, background: tone }} />
       </div>
     </div>
@@ -236,13 +236,13 @@ function Meter({ nodeData }: { nodeData: FlowNodeData }) {
 function Takeaway({ nodeData }: { nodeData: FlowNodeData }) {
   const good = nodeData.tone !== 'bad';
   return (
-    <div className="relative" data-card-node="takeaway" style={{ width: 372, display: 'flex', gap: 9, alignItems: 'flex-start', padding: '2px 2px' }}>
+    <div className="relative" data-card-node="takeaway" style={{ width: 340, display: 'flex', gap: 11, alignItems: 'flex-start', padding: '2px 2px' }}>
       <span
         aria-hidden
         data-card-part="takeaway-icon"
         style={{
-          width: 20,
-          height: 20,
+          width: 26,
+          height: 26,
           borderRadius: 99,
           border: `1.5px solid ${good ? CARD_ACCENT.good : CARD_ACCENT.bad}`,
           color: good ? CARD_ACCENT.good : CARD_ACCENT.bad,
@@ -250,7 +250,7 @@ function Takeaway({ nodeData }: { nodeData: FlowNodeData }) {
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
-          fontSize: 11,
+          fontSize: 13,
           fontWeight: 700,
           flexShrink: 0,
           lineHeight: 1,
@@ -258,7 +258,7 @@ function Takeaway({ nodeData }: { nodeData: FlowNodeData }) {
       >
         {good ? '✓' : '✕'}
       </span>
-      <span style={{ fontFamily: TITLE_FONT, fontSize: 12.5, lineHeight: 1.35, color: '#3d4450', paddingTop: 1 }}>
+      <span style={{ fontFamily: TITLE_FONT, fontSize: 16, lineHeight: 1.4, color: '#3d4450', paddingTop: 3, maxWidth: 258 }}>
         {nodeData.label}
       </span>
     </div>
@@ -270,7 +270,7 @@ function Citation({ nodeData }: { nodeData: FlowNodeData }) {
     <div
       className="relative"
       data-card-node="citation"
-      style={{ padding: '2px 2px', fontFamily: MONO_FONT, fontSize: 10.5, color: CARD_INK.faint }}
+      style={{ padding: '2px 2px', fontFamily: MONO_FONT, fontSize: 13.5, color: CARD_INK.faint }}
     >
       {nodeData.label}
     </div>
@@ -286,27 +286,27 @@ function PlanCircles({ nodeData, face, tokens, selected, data }: CardNodeProps) 
       data-card-node="plan"
       data-style-kind={face.kind}
       style={{
-        width: 236,
+        width: 340,
         background: face.fill,
         border: `${face.borderWidth}px solid ${face.borderColor}`,
         borderRadius: face.radius,
-        padding: '12px 16px 14px',
+        padding: '18px 18px 20px',
         outline: selected ? `${tokens.selection.width}px solid ${tokens.selection.color}` : undefined,
         outlineOffset: selected ? tokens.selection.offset : undefined,
       }}
     >
-      <div style={{ color: face.labelColor, fontFamily: face.fontFamily, fontWeight: 700, fontSize: 15 }}>
+      <div style={{ color: face.labelColor, fontFamily: face.fontFamily, fontWeight: 700, fontSize: 24 }}>
         {nodeData.label}
       </div>
-      <div data-card-part="plan-circles" style={{ marginTop: 10, display: 'flex', alignItems: 'center' }}>
+      <div data-card-part="plan-circles" style={{ marginTop: 12, display: 'flex', alignItems: 'center' }}>
         {list.map((state, i) => (
           <span key={i} style={{ display: 'inline-flex', alignItems: 'center' }}>
-            {i > 0 && <span aria-hidden style={{ width: 22, height: 1.5, background: CARD_ACCENT.sage }} />}
+            {i > 0 && <span aria-hidden style={{ width: 32, height: 1.5, background: CARD_ACCENT.sage }} />}
             <span
               data-card-circle={state}
               style={{
-                width: 15,
-                height: 15,
+                width: 24,
+                height: 24,
                 borderRadius: 99,
                 background: state === 'filled' ? '#6f9448' : 'transparent',
                 border: state === 'dashed'
@@ -329,11 +329,11 @@ export const CardDecisionNode = memo(({ data, selected }: NodeProps) => {
   const face = resolveFace(iconStyle, { ...nodeData, nodeType: nodeData.nodeType ?? 'decision' }, 'diamond');
   const tokens = ICON_STYLES[iconStyle];
   return (
-    <div className="relative w-28 h-28" data-card-node="decision" data-style-kind={face.kind}>
+    <div className="relative" data-card-node="decision" data-style-kind={face.kind} style={{ width: 120, height: 120 }}>
       <div
         className="absolute transform rotate-45"
         style={{
-          inset: 15,
+          inset: 20,
           background: face.fill,
           border: face.borderWidth ? `${face.borderWidth}px solid ${face.borderColor}` : 'none',
           borderRadius: face.radius,
@@ -342,15 +342,15 @@ export const CardDecisionNode = memo(({ data, selected }: NodeProps) => {
         }}
       />
       <div className="absolute inset-0 flex items-center justify-center" style={{ color: face.color }}>
-        <StyleIcon name={face.icon} size={18} strokeWidth={1.75} decorative />
+        <StyleIcon name={face.icon} size={20} strokeWidth={1.75} decorative />
       </div>
       {nodeData.label && (
         <div
           data-card-part="decision-question"
           style={{
             position: 'absolute',
-            left: 118,
-            top: 12,
+            left: 130,
+            top: 10,
             whiteSpace: 'nowrap',
             fontFamily: MONO_FONT,
             fontSize: 11,

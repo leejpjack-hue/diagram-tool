@@ -1,14 +1,15 @@
 import { testTimeout } from './testTimeout';
 import { expect, test, type Page } from '@playwright/test';
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { compareCardPicture } from '../src/utils/cardPictureGate';
 import { HARNESSMM_CARD_DSL } from './fixtures/cardSampleDsl';
 
 // DT-STYLE-02 — Card is the default style for AI-drawn flows, and the rendered
-// HarnessMM sample card must match the reference crop element for element.
-// Proof images land in /workspace/diagram-tool-175-run/proof/.
+// HarnessMM sample card must match the reference crop element for element AND
+// as a picture. Proof images land in /workspace/diagram-tool-175-run/proof/.
 
 const PROOF_DIR = '/workspace/diagram-tool-175-run/proof';
-const SAMPLE_SOURCE = '/workspace/dt-style-ref-2026-12-12/card-crop.png';
+const SAMPLE_CONTENT = new URL('./fixtures/sample-card-content.png', import.meta.url).pathname;
 
 const LEGACY_SKILL_FLOW = `diagram: flow
 title: Skill Authored Flow
@@ -71,7 +72,8 @@ async function typeIntoSourceEditor(page: Page, text: string) {
 
 async function canvasEdges(page: Page) {
   return page.evaluate(() => {
-    const labels = Array.from(document.querySelectorAll('.react-flow__edge-text')).map(el => el.textContent?.trim() ?? '');
+    const labels = Array.from(document.querySelectorAll('.react-flow__edge-text, [data-testid="loop-edge-vertical-label"]'))
+      .map(el => el.textContent?.trim() ?? '');
     const edges = Array.from(document.querySelectorAll('.react-flow__edge')).map(edge => ({
       id: edge.getAttribute('data-id') ?? '',
       stroke: getComputedStyle(edge.querySelector('.react-flow__edge-path') ?? edge).stroke,
@@ -83,6 +85,13 @@ async function canvasEdges(page: Page) {
 test.describe('DT-STYLE-02 Card flow style', () => {
   test.describe.configure({ timeout: testTimeout(180_000) });
   test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
+
+  test.beforeEach(async ({ page }) => {
+    // Deterministic rendering for the picture gate: no external fonts.
+    await page.route(/^https:\/\/fonts\.(?:googleapis|gstatic)\.com\//, route => route.abort());
+    // Portrait canvas so the Card poster fits at ~1:1 scale.
+    await page.setViewportSize({ width: 2240, height: 1680 });
+  });
 
   test('a pasted AI reply renders the HarnessMM sample card element for element', async ({ page }) => {
     await openBlankWorkflow(page);
@@ -227,19 +236,81 @@ test.describe('DT-STYLE-02 Card flow style', () => {
       'arXiv 2610.32813 · Tsinghua + Microsoft Research Asia',
     );
 
-    // ---- Proof: rendered card beside the sample crop ----
-    const toast = page.getByTestId('toast-item');
-    if (await toast.count()) {
-      const close = toast.first().getByRole('button', { name: '×' });
-      if (await close.count()) await close.click();
-    }
-    await page.locator('.react-flow__controls-fitview').click();
-    await page.waitForTimeout(600);
-    const canvas = page.locator('[data-canvas-target="primary"]');
+    // ---- Proof: chrome-free card capture + hard picture gate ----
     mkdirSync(PROOF_DIR, { recursive: true });
-    const shot = await canvas.screenshot({ path: `${PROOF_DIR}/card-render.png` });
-    expect(shot.byteLength).toBeGreaterThan(1000);
-    copyFileSync(SAMPLE_SOURCE, `${PROOF_DIR}/card-crop-sample.png`);
+    await expect(page.locator('.react-flow__node')).toHaveCount(17);
+
+    // 1. Capture before fit-view, with the editor chrome sitting ON the
+    //    poster (shapes palette, zoom controls, mini map): the picture gate
+    //    must fail on it.
+    const chromeShot = await frame.screenshot();
+
+    // 2. Fit the poster, hide editor affordances (not part of the diagram),
+    //    then capture the clean card frame.
+    await page.locator('.react-flow__controls-fitview').click();
+    await page.waitForTimeout(400);
+    await page.addStyleTag({
+      content: `
+        .react-flow__controls,
+        .react-flow__minimap,
+        .react-flow__attribution,
+        .walk-export-hide,
+        [data-testid="shape-library"],
+        [data-testid="toast-item"] { display: none !important; }
+      `,
+    });
+    await page.waitForTimeout(300);
+    const cleanShot = await frame.screenshot();
+    writeFileSync(`${PROOF_DIR}/card-render.png`, cleanShot);
+
+    // Content bounding box of the diagram inside the capture, then the gate:
+    // the rendered card must match the sample crop as a picture. The fixture
+    // is authored in the sample's own coordinates (divider node at x 452, the
+    // right Tool at x 518, divider top at y 10), so the sample frame maps
+    // exactly: solve zoom and translation from those anchors instead of
+    // padding a nodes bbox.
+    const contentBox = await frame.evaluate(el => {
+      const fr = el.getBoundingClientRect();
+      const rectOf = (selector: string) => {
+        const node = el.querySelector(selector);
+        if (!node) return null;
+        const r = node.getBoundingClientRect();
+        return { left: r.left - fr.left, top: r.top - fr.top };
+      };
+      const divider = rectOf('[data-card-node="divider"]');
+      const footer = rectOf('[data-card-node="citation"]');
+      if (!divider || !footer) return null;
+      // Footer node at canvas x 8 / y 1122; divider node at x 452 / y 10.
+      const zoomX = (divider.left - footer.left) / (452 - 8);
+      const zoomY = (footer.top - divider.top) / (1136 - 10);
+      const zoom = (zoomX + zoomY) / 2;
+      const originX = footer.left - 8 * zoom;
+      const originY = divider.top - 10 * zoom;
+      const clamp = (v: number, max: number) => Math.max(0, Math.min(v, max));
+      return {
+        left: clamp(originX, el.clientWidth),
+        top: clamp(originY, el.clientHeight),
+        width: clamp(880 * zoom, el.clientWidth - clamp(originX, el.clientWidth)),
+        height: clamp(1160 * zoom, el.clientHeight - clamp(originY, el.clientHeight)),
+      };
+    });
+    const verdict = await compareCardPicture(cleanShot, readFileSync(SAMPLE_CONTENT), { renderContentBox: contentBox });
+    // Save the normalised render for the proof composite.
+    if (verdict.normalizedRender) writeFileSync(`${PROOF_DIR}/card-render-normalized.png`, verdict.normalizedRender);
+    expect(verdict.aspectDelta, `aspect delta ${verdict.aspectDelta.toFixed(3)} (${verdict.aspect.toFixed(3)} vs ${verdict.sampleAspect.toFixed(3)})`).toBeLessThanOrEqual(0.08);
+    expect(verdict.mismatchedRatio, `grid mismatch ${verdict.mismatchedCells}/${verdict.totalCells}, worst ${JSON.stringify(verdict.worst)}`).toBeLessThanOrEqual(0.035);
+    for (const strip of verdict.strips) {
+      expect(strip.ok, `strip ${strip.name}: ${strip.mismatched}/${strip.cells} cells off`).toBe(true);
+    }
+
+    // 3. The gate discriminates: the chrome-ful capture of the same board
+    //    must NOT pass (proves the gate is not a tautology).
+    const chromeVerdict = await compareCardPicture(chromeShot, readFileSync(SAMPLE_CONTENT), { renderContentBox: contentBox });
+    expect(chromeVerdict.ok, `chrome-ful capture unexpectedly passed: ${JSON.stringify(chromeVerdict.strips)} ratio ${chromeVerdict.mismatchedRatio}`).toBe(false);
+
+    copyFileSync(SAMPLE_CONTENT, `${PROOF_DIR}/card-crop-sample.png`);
+    copyFileSync(SAMPLE_CONTENT, `${PROOF_DIR}/card-sample-baseline.png`);
+    writeFileSync(`${PROOF_DIR}/card-render-chromeful.png`, chromeShot);
   });
 
   test('a flow a person types stays Clean, and a chosen style is not overridden', async ({ page }) => {

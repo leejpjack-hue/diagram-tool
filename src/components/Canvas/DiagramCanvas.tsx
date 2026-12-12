@@ -710,7 +710,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
           labelStyle: {
             fill: branchMapped ?? tokens.edge.labelColor,
             fontWeight: 700,
-            fontSize: 11,
+            fontSize: iconStyle === 'card' ? 13 : 11,
             fontFamily: "'JetBrains Mono', monospace",
           },
           labelBgStyle: {
@@ -766,26 +766,33 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
       if (diagramMode !== 'flow') return edge;
       // DT-STYLE-02: on a Card board, a short straight return between two
       // vertically aligned nodes (the sample's "adds a step" arrow) stays a
-      // direct edge instead of swinging onto the return channel.
+      // direct edge instead of swinging onto the return channel. A
+      // bidirectional pair (the sample's result / next step arrows) draws as
+      // two parallel straight arrows for the same reason.
       if (iconStyle === 'card' && flowAxis === 'TB') {
+        const source = parsedDiagram.edges.find(item => item.id === edge.id);
+        const hasTwin = source !== undefined && parsedDiagram.edges.some(
+          item => item.from === source.to && item.to === source.from && item.id !== source.id,
+        );
         const sourceNode = initialNodes.find(item => item.id === edge.source);
         const targetNode = initialNodes.find(item => item.id === edge.target);
         const sourceBox = flowRoutingBox(sourceNode?.type);
         const targetBox = flowRoutingBox(targetNode?.type);
         const sourcePos = nodePos.get(edge.source);
         const targetPos = nodePos.get(edge.target);
-        if (sourcePos && targetPos) {
+        if (!hasTwin && sourcePos && targetPos) {
           const sourceCx = sourcePos.x + (sourceBox?.w ?? 170) / 2;
           const targetCx = targetPos.x + (targetBox?.w ?? 170) / 2;
           const rise = sourcePos.y - targetPos.y;
           if (Math.abs(sourceCx - targetCx) < 48 && rise < 280) return edge;
         }
+        if (hasTwin) return edge;
       }
       if (!isUpstreamEdge(nodePos.get(edge.source), nodePos.get(edge.target), flowAxis)) return edge;
       return {
         ...edge,
         type: 'loop',
-        data: { loop: true, axis: flowAxis },
+        data: { loop: true, axis: flowAxis, ...(iconStyle === 'card' ? { verticalLabel: true } : {}) },
       };
     });
   }, [parsedDiagram, diagramMode, c4Level, drillParent, architectureRouting, iconStyle, flowTokens, initialNodes, isLR]);
@@ -1803,9 +1810,11 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
 
       {/* Color-coded role legend at the top of the canvas. Mirrors the
           chip strip from the Diagram Kit reference — process / service /
-          data / decision. Architecture mode only. */}
+          data / decision. Architecture mode only. Hidden on Card boards
+          (DT-STYLE-02): the poster is self-labelled and the pills would
+          cover its titles. */}
       {diagramMode !== 'flow' && <ColorLegend />}
-      {diagramMode === 'flow' && <FlowStyleLegend />}
+      {diagramMode === 'flow' && iconStyle !== 'card' && <FlowStyleLegend />}
 
       {/* Drill-down breadcrumb (architecture mode, only when drilled in) */}
       {diagramMode !== 'flow' && drillParent && (

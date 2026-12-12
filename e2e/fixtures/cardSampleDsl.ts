@@ -1,9 +1,10 @@
 // DT-STYLE-02 — the HarnessMM sample card, authored as flow DSL exactly as a
 // pasted AI reply would arrive. Rendering this in the Card style must
-// reproduce the sample card element for element:
-// two titled columns split by a tan divider, a Tool/LLM loop on the left,
-// a Tool → check → Saved plan → LLM loop on the right, olive and lavender
-// return paths, LLM-calls squares, token meters, takeaways, and the footer.
+// reproduce the sample card element for element AND match its portrait
+// composition: two titled columns split by a tan divider, a Tool/LLM loop on
+// the left, a Tool → check → Saved plan → LLM loop on the right, olive and
+// lavender return paths, LLM-calls squares, token meters, takeaways, and the
+// footer citation bottom-left.
 
 export const HARNESSMM_CARD_DSL = `diagram: flow
 title: Automated bug fixing with AI agents
@@ -26,7 +27,7 @@ node ToolL {
   role: tool
   label: Tool
   system: "build, test, run"
-  at: 120, 150
+  at: 68, 160
 }
 
 node LlmL {
@@ -34,7 +35,7 @@ node LlmL {
   role: model
   label: LLM
   system: thinks from scratch
-  at: 120, 340
+  at: 68, 478
 }
 
 node ToolR {
@@ -42,13 +43,13 @@ node ToolR {
   role: tool
   label: Tool
   system: "build, test, run"
-  at: 700, 140
+  at: 518, 160
 }
 
 node Check {
   type: decision
   label: "check passes?"
-  at: 950, 290
+  at: 572, 296
 }
 
 node SavedPlan {
@@ -56,7 +57,7 @@ node SavedPlan {
   role: check
   label: Saved plan
   plan: filled, filled, dashed, open, open
-  at: 900, 470
+  at: 518, 450
 }
 
 node LlmR {
@@ -64,14 +65,14 @@ node LlmR {
   role: model
   label: LLM
   system: new decision only
-  at: 900, 640
+  at: 540, 620
 }
 
 node ColL {
   type: columnhead
   label: Standard harness
   system: the LLM thinks after every step
-  at: 110, 40
+  at: 65, 40
 }
 
 node ColR {
@@ -79,20 +80,20 @@ node ColR {
   color: "#a78bfa"
   label: HarnessMM
   system: "reuses decisions, LLM only for new ones"
-  at: 700, 40
+  at: 550, 40
 }
 
 node DividerCol {
   type: divider
   label: divider
-  at: 590, 40
+  at: 452, 10
 }
 
 node Woken {
   type: caption
   color: "#d25e4e"
   label: "LLM woken up 2×"
-  at: 170, 480
+  at: 140, 690
 }
 
 node CallsL {
@@ -100,7 +101,7 @@ node CallsL {
   label: LLM calls
   calls: 6
   filled: 2
-  at: 140, 560
+  at: 95, 795
 }
 
 node MeterL {
@@ -109,14 +110,14 @@ node MeterL {
   label: tokens per task
   value: "38.51k"
   fill: 45
-  at: 120, 660
+  at: 68, 898
 }
 
 node TakeL {
   type: takeaway
   tone: bad
   label: wakes the LLM even when the next step is already known
-  at: 105, 750
+  at: 65, 1000
 }
 
 node CallsR {
@@ -125,7 +126,7 @@ node CallsR {
   calls: 6
   filled: 1
   dot: 3
-  at: 780, 790
+  at: 545, 800
 }
 
 node MeterR {
@@ -134,20 +135,20 @@ node MeterR {
   label: tokens per task
   value: "11.61k"
   fill: 12
-  at: 700, 890
+  at: 518, 898
 }
 
 node TakeR {
   type: takeaway
   tone: good
   label: the LLM only handles decisions that are actually new
-  at: 690, 980
+  at: 540, 1005
 }
 
 node Footer {
   type: citation
   label: "arXiv 2610.32813 · Tsinghua + Microsoft Research Asia"
-  at: 250, 1070
+  at: 8, 1136
 }
 
 edge ToolL -> LlmL { label: "result" from: bottom to: top }

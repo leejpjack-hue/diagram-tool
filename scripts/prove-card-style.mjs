@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 
 const PROOF = '/workspace/diagram-tool-175-run/proof';
-const RENDER = `${PROOF}/card-render.png`;
+const RENDER = `${PROOF}/card-render-normalized.png`;
 const SAMPLE = `${PROOF}/card-crop-sample.png`;
 const OUT = `${PROOF}/card-side-by-side.png`;
 
