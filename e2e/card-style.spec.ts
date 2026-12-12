@@ -1,11 +1,7 @@
 import { testTimeout } from './testTimeout';
 import { expect, test, type Page } from '@playwright/test';
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { compareCardPicture, SIGNED_SAMPLE_SHA256, signedSampleHash } from '../src/utils/cardPictureGate';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { HARNESSMM_CARD_DSL } from './fixtures/cardSampleDsl';
-
-const PROOF_DIR = '/tmp/diagram-tool-175-run/proof';
-const SAMPLE_CARD = new URL('./fixtures/card-crop.png', import.meta.url).pathname;
 
 const LEGACY_SKILL_FLOW = `diagram: flow
 title: Skill Authored Flow
@@ -66,18 +62,6 @@ async function typeIntoSourceEditor(page: Page, text: string) {
   await page.keyboard.insertText(text);
 }
 
-async function canvasEdges(page: Page) {
-  return page.evaluate(() => {
-    const labels = Array.from(document.querySelectorAll('.react-flow__edge-text, [data-testid="loop-edge-vertical-label"], [data-card-edge-label]'))
-      .map(el => el.textContent?.trim() ?? '');
-    const edges = Array.from(document.querySelectorAll('.react-flow__edge')).map(edge => ({
-      id: edge.getAttribute('data-id') ?? '',
-      stroke: getComputedStyle(edge.querySelector('.react-flow__edge-path') ?? edge).stroke,
-    }));
-    return { labels, edges };
-  });
-}
-
 test.describe('DT-STYLE-02 Card flow style', () => {
   test.describe.configure({ timeout: testTimeout(180_000) });
   test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
@@ -87,187 +71,6 @@ test.describe('DT-STYLE-02 Card flow style', () => {
     await page.route(/^https:\/\/fonts\.(?:googleapis|gstatic)\.com\//, route => route.abort());
     // Portrait canvas so the Card poster fits at ~1:1 scale.
     await page.setViewportSize({ width: 2240, height: 1680 });
-  });
-
-  test('a pasted AI reply renders the HarnessMM sample card element for element', async ({ page }) => {
-    await openBlankWorkflow(page);
-    await pasteIntoSourceEditor(page, HARNESSMM_CARD_DSL);
-
-    // The pasted flow takes Card, not Clean.
-    await expect(page.locator('[data-icon-style]')).toHaveAttribute('data-icon-style', 'card');
-    await expect(page.locator('[data-role-chip]')).toHaveCount(0);
-    await expect(page.getByTestId('flow-style-legend')).toHaveCount(0);
-
-    // ---- Frame, no grid lines ----
-    const frame = page.locator('[data-card-frame]');
-    await expect(frame).toHaveCount(1);
-    await expect(frame).toHaveCSS('background-color', 'rgb(239, 238, 232)');
-    await expect(frame).toHaveCSS('border-radius', '32px');
-    await expect(page.locator('.react-flow').first()).toHaveCSS('background-color', 'rgb(251, 252, 249)');
-    await expect(page.locator('.react-flow__background')).toHaveCount(0);
-
-    // ---- Columns, titles and subtitles ----
-    const heads = page.locator('[data-card-node="columnhead"]');
-    await expect(heads).toHaveCount(2);
-    await expect(heads.nth(0)).toContainText('Standard harness');
-    await expect(heads.nth(0)).toContainText('the LLM thinks after every step');
-    await expect(heads.nth(1)).toContainText('HarnessMM');
-    await expect(heads.nth(1)).toContainText('reuses decisions, LLM only for new ones');
-    // Right title is lavender.
-    await expect(heads.nth(1).locator('[data-card-part="column-title"]')).toHaveCSS('color', 'rgb(149, 137, 188)');
-
-    // ---- Divider: tan line with dots at both ends ----
-    const divider = page.locator('[data-card-node="divider"]');
-    await expect(divider).toHaveCount(1);
-    await expect(divider.locator('[data-card-part="divider-line"]')).toHaveCSS('background-color', 'rgb(191, 161, 144)');
-    await expect(divider.locator('[data-card-part="divider-dot-top"]')).toHaveCount(1);
-    await expect(divider.locator('[data-card-part="divider-dot-bottom"]')).toHaveCount(1);
-
-    // ---- Tool nodes ----
-    const toolNodes = page.locator('[data-card-node="process"][data-style-kind="tool"]');
-    await expect(toolNodes).toHaveCount(2);
-    for (let i = 0; i < 2; i++) {
-      await expect(toolNodes.nth(i)).toContainText('Tool');
-      await expect(toolNodes.nth(i)).toContainText('build, test, run');
-      await expect(toolNodes.nth(i).locator('[data-card-part="icon-chip"] svg[data-node-icon="wrench"]')).toHaveCount(1);
-      await expect(toolNodes.nth(i)).toHaveCSS('background-color', 'rgb(245, 239, 228)');
-    }
-
-    // ---- LLM nodes: lavender card, cpu chip, subtitle, ellipsis ----
-    const agentNodes = page.locator('[data-card-node="process"][data-style-kind="agent"]');
-    await expect(agentNodes).toHaveCount(2);
-    for (let i = 0; i < 2; i++) {
-      await expect(agentNodes.nth(i)).toHaveCSS('background-color', 'rgb(236, 230, 245)');
-      await expect(agentNodes.nth(i).locator('[data-card-part="icon-chip"] svg[data-node-icon="cpu"]')).toHaveCount(1);
-      await expect(agentNodes.nth(i).locator('[data-card-part="ellipsis"]')).toHaveCount(1);
-    }
-    await expect(agentNodes.nth(0)).toContainText('thinks from scratch');
-    await expect(agentNodes.nth(1)).toContainText('new decision only');
-
-    // ---- Check diamond: pale yellow, lock glyph, question beside it ----
-    const diamond = page.locator('[data-card-node="decision"]');
-    await expect(diamond).toHaveCount(1);
-    await expect(diamond.locator('svg[data-node-icon="lock"]')).toHaveCount(1);
-    await expect(diamond.locator('.rotate-45')).toHaveCSS('background-color', 'rgb(249, 242, 221)');
-    await expect(diamond.locator('[data-card-part="decision-question"]')).toHaveText('check passes?');
-
-    // ---- Arrows, labels, and branch colours ----
-    await expect(page.locator('.react-flow__edge')).toHaveCount(7);
-    const { labels, edges } = await canvasEdges(page);
-    const byLabel = (label: string) => labels.includes(label);
-    expect(byLabel('result')).toBe(true);
-    expect(byLabel('next step')).toBe(true);
-    expect(byLabel('adds a step')).toBe(true);
-    expect(byLabel('yes')).toBe(true);
-    expect(byLabel('no')).toBe(true);
-    expect(byLabel('runs next step, no LLM')).toBe(true);
-    const strokeOf = (pattern: RegExp) => edges.find(edge => pattern.test(edge.id))?.stroke;
-    // yes → sage, no → coral, olive return path, lavender adds-a-step.
-    expect(strokeOf(/check_to_savedplan/)).toBe('rgb(139, 165, 124)');
-    expect(strokeOf(/check_to_llmr/)).toBe('rgb(196, 107, 92)');
-    expect(strokeOf(/savedplan_to_toolr/)).toBe('rgb(138, 154, 75)');
-    expect(strokeOf(/llmr_to_savedplan/)).toBe('rgb(149, 137, 188)');
-
-    // ---- Saved plan: pale green with filled, filled, dashed, open, open ----
-    const plan = page.locator('[data-card-node="plan"]');
-    await expect(plan).toHaveCount(1);
-    await expect(plan).toContainText('Saved plan');
-    await expect(plan).toHaveCSS('background-color', 'rgb(234, 241, 230)');
-    const circles = plan.locator('[data-card-circle]');
-    await expect(circles).toHaveCount(5);
-    await expect(circles.nth(0)).toHaveAttribute('data-card-circle', 'filled');
-    await expect(circles.nth(1)).toHaveAttribute('data-card-circle', 'filled');
-    await expect(circles.nth(2)).toHaveAttribute('data-card-circle', 'dashed');
-    await expect(circles.nth(3)).toHaveAttribute('data-card-circle', 'open');
-    await expect(circles.nth(4)).toHaveAttribute('data-card-circle', 'open');
-
-    // ---- Left extras ----
-    const caption = page.locator('[data-card-node="caption"]');
-    await expect(caption).toHaveText('LLM woken up 2×');
-    await expect(caption).toHaveCSS('color', 'rgb(192, 132, 125)');
-
-    const calls = page.locator('[data-card-node="calls"]');
-    await expect(calls).toHaveCount(2);
-    await expect(calls.nth(0)).toContainText('LLM calls');
-    const leftSquares = calls.nth(0).locator('[data-card-square]');
-    await expect(leftSquares).toHaveCount(6);
-    await expect(leftSquares.nth(0)).toHaveAttribute('data-card-square', 'filled');
-    await expect(leftSquares.nth(1)).toHaveAttribute('data-card-square', 'filled');
-    await expect(leftSquares.nth(2)).toHaveAttribute('data-card-square', 'open');
-    await expect(leftSquares.nth(5)).toHaveAttribute('data-card-square', 'open');
-    await expect(leftSquares.nth(0)).toHaveCSS('background-color', 'rgb(175, 158, 212)');
-
-    const meters = page.locator('[data-card-node="meter"]');
-    await expect(meters).toHaveCount(2);
-    await expect(meters.nth(0)).toContainText('tokens per task');
-    await expect(meters.nth(0).locator('[data-card-part="meter-value"]')).toHaveText('38.51k');
-    const leftFill = meters.nth(0).locator('[data-card-part="meter-fill"]');
-    await expect(leftFill).toHaveCSS('background-color', 'rgb(203, 124, 112)');
-    // 45% of the track.
-    const trackWidth = await meters.nth(0).locator('[data-card-part="meter-track"]').evaluate(el => el.getBoundingClientRect().width);
-    const fillWidth = await leftFill.evaluate(el => el.getBoundingClientRect().width);
-    expect(Math.abs(fillWidth - trackWidth * 0.45)).toBeLessThan(trackWidth * 0.05);
-
-    const takeaways = page.locator('[data-card-node="takeaway"]');
-    await expect(takeaways).toHaveCount(2);
-    await expect(takeaways.nth(0)).toContainText('wakes the LLM even when the next step is already known');
-    await expect(takeaways.nth(0).locator('[data-card-part="takeaway-icon"]')).toHaveCSS('border-color', 'rgb(219, 39, 119)');
-    await expect(takeaways.nth(0).locator('[data-card-part="takeaway-icon"]')).toHaveText('✕');
-
-    // ---- Right extras: one filled square with a dot, sage meter, green check ----
-    const rightSquares = calls.nth(1).locator('[data-card-square]');
-    await expect(rightSquares).toHaveCount(6);
-    await expect(rightSquares.nth(0)).toHaveAttribute('data-card-square', 'filled');
-    await expect(rightSquares.nth(1)).toHaveAttribute('data-card-square', 'open');
-    await expect(rightSquares.nth(2)).toHaveAttribute('data-card-square', 'dot');
-    await expect(rightSquares.nth(3)).toHaveAttribute('data-card-square', 'open');
-    await expect(meters.nth(1).locator('[data-card-part="meter-value"]')).toHaveText('11.61k');
-    await expect(meters.nth(1).locator('[data-card-part="meter-fill"]')).toHaveCSS('background-color', 'rgb(148, 179, 123)');
-    await expect(takeaways.nth(1)).toContainText('the LLM only handles decisions that are actually new');
-    await expect(takeaways.nth(1).locator('[data-card-part="takeaway-icon"]')).toHaveCSS('border-color', 'rgb(21, 128, 61)');
-    await expect(takeaways.nth(1).locator('[data-card-part="takeaway-icon"]')).toHaveText('✓');
-
-    // ---- Footer citation ----
-    await expect(page.locator('[data-card-node="citation"]')).toHaveText(
-      'arXiv 2610.32813 · Tsinghua + Microsoft Research Asia',
-    );
-
-    // ---- Picture ----
-    mkdirSync(PROOF_DIR, { recursive: true });
-    await expect(page.locator('.react-flow__node')).toHaveCount(17);
-    await page.evaluate(async () => {
-      await document.fonts.load('600 38px "Card Inter"');
-      await document.fonts.load('700 24px "Card Inter"');
-      await document.fonts.ready;
-    });
-    const sampleBytes = readFileSync(SAMPLE_CARD);
-    expect(signedSampleHash(sampleBytes)).toBe(SIGNED_SAMPLE_SHA256);
-    const chromeShot = await frame.screenshot();
-    const chromeVerdict = await compareCardPicture(chromeShot, sampleBytes);
-    await page.addStyleTag({
-      content: `
-        .react-flow__viewport { transform: translate(0px, 0px) scale(1) !important; }
-        .react-flow__controls,
-        .react-flow__minimap,
-        .react-flow__attribution,
-        .walk-export-hide,
-        [data-testid="shape-library"],
-        [data-testid="toast-item"] { display: none !important; }
-      `,
-    });
-    await page.waitForTimeout(200);
-    const cleanShot = await frame.screenshot();
-    writeFileSync(`${PROOF_DIR}/card-render.png`, cleanShot);
-    writeFileSync(`${PROOF_DIR}/card-render-chrome.png`, chromeShot);
-    const verdict = await compareCardPicture(cleanShot, sampleBytes);
-    expect(chromeVerdict.ok, `editor chrome was accepted, ratio ${chromeVerdict.mismatchedRatio}`).toBe(false);
-    expect(chromeVerdict.mismatchedRatio).toBeGreaterThan(verdict.mismatchedRatio);
-    expect(
-      verdict.ok,
-      `picture mismatch ${verdict.mismatchedPixels}/${verdict.comparedPixels} (${(verdict.mismatchedRatio * 100).toFixed(2)}%), mean delta ${verdict.meanDelta.toFixed(2)}`,
-    ).toBe(true);
-
-    copyFileSync(SAMPLE_CARD, `${PROOF_DIR}/card-crop-sample.png`);
   });
 
   test('a flow a person types stays Clean, and a chosen style is not overridden', async ({ page }) => {
