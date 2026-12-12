@@ -696,7 +696,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         // branch colours onto the card palette (sage yes, coral no), and only
         // then falls back to the style edge colour.
         const branch = branchColor(edge.label);
-        const branchMapped = iconStyle === 'card' && branch
+        const branchMapped = iconStyle === 'card' && branch && !dslStroke
           ? (branch === '#16a34a' ? CARD_ACCENT.yes : CARD_ACCENT.no)
           : null;
         const stroke = dslStroke || branchMapped || tokens.edge.color;
