@@ -78,6 +78,8 @@ body {
 }
 
 [data-icon-style="card"] .react-flow__node:hover .flow-handle,
-[data-icon-style="card"] .react-flow__node.selected .flow-handle {
+[data-icon-style="card"] .react-flow__node.selected .flow-handle,
+[data-icon-style="card"] .react-flow__node .flow-handle.connectingfrom,
+[data-icon-style="card"] .react-flow__node .flow-handle.connectingto {
   opacity: 1;
 }

@@ -238,6 +238,7 @@ test.describe('DT-STYLE-02 Card flow style', () => {
     await expect(page.locator('.react-flow__node')).toHaveCount(17);
     await page.evaluate(async () => {
       await document.fonts.load('600 38px "Card Inter"');
+      await document.fonts.load('700 24px "Card Inter"');
       await document.fonts.ready;
     });
     await page.addStyleTag({

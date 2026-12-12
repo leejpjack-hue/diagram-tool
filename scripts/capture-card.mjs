@@ -31,6 +31,7 @@ await page.locator('[data-icon-style="card"]').waitFor({ timeout: 20_000 });
 await page.locator('[data-card-node="citation"]').waitFor();
 await page.evaluate(async () => {
   await document.fonts.load('600 38px "Card Inter"');
+  await document.fonts.load('700 24px "Card Inter"');
   await document.fonts.ready;
 });
 await page.addStyleTag({
