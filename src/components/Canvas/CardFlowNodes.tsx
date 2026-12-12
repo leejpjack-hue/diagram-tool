@@ -93,7 +93,7 @@ export const CardFlowNode = memo(({ data, selected }: NodeProps) => {
             flexShrink: 0,
           }}
         >
-          <StyleIcon name={face.icon} size={20} strokeWidth={1.75} decorative />
+          <StyleIcon name={face.icon} size={20} strokeWidth={1.75} decorative cardGlyph />
         </span>
         <span style={{ minWidth: 0 }}>
           <span
@@ -342,15 +342,15 @@ export const CardDecisionNode = memo(({ data, selected }: NodeProps) => {
         }}
       />
       <div className="absolute inset-0 flex items-center justify-center" style={{ color: face.color }}>
-        <StyleIcon name={face.icon} size={20} strokeWidth={1.75} decorative />
+        <StyleIcon name={face.icon} size={20} strokeWidth={1.75} decorative cardGlyph />
       </div>
       {nodeData.label && (
         <div
           data-card-part="decision-question"
           style={{
             position: 'absolute',
-            left: 130,
-            top: 10,
+            left: 132,
+            top: 28,
             whiteSpace: 'nowrap',
             fontFamily: MONO_FONT,
             fontSize: 11,

@@ -21,6 +21,8 @@ interface StyleIconProps {
   role?: 'human' | 'model' | 'tool' | 'check';
   kind?: string;
   decorative?: boolean;
+  /** Card poster glyph. Keeps the same icon name for tests. */
+  cardGlyph?: boolean;
 }
 
 export function StyleIcon({
@@ -34,6 +36,7 @@ export function StyleIcon({
   role,
   kind,
   decorative = false,
+  cardGlyph = false,
 }: StyleIconProps) {
   // Scale the stroke into viewBox units so a 16px glyph really is 1.75px.
   const sw = strokeWidth * (24 / size);
@@ -53,7 +56,7 @@ export function StyleIcon({
       style={{ color, flexShrink: 0, display: 'block' }}
     >
       {!decorative && label ? <title>{label}</title> : null}
-      <IconPaths name={name} stroke={stroke} sw={sw} fill={fill} filled={filled} mark={markColor} />
+      <IconPaths name={name} stroke={stroke} sw={sw} fill={fill} filled={filled} mark={markColor} cardGlyph={cardGlyph} />
     </svg>
   );
 }
@@ -65,6 +68,7 @@ function IconPaths({
   fill,
   filled,
   mark,
+  cardGlyph = false,
 }: {
   name: StyleIconName | ArchIconName;
   stroke: string;
@@ -72,7 +76,16 @@ function IconPaths({
   fill: string;
   filled: boolean;
   mark?: string;
+  cardGlyph?: boolean;
 }) {
+  if (cardGlyph && name === 'wrench') {
+    return (
+      <>
+        <circle cx="15" cy="8.5" r="4.2" fill="none" stroke={stroke} strokeWidth={sw} />
+        <path d="M12.1 11.4 5.5 19" fill="none" stroke={stroke} strokeWidth={sw} strokeLinecap="round" />
+      </>
+    );
+  }
   const common = {
     stroke,
     strokeWidth: sw,

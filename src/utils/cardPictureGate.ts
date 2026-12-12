@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
+import { CARD_POSTER } from '../components/Canvas/cardFlowTheme';
 
 export const SAMPLE_WIDTH = 1010;
 export const SAMPLE_HEIGHT = 1350;
-export const SAMPLE_CARD_BOX = { left: 93, top: 94, width: 917, height: 1234 } as const;
+export const SAMPLE_CARD_BOX = { left: 93, top: 94, width: CARD_POSTER.width, height: CARD_POSTER.height } as const;
 export const PHONE_CHROME_MASK = { left: 820, top: 1100, width: 97, height: 134 } as const;
 export const SIGNED_SAMPLE_SHA256 = '7ad024e59fe9514505559d13a834ecff0adfdfc74a4ef4d712545f17828c33b6';
 export const PIXEL_TOLERANCE = 12;

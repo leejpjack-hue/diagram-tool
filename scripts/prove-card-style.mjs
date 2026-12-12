@@ -6,10 +6,10 @@ const RENDER = `${PROOF}/card-render.png`;
 const SAMPLE = new URL('../e2e/fixtures/card-crop.png', import.meta.url).pathname;
 const OUT = `${PROOF}/card-side-by-side.png`;
 
-const gate = readFileSync(new URL('../src/utils/cardPictureGate.ts', import.meta.url), 'utf8');
-const box = gate.match(/SAMPLE_CARD_BOX = \{ left: (\d+), top: (\d+), width: (\d+), height: (\d+) \}/);
-if (!box) throw new Error('SAMPLE_CARD_BOX missing');
-const CARD = { left: Number(box[1]), top: Number(box[2]), width: Number(box[3]), height: Number(box[4]) };
+const theme = readFileSync(new URL('../src/components/Canvas/cardFlowTheme.ts', import.meta.url), 'utf8');
+const box = theme.match(/CARD_POSTER = \{ width: (\d+), height: (\d+) \}/);
+if (!box) throw new Error('CARD_POSTER missing');
+const CARD = { left: 93, top: 94, width: Number(box[1]), height: Number(box[2]) };
 const WIDTH = 420;
 const LABEL_H = 36;
 

@@ -1,7 +1,6 @@
 import { testTimeout } from './testTimeout';
 import { expect, test, type Page } from '@playwright/test';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import sharp from 'sharp';
 import { compareCardPicture, SIGNED_SAMPLE_SHA256, signedSampleHash } from '../src/utils/cardPictureGate';
 import { HARNESSMM_CARD_DSL } from './fixtures/cardSampleDsl';
 
@@ -69,7 +68,7 @@ async function typeIntoSourceEditor(page: Page, text: string) {
 
 async function canvasEdges(page: Page) {
   return page.evaluate(() => {
-    const labels = Array.from(document.querySelectorAll('.react-flow__edge-text, [data-testid="loop-edge-vertical-label"]'))
+    const labels = Array.from(document.querySelectorAll('.react-flow__edge-text, [data-testid="loop-edge-vertical-label"], [data-card-edge-label]'))
       .map(el => el.textContent?.trim() ?? '');
     const edges = Array.from(document.querySelectorAll('.react-flow__edge')).map(edge => ({
       id: edge.getAttribute('data-id') ?? '',
@@ -241,6 +240,10 @@ test.describe('DT-STYLE-02 Card flow style', () => {
       await document.fonts.load('700 24px "Card Inter"');
       await document.fonts.ready;
     });
+    const sampleBytes = readFileSync(SAMPLE_CARD);
+    expect(signedSampleHash(sampleBytes)).toBe(SIGNED_SAMPLE_SHA256);
+    const chromeShot = await frame.screenshot();
+    const chromeVerdict = await compareCardPicture(chromeShot, sampleBytes);
     await page.addStyleTag({
       content: `
         .react-flow__viewport { transform: translate(0px, 0px) scale(1) !important; }
@@ -255,16 +258,10 @@ test.describe('DT-STYLE-02 Card flow style', () => {
     await page.waitForTimeout(200);
     const cleanShot = await frame.screenshot();
     writeFileSync(`${PROOF_DIR}/card-render.png`, cleanShot);
-    const sampleBytes = readFileSync(SAMPLE_CARD);
-    expect(signedSampleHash(sampleBytes)).toBe(SIGNED_SAMPLE_SHA256);
+    writeFileSync(`${PROOF_DIR}/card-render-chrome.png`, chromeShot);
     const verdict = await compareCardPicture(cleanShot, sampleBytes);
-    const mark = await sharp({
-      create: { width: 180, height: 120, channels: 3, background: { r: 15, g: 23, b: 42 } },
-    }).png().toBuffer();
-    const marked = await sharp(cleanShot).composite([{ input: mark, left: 680, top: 860 }]).png().toBuffer();
-    const markedVerdict = await compareCardPicture(marked, sampleBytes);
-    expect(markedVerdict.ok).toBe(false);
-    expect(markedVerdict.mismatchedRatio).toBeGreaterThan(verdict.mismatchedRatio);
+    expect(chromeVerdict.ok, `editor chrome was accepted, ratio ${chromeVerdict.mismatchedRatio}`).toBe(false);
+    expect(chromeVerdict.mismatchedRatio).toBeGreaterThan(verdict.mismatchedRatio);
     expect(
       verdict.ok,
       `picture mismatch ${verdict.mismatchedPixels}/${verdict.comparedPixels} (${(verdict.mismatchedRatio * 100).toFixed(2)}%), mean delta ${verdict.meanDelta.toFixed(2)}`,

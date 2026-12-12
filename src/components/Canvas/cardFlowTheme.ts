@@ -13,6 +13,9 @@ export const CARD_FRAME = {
   padding: 32,
 } as const;
 
+/** Poster size of the signed sample card, mat included. */
+export const CARD_POSTER = { width: 917, height: 1234 } as const;
+
 export const CARD_INK = {
   dark: '#2d3530',
   muted: '#80807e',

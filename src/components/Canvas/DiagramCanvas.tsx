@@ -41,7 +41,8 @@ import { NO_STEP_NUMBERS, StepNumberContext } from './stepNumberContext';
 import { withStepNumber } from './stepNumberSlot';
 import { LoopEdge } from './LoopEdge';
 import { isUpstreamEdge } from './loopEdge';
-import { CARD_FRAME, CARD_ACCENT } from './cardFlowTheme';
+import { CARD_FRAME, CARD_ACCENT, CARD_POSTER } from './cardFlowTheme';
+import { CardEdge } from './CardEdge';
 import { getHelperLines, type HelperLineResult } from './helperLines';
 import { LayoutDirectionContext } from './layoutDirection';
 import { Position } from '@xyflow/react';
@@ -69,7 +70,7 @@ const architectureNodeTypes = {
   annotation: AnnotationNode,
 };
 
-const flowEdgeTypes = { loop: LoopEdge, archStep: ArchitectureStepEdge };
+const flowEdgeTypes = { loop: LoopEdge, archStep: ArchitectureStepEdge, card: CardEdge };
 
 const flowNodeTypes = {
   flow: withStepNumber(ProcessNode),
@@ -134,7 +135,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
   // DT-STYLE-02: Card draws a thick warm mat around a near-white warm panel.
   const cardFrame = iconStyleOnCanvas && iconStyle === 'card';
   const [renameDraft, setRenameDraft] = useState<string | null>(null);
-  const { getZoom, fitView } = useReactFlow();
+  const { getZoom, fitView, setViewport } = useReactFlow();
   const [c4Level, setC4Level] = useState<C4Level | 'all'>('all');
   // When the user clicks a parent node, we filter to its direct children.
   // drillParent stores the parent id; null means no drill is active.
@@ -794,6 +795,15 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         type: 'loop',
         data: { loop: true, axis: flowAxis, ...(iconStyle === 'card' ? { verticalLabel: true } : {}) },
       };
+    }).map(edge => {
+      if (iconStyle !== 'card' || diagramMode !== 'flow') return edge;
+      const route = edge.type === 'loop' ? 'loop' : edge.type === 'straight' ? 'straight' : 'smoothstep';
+      return {
+        ...edge,
+        type: 'card',
+        labelShowBg: false,
+        data: { ...(edge.data as object), route },
+      };
     });
   }, [parsedDiagram, diagramMode, c4Level, drillParent, architectureRouting, iconStyle, flowTokens, initialNodes, isLR]);
 
@@ -1053,6 +1063,14 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
     if (total === 0) exitWalkThrough();
     else if (walkThroughStep >= total) setWalkThroughStep(total - 1);
   }, [walkThroughStep, walkSteps, archHops, diagramMode, exitWalkThrough, setWalkThroughStep]);
+
+  useEffect(() => {
+    if (!cardFrame) return;
+    const id = window.requestAnimationFrame(() => {
+      setViewport({ x: 0, y: 0, zoom: 1 });
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [cardFrame, parsedDiagram, setViewport]);
 
   // A new blank flow from Home: keep the typed steps in frame. Cap the zoom so
   // a short flow is not enlarged to the canvas maximum before nodes are measured.
@@ -1577,13 +1595,18 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
   return (
     <LayoutDirectionContext.Provider value={layoutDirection}>
     <div
-      className="w-full h-full overflow-hidden bg-white relative"
+      className={cardFrame
+        ? 'relative overflow-hidden'
+        : 'w-full h-full overflow-hidden bg-white relative'}
       data-canvas-target="primary"
       data-testid={focusedWalk && walkActive ? 'focused-walk' : undefined}
       data-icon-style={iconStyleOnCanvas ? iconStyle : undefined}
       data-card-frame={cardFrame ? '' : undefined}
       style={cardFrame
         ? {
+            width: CARD_POSTER.width,
+            height: CARD_POSTER.height,
+            boxSizing: 'border-box',
             background: CARD_FRAME.mat,
             padding: CARD_FRAME.padding,
             borderRadius: CARD_FRAME.frameRadius,
@@ -1638,11 +1661,15 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         connectionLineStyle={{ stroke: '#6366f1', strokeWidth: 2, strokeDasharray: '6 4' }}
         panActivationKeyCode={null}
         fitViewOptions={{ padding: 0.2 }}
-        onInit={instance => { instance.fitView({ padding: 0.2 }); }}
+        onInit={instance => {
+          if (cardFrame) instance.setViewport({ x: 0, y: 0, zoom: 1 });
+          else instance.fitView({ padding: 0.2 });
+        }}
+        proOptions={cardFrame ? { hideAttribution: true } : undefined}
+        defaultViewport={cardFrame ? { x: 0, y: 0, zoom: 1 } : { x: 0, y: 0, zoom: 0.8 }}
         attributionPosition="bottom-left"
         minZoom={0.1}
         maxZoom={4}
-        defaultViewport={{ x: 0, y: 0, zoom: 0.8 }}
       >
         {iconStyleOnCanvas && flowTokens.grid ? (
           <Background color={flowTokens.grid.color} gap={flowTokens.grid.gap} variant={BackgroundVariant.Lines} />

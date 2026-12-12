@@ -80,7 +80,7 @@ node ColR {
   color: "#9589bc"
   label: HarnessMM
   system: "reuses decisions, LLM only for new ones"
-  at: 550, 40
+  at: 490, 40
 }
 
 node DividerCol {

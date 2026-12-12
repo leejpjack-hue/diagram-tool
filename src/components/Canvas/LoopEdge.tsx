@@ -42,7 +42,7 @@ export function LoopEdge({
   const sourceNode = useInternalNode(source);
   const targetNode = useInternalNode(target);
   const layout = useLayoutDirection();
-  const hinted = (data as { axis?: 'TB' | 'LR'; verticalLabel?: boolean } | undefined);
+  const hinted = (data as { axis?: 'TB' | 'LR'; verticalLabel?: boolean; labelBeside?: boolean } | undefined);
   const axis = hinted?.axis ?? (layout === 'LR' ? 'LR' : 'TB');
   const { path, labelX, labelY } = loopReturnPath(
     boxFrom(sourceNode, sourceX, sourceY),
@@ -53,6 +53,9 @@ export function LoopEdge({
   // like the sample (rotated, mono, no pill background).
   if (hinted?.verticalLabel && label) {
     const fill = (labelStyle as { fill?: string } | undefined)?.fill ?? '#334155';
+    const beside = hinted?.labelBeside === true;
+    const textX = beside && axis === 'TB' ? labelX + 22 : labelX;
+    const textY = beside && axis === 'LR' ? labelY + 22 : labelY;
     return (
       <>
         <BaseEdge
@@ -65,9 +68,9 @@ export function LoopEdge({
         />
         <text
           data-testid="loop-edge-vertical-label"
-          transform={`rotate(-90 ${labelX} ${labelY})`}
-          x={labelX}
-          y={labelY}
+          transform={`rotate(-90 ${textX} ${textY})`}
+          x={textX}
+          y={textY}
           textAnchor="middle"
           dominantBaseline="central"
           style={{
