@@ -141,7 +141,20 @@ function ensureSlotBucket(slots: Map<string, ArchitectureHandleSlots>, nodeId: s
   return next;
 }
 
-export function computeConnectionRouting(diagramEdges: DiagramEdge[], nodes: RoutedNode[]): ConnectionRouting {
+export interface ConnectionRoutingOptions {
+  /**
+   * DT-STYLE-02: share one slot sequence per node side so an in/out arrow
+   * pair (like the sample's result / next step) lands on two distinct
+   * handles. Card only — every other style keeps today's per-kind buckets.
+   */
+  sharedSideSlots?: boolean;
+}
+
+export function computeConnectionRouting(
+  diagramEdges: DiagramEdge[],
+  nodes: RoutedNode[],
+  options: ConnectionRoutingOptions = {},
+): ConnectionRouting {
   if (diagramEdges.length === 0 || nodes.length === 0) {
     return EMPTY_CONNECTION_ROUTING;
   }
@@ -152,7 +165,7 @@ export function computeConnectionRouting(diagramEdges: DiagramEdge[], nodes: Rou
   const nodeSlots = new Map<string, ArchitectureHandleSlots>();
 
   const takeSlot = (nodeId: string, kind: 'source' | 'target', side: ConnectionSide) => {
-    const key = `${nodeId}:${kind}:${side}`;
+    const key = options.sharedSideSlots ? `${nodeId}:${side}` : `${nodeId}:${kind}:${side}`;
     const slot = nextSlotByEndpoint.get(key) ?? 0;
     nextSlotByEndpoint.set(key, slot + 1);
 

@@ -36,7 +36,9 @@ export interface FlowNodeData {
     | 'process' | 'decision' | 'subprocess' | 'external'
     | 'data' | 'document' | 'manualinput' | 'terminator'
     | 'gatewayexclusive' | 'gatewayparallel' | 'gatewayinclusive'
-    | 'eventstart' | 'eventend' | 'eventtimer' | 'eventmessage';
+    | 'eventstart' | 'eventend' | 'eventtimer' | 'eventmessage'
+    | 'subprocesscollapsed' | 'subprocessexpanded'
+    | 'columnhead' | 'caption' | 'divider' | 'calls' | 'meter' | 'takeaway' | 'citation' | 'plan';
   isStart?: boolean;
   isEnd?: boolean;
   lane?: string;
@@ -44,6 +46,14 @@ export interface FlowNodeData {
   reversed?: boolean; // flip target/source handles — set by double-click or `reverse: true`
   /** DT-AI-03: display-only role chip (human | model | tool | check); unknown values never reach here. */
   role?: 'human' | 'model' | 'tool' | 'check';
+  /** DT-STYLE-02 Card infographic fields — only the Card style paints them. */
+  calls?: number;
+  filled?: number;
+  dot?: number;
+  value?: string;
+  fill?: number;
+  tone?: 'good' | 'bad';
+  plan?: string;
 }
 
 export interface CloudNodeData {

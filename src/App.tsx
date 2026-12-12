@@ -20,6 +20,7 @@ import { isWorkshopTemplateId } from './components/TemplatePicker/workshopTempla
 import { parseDiagram } from './parser/parser';
 import { ToastContainer } from './components/Toast/ToastContainer';
 import { useDiagramStore } from './store/diagramStore';
+import { styleForBoardOpen } from './utils/aiFlowStyle';
 import { iconStyleForStorage } from './components/Canvas/iconStyles';
 import { showStepNumbersForStorage, skillAuthoredForStorage } from './utils/boardFormat';
 import { useGanttStore } from './components/Gantt/ganttStore';
@@ -407,6 +408,7 @@ function App() {
   } = useDiagramStore();
   const iconStyle = useDiagramStore(s => s.iconStyle);
   const setIconStyle = useDiagramStore(s => s.setIconStyle);
+  const setStyleChosen = useDiagramStore(s => s.setStyleChosen);
   const showStepNumbers = useDiagramStore(s => s.showStepNumbers);
   const setShowStepNumbers = useDiagramStore(s => s.setShowStepNumbers);
   const setSkillAuthored = useDiagramStore(s => s.setSkillAuthored);
@@ -827,6 +829,7 @@ function App() {
           setReadOnlyShared(true, shared.title);
           setCurrentBoardId(null);
           setIconStyle(shared.portable.iconStyle, false);
+          setStyleChosen(shared.portable.iconStyle != null);
           setShowStepNumbers(shared.portable.showStepNumbers === true, false);
           setDslText(shared.portable.dslText, false);
           setDiagramMode(shared.portable.mode);
@@ -859,7 +862,7 @@ function App() {
   // useToast() returns a new object each render; toast.error is a stable
   // useCallback. Depending on `toast` re-ran this effect → setDiagramMode loop
   // → React #185 blank #root for users with a saved diagram in localStorage.
-  }, [setDslText, setDiagramMode, setParsedDiagram, setReadOnlyShared, setIconStyle, setShowStepNumbers, toast.error]);
+  }, [setDslText, setDiagramMode, setParsedDiagram, setReadOnlyShared, setIconStyle, setStyleChosen, setShowStepNumbers, toast.error]);
 
   // ---- Board dashboard (Miro-style home) ----
 
@@ -873,7 +876,10 @@ function App() {
     };
     setReadOnlyShared(false);
     setCurrentBoardId(board.id);
-    setIconStyle(board.iconStyle, false);
+    // DT-STYLE-02: a board with a saved style keeps it; a skill-authored or
+    // local-MCP flow with none opens in Card; everything else is Clean.
+    setIconStyle(styleForBoardOpen(board), false);
+    setStyleChosen(board.iconStyle != null);
     setShowStepNumbers(board.showStepNumbers === true, false);
     setSkillAuthored(board.skillAuthored === true);
     setTypeStepsFollowsCanvas(followSteps);
@@ -1043,6 +1049,7 @@ function App() {
     setTypeStepsFollowsCanvas(false);
     // Legacy recent diagrams have no iconStyle or showStepNumbers.
     setIconStyle('clean', false);
+    setStyleChosen(false);
     setShowStepNumbers(false, false);
     setDslText(diagram.dslText);
     setDiagramMode(diagram.mode);
@@ -1064,6 +1071,7 @@ function App() {
     setSkillAuthored(false);
     setTypeStepsFollowsCanvas(false);
     setIconStyle('clean', false);
+    setStyleChosen(false);
     setShowStepNumbers(false, false);
     setDslText(ARCHITECTURE_DSL);
     setDiagramMode('architecture');

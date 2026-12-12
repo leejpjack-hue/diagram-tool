@@ -2,6 +2,7 @@ import { useCallback, useState, type RefObject } from 'react';
 import { useDiagramStore } from '../../store/diagramStore';
 import { adaptTypeToFlow, retargetAmbiguousNoEdge, type TypeToFlowResult } from '../../utils/typeToFlow';
 import { runTypeToFlow } from '../../utils/skillsHost';
+import { applyAiFlowDefaultStyle } from '../../utils/aiFlowStyle';
 import type { SkillActivationResult } from './SkillCatalog';
 
 type PendingAmbiguity = {
@@ -44,6 +45,9 @@ export function useTypeToFlowAmbiguity({
     setError(null);
     setSourceWarning(null);
     useDiagramStore.getState().setSkillAuthored(true);
+    // DT-STYLE-02: a skill-run flow takes the Card style unless a style was
+    // already picked or saved.
+    applyAiFlowDefaultStyle();
     setSkillResult({ source: adapted.source, mermaid: adapted.result.mermaid, warnings: adapted.result.warnings });
     setPending(null);
     return adapted.graph.nodes.length;

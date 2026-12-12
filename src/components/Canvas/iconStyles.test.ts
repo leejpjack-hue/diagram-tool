@@ -18,12 +18,15 @@ import {
 
 describe('ICON_STYLES', () => {
   it('defines every style and every node type with a distinct glyph', () => {
-    expect(ICON_STYLE_IDS).toEqual(['clean', 'line', 'bold', 'blueprint']);
+    expect(ICON_STYLE_IDS).toEqual(['clean', 'line', 'bold', 'blueprint', 'card']);
     for (const id of ICON_STYLE_IDS) {
       const tokens = ICON_STYLES[id];
       expect(tokens.id).toBe(id);
       const icons = STYLE_NODE_KINDS.map(kind => tokens.types[kind].icon);
       expect(new Set(icons).size).toBe(STYLE_NODE_KINDS.length);
+    }
+    for (const id of ['clean', 'line', 'bold', 'blueprint'] as const) {
+      const tokens = ICON_STYLES[id];
       expect(tokens.types.agent.icon).toBe('sparkles');
       expect(tokens.types.tool.icon).toBe('wrench');
       expect(tokens.types.check.icon).toBe('shield-check');
@@ -50,6 +53,32 @@ describe('ICON_STYLES', () => {
     expect(ICON_STYLES.blueprint.edge).toMatchObject({ width: 1, dash: '6 4', color: '#7dd3fc', route: 'step', marker: 'open' });
     expect(ICON_STYLES.line.edge).toMatchObject({ width: 1.5, color: '#64748b', marker: 'open', route: 'smoothstep' });
     expect(ICON_STYLES.bold.edge).toMatchObject({ width: 2, color: '#334155', marker: 'closed', route: 'smoothstep' });
+  });
+
+  it('paints the card style from tinted pastel surfaces with dark ink (DT-STYLE-02)', () => {
+    const card = ICON_STYLES.card;
+    expect(card.shape).toMatchObject({ fill: 'tint', border: 'type-soft', radius: 16, borderWidth: 1.5, doubleStroke: false });
+    expect(card.grid).toBeNull();
+    expect(card.pane).toBe(card.canvas);
+    // The sample card is warm: a near-white warm panel, no grid lines.
+    expect(card.canvas.toLowerCase()).toBe('#faf8f3');
+    // Sample glyphs: wrench tool, cpu model, lock check diamond.
+    expect(card.types.tool.icon).toBe('wrench');
+    expect(card.types.agent.icon).toBe('cpu');
+    expect(card.types.decision.icon).toBe('lock');
+    // Tinted fill and soft border resolve from the per-kind token.
+    const toolFace = resolveFace('card', { role: 'tool' });
+    expect(toolFace.fill).toBe(card.types.tool.surface);
+    expect(toolFace.borderColor).toBe(card.types.tool.border);
+    expect(toolFace.labelColor).toBe(card.types.tool.color);
+    const agentFace = resolveFace('card', { role: 'model' });
+    expect(agentFace.icon).toBe('cpu');
+    const diamond = resolveFace('card', { nodeType: 'decision' }, 'diamond');
+    expect(diamond.radius).toBe(card.shape.diamondRadius);
+    expect(diamond.icon).toBe('lock');
+    // Unknown values still load as clean; card round-trips through storage.
+    expect(resolveIconStyle('card')).toBe('card');
+    expect(iconStyleForStorage('card')).toBe('card');
   });
 
   it('meets the contrast floor for labels, icons, and edges', () => {
@@ -105,6 +134,7 @@ describe('ICON_STYLES', () => {
       line: 'line',
       bold: 'filled',
       blueprint: 'outline',
+      card: 'chip',
     } as const;
 
     for (const id of ICON_STYLE_IDS) {

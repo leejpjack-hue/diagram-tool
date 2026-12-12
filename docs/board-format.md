@@ -42,6 +42,7 @@ Every file has a `version` string. Current writers emit `"3.0"`. Readers must st
 | `line` | White cards with a thin coloured line icon |
 | `bold` | Filled cards, white icon and text, thicker edges |
 | `blueprint` | Navy grid background, outline square nodes, mono text, dashed edges |
+| `card` | DT-STYLE-02 pastel card look for Flow. Default for AI-drawn flows; a person-drawn flow, and a file with no saved style, keep `clean`. Not shown on the Architecture or Sequence picker. |
 
 Missing or unknown values load as `clean`. Older readers ignore the field. A diagram that omits `iconStyle` still loads as `clean`.
 

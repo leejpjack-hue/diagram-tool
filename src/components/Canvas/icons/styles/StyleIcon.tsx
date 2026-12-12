@@ -137,6 +137,21 @@ function IconPaths({
       return <polygon {...common} points="6 3 20 12 6 21 6 3" />;
     case 'square':
       return <rect {...common} x="3" y="3" width="18" height="18" rx="2" />;
+    case 'cpu':
+      return (
+        <>
+          <rect {...common} x="4" y="4" width="16" height="16" rx="2" />
+          <rect {...common} x="9" y="9" width="6" height="6" />
+          <path {...common} fill="none" d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2" />
+        </>
+      );
+    case 'lock':
+      return (
+        <>
+          <rect {...common} x="4" y="11" width="16" height="10" rx="2" />
+          <path {...common} fill="none" d="M8 11V7a4 4 0 0 1 8 0v4" />
+        </>
+      );
     case 'server':
       return (
         <>
