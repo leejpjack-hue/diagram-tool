@@ -5,8 +5,9 @@ import { testTimeout } from './testTimeout';
 
 // DT-157: typed edits can be undone as text. Undo and redo must keep the
 // typed-steps textarea, the DSL source, and the canvas on the same state.
-const PROOF = '/workspace/dt-157/proof';
-mkdirSync(PROOF, { recursive: true });
+// Proof screenshots go to DT157_PROOF_DIR when that variable is set; otherwise
+// they land in this test's own Playwright output directory.
+const PROOF_DIR = process.env.DT157_PROOF_DIR;
 const THREE_STEPS = 'Collect request\nReview request\nSend reply';
 const FOUR_STEPS = `${THREE_STEPS}\nFlag for review`;
 
@@ -37,7 +38,7 @@ test.describe('Typed edits can be undone as text', () => {
     await expect(page.locator('.react-flow__node', { hasText: 'Flag for review' })).toBeVisible();
     await expect(page.getByTestId('type-steps-input')).toHaveValue(FOUR_STEPS);
     expect(await editorSource(page)).toContain('Flag for review');
-    await page.screenshot({ path: join(PROOF, 'dt-157-typed-before-undo.png') });
+    await proofScreenshot(page, 'dt-157-typed-before-undo.png');
 
     await page.keyboard.press('Control+z');
     await expectNodes(page, 3);
@@ -45,14 +46,14 @@ test.describe('Typed edits can be undone as text', () => {
     await expect(page.getByTestId('type-steps-input')).toHaveValue(THREE_STEPS);
     expect(await editorSource(page)).not.toContain('Flag for review');
     expect(await editorSource(page)).toContain('Review request');
-    await page.screenshot({ path: join(PROOF, 'dt-157-typed-after-undo.png') });
+    await proofScreenshot(page, 'dt-157-typed-after-undo.png');
 
     await page.keyboard.press('Control+Shift+z');
     await expectNodes(page, 4);
     await expect(page.locator('.react-flow__node', { hasText: 'Flag for review' })).toBeVisible();
     await expect(page.getByTestId('type-steps-input')).toHaveValue(FOUR_STEPS);
     expect(await editorSource(page)).toContain('Flag for review');
-    await page.screenshot({ path: join(PROOF, 'dt-157-typed-after-redo.png') });
+    await proofScreenshot(page, 'dt-157-typed-after-redo.png');
   });
 
   test('a burst of typed edits inside the coalesce window is one undo step', async ({ page }) => {
@@ -93,7 +94,7 @@ test.describe('Typed edits can be undone as text', () => {
     await page.mouse.up();
     await expect.poll(async () => editorSource(page), { timeout: 10_000 }).not.toBe(before);
     const dragged = await editorSource(page);
-    await page.screenshot({ path: join(PROOF, 'dt-157-canvas-after-drag.png') });
+    await proofScreenshot(page, 'dt-157-canvas-after-drag.png');
 
     await page.keyboard.press('Control+z');
     await expect.poll(async () => editorSource(page), { timeout: 10_000 }).toBe(before);
@@ -101,11 +102,11 @@ test.describe('Typed edits can be undone as text', () => {
       const box = await node.boundingBox();
       return box && Math.abs(box.x - beforeBox!.x) < 6 && Math.abs(box.y - beforeBox!.y) < 6;
     }, { timeout: 10_000 }).toBe(true);
-    await page.screenshot({ path: join(PROOF, 'dt-157-canvas-after-undo.png') });
+    await proofScreenshot(page, 'dt-157-canvas-after-undo.png');
 
     await page.keyboard.press('Control+Shift+z');
     await expect.poll(async () => editorSource(page), { timeout: 10_000 }).toBe(dragged);
-    await page.screenshot({ path: join(PROOF, 'dt-157-canvas-after-redo.png') });
+    await proofScreenshot(page, 'dt-157-canvas-after-redo.png');
   });
 
   test('undoing a flow canvas tweak keeps the typed steps box in step', async ({ page }) => {
@@ -136,6 +137,15 @@ test.describe('Typed edits can be undone as text', () => {
       .not.toBe(dragged);
   });
 });
+
+async function proofScreenshot(page: Page, name: string) {
+  if (PROOF_DIR) {
+    mkdirSync(PROOF_DIR, { recursive: true });
+    await page.screenshot({ path: join(PROOF_DIR, name) });
+    return;
+  }
+  await page.screenshot({ path: test.info().outputPath(name) });
+}
 
 async function openBlankFlow(page: Page) {
   await page.goto('/app/');
