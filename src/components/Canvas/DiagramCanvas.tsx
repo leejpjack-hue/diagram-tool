@@ -129,6 +129,9 @@ interface DiagramCanvasProps {
 function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, onToggleWalkSource }: DiagramCanvasProps) {
   const { parsedDiagram, diagramMode, setZoomLevel, setSelectedNode, dslText, setDslText, setParsedDiagram, setError, selectedNodeId, isReadOnlyShared } = useDiagramStore();
   const typeStepsFollowsCanvas = useDiagramStore(s => s.typeStepsFollowsCanvas);
+  // DT-157: bumped on every undo/redo restore; lets the layout effect tell a
+  // restore apart from a plain source change (restore onto an empty board).
+  const historyRestoreNonce = useDiagramStore(s => s.historyRestoreNonce);
   const iconStyle = useDiagramStore(s => s.iconStyle);
   const showStepNumbers = useDiagramStore(s => s.showStepNumbers);
   const flowTokens = ICON_STYLES[iconStyle];
@@ -1363,15 +1366,27 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
   // every time its memo recomputes, which used to snap dragged nodes back
   // before pin writeback could run.
   const layoutSyncKey = `${diagramMode}\0${dslText}\0${c4Level}\0${drillParent ?? ''}\0${layoutDirection}\0${iconStyle}`;
+  const lastRestoreNonce = useRef(historyRestoreNonce);
   useEffect(() => {
+    const isRestore = historyRestoreNonce !== lastRestoreNonce.current;
+    lastRestoreNonce.current = historyRestoreNonce;
     if (draggingNodeIds.current.size > 0) return;
     if (routedNodes.length > 0) {
       setNodes(routedNodes);
       setEdges(initialEdges);
+      return;
+    }
+    // DT-157: undo/redo can restore a valid empty board (e.g. undo past the
+    // first typed edit). The guard above keeps the last graph across parse
+    // failures and transient empty parses, so the clear for a restore —
+    // where parsedDiagram already holds the restored board — is explicit.
+    if (isRestore && parsedDiagram && parsedDiagram.nodes.length === 0) {
+      setNodes([]);
+      setEdges([]);
     }
     // routedNodes / initialEdges are produced in the same render as this key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layoutSyncKey, setNodes, setEdges]);
+  }, [layoutSyncKey, historyRestoreNonce, setNodes, setEdges]);
 
   // Reset the C4 level filter and drill-down whenever a new diagram is loaded.
   useEffect(() => {
