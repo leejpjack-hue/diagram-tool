@@ -22,7 +22,14 @@ export function UndoRedoControls({ className = '' }: UndoRedoControlsProps) {
   
   // Keyboard shortcuts
   useEffect(() => {
+    // DT-157: inside the Monaco source editor the native text undo wins. Its
+    // change event flows through applySource into the store, so the board and
+    // history follow. Intercepting here would double-undo: Monaco reverts the
+    // text, then the store reverts the same step again.
+    const insideMonaco = (target: EventTarget | null): boolean =>
+      target instanceof HTMLElement && target.closest('.monaco-editor') !== null;
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (insideMonaco(e.target)) return;
       // Ctrl+Z or Cmd+Z for undo
       if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
         e.preventDefault();

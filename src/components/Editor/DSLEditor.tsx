@@ -5,6 +5,7 @@ import { installDiagramDslTestHook } from '../../utils/devTestHook';
 import { applyBoardSource, toDslSource, toMermaidSource } from '../../utils/sourceText';
 import { applyAiFlowDefaultStyle } from '../../utils/aiFlowStyle';
 import { plainStepsToDSL } from '../../parser/plainSteps';
+import { parseDiagram } from '../../parser/parser';
 import { plainArchitectureToDSL, plainPartsFromBoardSource, typePartsSuccessMessage } from '../../parser/plainArchitecture';
 import { plainSequenceToMermaid, plainMessagesFromBoardSource, typeMessagesSuccessMessage } from '../../parser/plainSequence';
 import { plainGanttToDSL, plainTasksFromBoardSource, typeTasksSuccessMessage } from '../../parser/plainGantt';
@@ -36,6 +37,8 @@ function asBoardMode(mode: string): BoardMode {
 
 export function DSLEditor() {
   const { dslText, setDslText, setParsedDiagram, setError, setSourceWarning, setLoading, diagramMode, setDiagramMode, error, sourceWarning, parsedDiagram, isReadOnlyShared } = useDiagramStore();
+  // DT-157: typed-steps edits commit as undo steps (coalesced in the store).
+  const commitTypedStepsDsl = useDiagramStore(s => s.commitTypedStepsDsl);
   const enterWalkThrough = useDiagramStore(s => s.enterWalkThrough);
   const showStepNumbers = useDiagramStore(s => s.showStepNumbers);
   const setShowStepNumbers = useDiagramStore(s => s.setShowStepNumbers);
@@ -151,7 +154,8 @@ export function DSLEditor() {
       if (!next || next === current) return;
       const result = applyBoardSource(next, 'flow');
       if (!result.ok || result.kind !== 'diagram') return;
-      setDslText(next, false);
+      stepsWroteDsl.current = next;
+      commitTypedStepsDsl(next);
       setParsedDiagram(result.parsed);
       setDiagramMode(result.mode);
       setError(null);
@@ -163,7 +167,7 @@ export function DSLEditor() {
     stepsText,
     lanesByRole,
     isReadOnlyShared,
-    setDslText,
+    commitTypedStepsDsl,
     setParsedDiagram,
     setDiagramMode,
     setError,
@@ -200,7 +204,7 @@ export function DSLEditor() {
       if (!result.ok || result.kind !== 'diagram') return;
       stepsWroteDsl.current = next;
       stepsEditedByUser.current = false;
-      setDslText(next, false);
+      commitTypedStepsDsl(next);
       setParsedDiagram(result.parsed);
       setDiagramMode(result.mode);
       setError(null);
@@ -213,7 +217,7 @@ export function DSLEditor() {
     showSteps,
     stepsText,
     isReadOnlyShared,
-    setDslText,
+    commitTypedStepsDsl,
     setParsedDiagram,
     setDiagramMode,
     setError,
@@ -232,6 +236,38 @@ export function DSLEditor() {
     });
     return () => { cancelled = true; };
   }, [skillAuthored, diagramMode, showSteps, dslText, isReadOnlyShared]);
+
+  // DT-157: undo/redo (or a canvas writeback) restores dslText without this
+  // box writing it. Pull the restored board back into the textarea so the
+  // typed text, the DSL source, and the canvas show the same state after an
+  // undo or redo, instead of the next keystroke resurrecting stale steps.
+  useEffect(() => {
+    if (!typeStepsFollowsCanvas || !showSteps || isReadOnlyShared) return;
+    if (dslText === stepsWroteDsl.current) return;
+    let payload: string | null = null;
+    try {
+      payload = plainStepsFromBoardSource(dslText);
+    } catch {
+      // A parseable flow with zero steps (undo past the first typed edit)
+      // restores an empty Type steps box. Any other failure leaves the
+      // textarea as it is, so an unreadable board never loses typed text.
+      try {
+        if (parseDiagram(toDslSource(dslText, 'flow')).mode === 'flow') payload = '';
+      } catch {
+        payload = null;
+      }
+    }
+    if (payload == null) return;
+    // The box adopts the restored board, so a later redo of the text this box
+    // wrote is still a mismatch and resyncs too.
+    stepsWroteDsl.current = dslText;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled || payload == null) return;
+      setStepsText(prev => (prev === payload ? prev : payload));
+    });
+    return () => { cancelled = true; };
+  }, [typeStepsFollowsCanvas, showSteps, dslText, isReadOnlyShared]);
 
   useEffect(() => {
     if (!typeStepsFollowsCanvas || !showSteps || didFocusTypedBlank.current) return;
@@ -322,6 +358,10 @@ else Flag for review`;
       });
       // DT-AI-11: keep panel open; DT-AI-13: success toast with step→node count (+ roles).
       setShowSteps(prev => nextShowStepsAfterBuild(prev, 'success'));
+      // DT-157: Build writes through applySource, not the typed-steps writer.
+      // Mark it so the undo-resync does not rewrite the textarea over the
+      // text just built (textarea stays as typed until the next restore).
+      stepsWroteDsl.current = dsl;
       applySource(dsl);
       // DT-STYLE-02: an AI reply pasted into Type steps and built with
       // Build board takes the Card default on a fresh flow board.
@@ -408,8 +448,26 @@ else Flag for review`;
     }
   }, [stepsText, toast, applyTypeToFlowRun]);
 
-  // Undo/redo replaces dslText without going through Monaco. Re-parse so the
-  // canvas follows the restored source. Flow keeps its own applySource path.
+  // Undo/redo replaces dslText without going through Monaco. The canvas
+  // derives its layout from parsedDiagram and re-runs only when its own key
+  // (which contains dslText) changes — one render before a plain effect can
+  // supply a fresh parse. So the restored source is parsed inside the store
+  // subscription instead: the restored text and its parse reach the canvas in
+  // one render pass, the same atomicity every applySource write already has.
+  useEffect(() => {
+    return useDiagramStore.subscribe((state, prev) => {
+      if (state.historyRestoreNonce === prev.historyRestoreNonce) return;
+      if (state.diagramMode !== 'architecture' && state.diagramMode !== 'flow') return;
+      const result = applyBoardSource(state.dslText, state.diagramMode);
+      if (result.ok && result.kind === 'diagram') {
+        useDiagramStore.setState({ parsedDiagram: result.parsed });
+      }
+    });
+  }, []);
+
+  // Fallback re-parse for architecture whenever dslText changes outside
+  // applySource (board loads, template picks). Flow writes parse at their
+  // writers; undo/redo restores are handled by the subscription above.
   useEffect(() => {
     if (diagramMode !== 'architecture') return;
     const result = applyBoardSource(dslText, 'architecture');

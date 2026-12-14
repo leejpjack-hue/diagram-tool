@@ -3,6 +3,13 @@ import type { DiagramMode, ParsedDiagram, ClipboardNode } from './types';
 import { resolveIconStyle, type IconStyleId } from '../components/Canvas/iconStyles';
 
 const MAX_HISTORY = 50;
+// DT-157: consecutive settled edits in the typed-steps box inside this window
+// merge into one undo step, so a typed sentence is not one step per pause.
+const TYPED_COALESCE_MS = 1000;
+// Timestamp of the last typed-steps commit, 0 = none. Any other writer or an
+// undo/redo clears it, which ends the coalesce chain. Module state: the store
+// is a singleton and this never renders.
+let lastTypedCommit = 0;
 
 interface HistoryEntry {
   dslText: string;
@@ -29,9 +36,16 @@ interface DiagramStore {
   // History state
   history: HistoryEntry[];
   historyIndex: number;
+  // DT-157: bumped on every undo/redo that restores a snapshot. Subscribers
+  // re-parse the restored source inside the same notification, so the restored
+  // text and its parse reach the canvas in one render pass.
+  historyRestoreNonce: number;
 
   // Actions
   setDslText: (text: string, trackHistory?: boolean) => void;
+  // DT-157: a settled edit in the typed-steps box commits as an undo step.
+  // Consecutive settled edits inside TYPED_COALESCE_MS coalesce into one step.
+  commitTypedStepsDsl: (text: string) => void;
   setParsedDiagram: (diagram: ParsedDiagram | null) => void;
   setSelectedNode: (nodeId: string | null) => void;
   setDiagramMode: (mode: DiagramMode) => void;
@@ -250,6 +264,7 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
   skillAuthored: false,
   history: [],
   historyIndex: -1,
+  historyRestoreNonce: 0,
 
   // Actions
   setDslText: (text, trackHistory = true) => {
@@ -259,6 +274,11 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
     }
     if (text === get().dslText) return;
     commitHistory(set, get, { dslText: text });
+  },
+
+  commitTypedStepsDsl: (text) => {
+    if (text === get().dslText) return;
+    commitHistory(set, get, { dslText: text }, { typedAt: Date.now() });
   },
 
   setIconStyle: (style, trackHistory = true) => {
@@ -373,8 +393,9 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
   // live one at historyIndex, so one style or text edit is a single step
   // that both undo and redo can restore.
   undo: () => {
-    const { history, historyIndex } = get();
+    const { history, historyIndex, historyRestoreNonce } = get();
     if (historyIndex <= 0) return;
+    lastTypedCommit = 0;
     const entry = history[historyIndex - 1];
     set({
       dslText: entry.dslText,
@@ -382,12 +403,14 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
       iconStyle: entry.iconStyle ?? 'clean',
       showStepNumbers: entry.showStepNumbers === true,
       historyIndex: historyIndex - 1,
+      historyRestoreNonce: historyRestoreNonce + 1,
     });
   },
 
   redo: () => {
-    const { history, historyIndex } = get();
+    const { history, historyIndex, historyRestoreNonce } = get();
     if (historyIndex >= history.length - 1) return;
+    lastTypedCommit = 0;
     const entry = history[historyIndex + 1];
     set({
       dslText: entry.dslText,
@@ -395,6 +418,7 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
       iconStyle: entry.iconStyle ?? 'clean',
       showStepNumbers: entry.showStepNumbers === true,
       historyIndex: historyIndex + 1,
+      historyRestoreNonce: historyRestoreNonce + 1,
     });
   },
 
@@ -425,30 +449,48 @@ function snapshot(state: {
   };
 }
 
+function entriesEqual(a: HistoryEntry, b: HistoryEntry): boolean {
+  return a.dslText === b.dslText
+    && a.diagramMode === b.diagramMode
+    && (a.iconStyle ?? 'clean') === (b.iconStyle ?? 'clean')
+    && (a.showStepNumbers === true) === (b.showStepNumbers === true);
+}
+
 function commitHistory(
   set: (partial: Partial<DiagramStore>) => void,
   get: () => DiagramStore,
   partial: Partial<HistoryEntry>,
+  opts?: { typedAt?: number },
 ) {
   const state = get();
   const current = snapshot(state);
   const next: HistoryEntry = { ...current, ...partial };
-  if (
-    next.dslText === current.dslText
-    && next.diagramMode === current.diagramMode
-    && next.iconStyle === current.iconStyle
-    && next.showStepNumbers === current.showStepNumbers
-  ) {
-    return;
-  }
+  if (entriesEqual(current, next)) return;
   let history = state.history.slice(0, Math.max(0, state.historyIndex + 1));
   const tip = history[history.length - 1];
-  const tipMatches = !!tip
-    && tip.dslText === current.dslText
-    && tip.diagramMode === current.diagramMode
-    && (tip.iconStyle ?? 'clean') === current.iconStyle
-    && (tip.showStepNumbers === true) === current.showStepNumbers;
+  const tipMatches = !!tip && entriesEqual(tip, current);
   if (!tipMatches) history.push(current);
+
+  // DT-157: a change landing back on the snapshot before the live one is an
+  // inverse (e.g. Monaco's native text undo reaching the store). Retract the
+  // live step instead of stacking a copy, so redo still walks forward.
+  if (history.length >= 2 && entriesEqual(history[history.length - 2], next)) {
+    lastTypedCommit = 0;
+    set({ ...partial, historyIndex: history.length - 2 });
+    return;
+  }
+
+  // DT-157: coalesce consecutive typed-steps commits into one undo step.
+  // lastTypedCommit is 0 here whenever another writer (canvas tweak, source
+  // edit) or an undo/redo intervened, so those always start a fresh step.
+  if (opts?.typedAt && lastTypedCommit > 0 && opts.typedAt - lastTypedCommit <= TYPED_COALESCE_MS) {
+    history[history.length - 1] = next;
+    lastTypedCommit = opts.typedAt;
+    set({ ...partial, history, historyIndex: history.length - 1 });
+    return;
+  }
+  lastTypedCommit = opts?.typedAt ?? 0;
+
   history.push(next);
   if (history.length > MAX_HISTORY) history = history.slice(history.length - MAX_HISTORY);
   set({ ...partial, history, historyIndex: history.length - 1 });
