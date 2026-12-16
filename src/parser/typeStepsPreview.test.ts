@@ -54,13 +54,15 @@ describe('typeStepsPreviewRows (DT-AI-28 line forms)', () => {
     });
   });
 
-  it('reads role words, aliases, bare tokens, and list markers', () => {
+  it('reads colon role words, aliases, and list markers while keeping bare words in the label', () => {
     expect(row('Human: ask the question')).toMatchObject({
       roles: ['human'],
       kind: 'step',
       label: 'ask the question',
     });
-    expect(row('Model draft reply')).toMatchObject({ roles: ['model'], label: 'draft reply' });
+    expect(row('Model draft reply')).toMatchObject({ roles: [], label: 'Model draft reply' });
+    expect(row('Check document')).toMatchObject({ roles: [], label: 'Check document' });
+    expect(row('Check: document')).toMatchObject({ roles: ['check'], label: 'document' });
     expect(row('1. User: ask')).toMatchObject({ roles: ['human'], label: 'ask' });
     expect(row('2) Assistant: answer')).toMatchObject({ roles: ['model'], label: 'answer' });
     expect(row('- System: policy')).toMatchObject({ roles: ['check'], label: 'policy' });
@@ -162,9 +164,11 @@ describe('typeStepsPreviewRows warnings', () => {
     });
   });
 
-  it('does not warn on an unknown prefix that is not a near-miss', () => {
+  it('does not warn on an unknown prefix or a bare word without a colon', () => {
     expect(row('Alien: do stuff').warning).toBeUndefined();
     expect(row('Alien: do stuff').label).toBe('Alien: do stuff');
+    expect(row('Checks document').warning).toBeUndefined();
+    expect(row('Users submit form').warning).toBeUndefined();
   });
 
   it('warns on an empty branch after then and still shows the decision', () => {

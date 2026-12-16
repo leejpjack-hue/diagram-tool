@@ -120,10 +120,25 @@ describe('plainStepsToDSL (DT-AI-04 role words)', () => {
     expect(labelOf(parsed, 'draft')).toBe('draft');
   });
 
-  it('accepts bare leading role tokens followed by space', () => {
-    const parsed = parseDiagram(plainStepsToDSL('Model draft reply'));
-    expect(roleOf(parsed, 'draft_reply')).toBe('model');
-    expect(labelOf(parsed, 'draft_reply')).toBe('draft reply');
+  it('keeps bare leading role words without a colon in the label (DT-AI-FIDELITY-04)', () => {
+    const checkDoc = parseDiagram(plainStepsToDSL('Check document'));
+    expect(roleOf(checkDoc, 'check_document')).toBeUndefined();
+    expect(labelOf(checkDoc, 'check_document')).toBe('Check document');
+    expect(flowToPlainSteps(checkDoc)).toBe('Check document');
+
+    const checkColon = parseDiagram(plainStepsToDSL('Check: document'));
+    expect(roleOf(checkColon, 'document')).toBe('check');
+    expect(labelOf(checkColon, 'document')).toBe('document');
+
+    const modelBare = parseDiagram(plainStepsToDSL('Model draft reply'));
+    expect(roleOf(modelBare, 'model_draft_reply')).toBeUndefined();
+    expect(labelOf(modelBare, 'model_draft_reply')).toBe('Model draft reply');
+
+    const parallelBare = parseDiagram(plainStepsToDSL('Check stock and at the same time Check payment'));
+    expect(roleOf(parallelBare, 'check_stock')).toBeUndefined();
+    expect(labelOf(parallelBare, 'check_stock')).toBe('Check stock');
+    expect(roleOf(parallelBare, 'check_payment')).toBeUndefined();
+    expect(labelOf(parallelBare, 'check_payment')).toBe('Check payment');
   });
 
   it('is case-insensitive and allows optional space after colon', () => {
@@ -347,18 +362,18 @@ describe('plainStepsToDSL (DT-AI-12 chat role aliases)', () => {
     expect(labelOf(parsed, 'review')).toBe('review');
   });
 
-  it('accepts bare alias tokens and optional space after colon (case-insensitive)', () => {
+  it('requires a colon for alias tokens and keeps bare alias words in the label (DT-AI-FIDELITY-04)', () => {
     const a = parseDiagram(plainStepsToDSL('USER ask me'));
     const b = parseDiagram(plainStepsToDSL('assistant:  draft reply'));
     const c = parseDiagram(plainStepsToDSL('Ai: outline'));
     const d = parseDiagram(plainStepsToDSL('SYSTEM check policy'));
-    expect(roleOf(a, 'ask_me')).toBe('human');
-    expect(labelOf(a, 'ask_me')).toBe('ask me');
+    expect(roleOf(a, 'user_ask_me')).toBeUndefined();
+    expect(labelOf(a, 'user_ask_me')).toBe('USER ask me');
     expect(roleOf(b, 'draft_reply')).toBe('model');
     expect(labelOf(b, 'draft_reply')).toBe('draft reply');
     expect(roleOf(c, 'outline')).toBe('model');
-    expect(roleOf(d, 'check_policy')).toBe('check');
-    expect(labelOf(d, 'check_policy')).toBe('check policy');
+    expect(roleOf(d, 'system_check_policy')).toBeUndefined();
+    expect(labelOf(d, 'system_check_policy')).toBe('SYSTEM check policy');
   });
 
   it('keeps existing Human/Model/Tool/Check unchanged', () => {

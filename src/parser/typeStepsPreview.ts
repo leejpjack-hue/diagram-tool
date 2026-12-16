@@ -79,7 +79,7 @@ export function suggestRoleWord(token: string): string | null {
 
 function roleTypoWarning(line: string): string | undefined {
   const { text } = splitStepNote(stripListMarker(line.trim()));
-  const re = /(?:^|\b(?:then|else)\s+)([A-Za-z]+)(?=\s*:|\s+\S)/g;
+  const re = /(?:^|\b(?:then|else)\s+)([A-Za-z]+)(?=\s*:)/g;
   let match: RegExpExecArray | null;
   while ((match = re.exec(text))) {
     const suggestion = suggestRoleWord(match[1]);

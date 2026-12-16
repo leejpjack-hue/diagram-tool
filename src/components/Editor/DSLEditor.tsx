@@ -11,6 +11,7 @@ import { plainSequenceToMermaid, plainMessagesFromBoardSource, typeMessagesSucce
 import { plainGanttToDSL, plainTasksFromBoardSource, typeTasksSuccessMessage } from '../../parser/plainGantt';
 import { stepLineRange } from '../../parser/typeStepsPreview';
 import { TypeStepsPreview } from './TypeStepsPreview';
+import { DesignCheck } from './DesignCheck';
 import { TypePartsPreview } from './TypePartsPreview';
 import { TypeMessagesPreview } from './TypeMessagesPreview';
 import { TypeTasksPreview } from './TypeTasksPreview';
@@ -46,6 +47,11 @@ export function DSLEditor() {
   // DT-AI-01: thin "Type steps" box for plain sentences (Flow boards only).
   const [showSteps, setShowSteps] = useState(false);
   const [stepsText, setStepsText] = useState('');
+  // DT-AI-FIDELITY-04: steps snapshot that Design check compares against the
+  // board. Starts null until a build runs (Build board or Run type-to-flow)
+  // and keeps the user's typed steps even if skill-authored board sync later
+  // refreshes the textarea from board edits.
+  const [designCheckSteps, setDesignCheckSteps] = useState<string | null>(null);
   const [skillBusy, setSkillBusy] = useState(false);
   // One in-flight host skill at a time. The hold-gate writes only after confirm.
   const skillLock = useRef(false);
@@ -91,7 +97,16 @@ export function DSLEditor() {
   const stepsPasted = useRef(false);
   // DT-AI-08: textarea ref so role-prefix buttons can read the caret/selection.
   const stepsInputRef = useRef<HTMLTextAreaElement | null>(null);
+  // DSL last written from the type-steps box (or Run type-to-flow). Canvas→text
+  // skips that echo so a keystroke or skill run is not replaced by the
+  // serializer (including StrictMode's second effect run).
+  const stepsWroteDsl = useRef<string | null>(null);
   const openTypeSteps = useCallback(() => setShowSteps(true), []);
+  const handleSkillCommitted = useCallback((source: string, typedSteps: string) => {
+    stepsWroteDsl.current = source;
+    const current = stepsInputRef.current?.value;
+    setDesignCheckSteps(current && current.trim() === typedSteps ? current : typedSteps);
+  }, []);
   const {
     pending: pendingAmbiguity,
     skillResult,
@@ -101,7 +116,9 @@ export function DSLEditor() {
     editNoTarget: editAmbiguityNoTarget,
   } = useTypeToFlowAmbiguity({
     stepsInputRef,
+    lanesByRole,
     openSteps: openTypeSteps,
+    onCommitted: handleSkillCommitted,
     notifySuccess: toast.success,
     notifyError: toast.error,
   });
@@ -112,10 +129,6 @@ export function DSLEditor() {
   const typeStepsHoldUntilEdit = useDiagramStore(s => s.typeStepsHoldUntilEdit);
   const skillAuthored = useDiagramStore(s => s.skillAuthored);
   const didFocusTypedBlank = useRef(false);
-  // DSL last written from the type-steps box. Canvas→text skips that echo
-  // so a keystroke is not replaced by the serializer (including StrictMode's
-  // second effect run).
-  const stepsWroteDsl = useRef<string | null>(null);
   // True only after the person edits Type steps. Canvas refreshes and the
   // open-board seed must not be written back over the skill source.
   const stepsEditedByUser = useRef(false);
@@ -369,6 +382,7 @@ else Flag for review`;
       // Mark it so the undo-resync does not rewrite the textarea over the
       // text just built (textarea stays as typed until the next restore).
       stepsWroteDsl.current = dsl;
+      setDesignCheckSteps(stepsText);
       applySource(dsl);
       // DT-STYLE-02: an AI reply pasted into Type steps and built with
       // Build board takes the Card default on a fresh flow board.
@@ -699,6 +713,7 @@ Go live — milestone after Review`;
     const next = insertRolePrefix(stepsText, input.selectionStart, input.selectionEnd, role);
     stepsEditedByUser.current = true;
     setStepsText(next.text);
+    setDesignCheckSteps(prev => (prev !== null ? next.text : null));
     requestAnimationFrame(() => {
       input.focus();
       input.setSelectionRange(next.selectionStart, next.selectionEnd);
@@ -934,8 +949,10 @@ Go live — milestone after Review`;
             value={stepsText}
             onPaste={() => { stepsPasted.current = true; }}
             onChange={e => {
+              const next = e.target.value;
               stepsEditedByUser.current = true;
-              setStepsText(e.target.value);
+              setStepsText(next);
+              setDesignCheckSteps(prev => (prev !== null ? (next.trim() ? next : null) : null));
             }}
             placeholder={STEPS_PLACEHOLDER}
             rows={4}
@@ -1008,6 +1025,10 @@ Go live — milestone after Review`;
             </button>
             <span className="text-[11px] text-slate-500">Build board runs locally.</span>
           </div>
+          {/* DT-AI-FIDELITY-04: local read-only comparison between Type steps and the board. */}
+          {designCheckSteps !== null && (
+            <DesignCheck stepsText={designCheckSteps} diagram={parsedDiagram} onFocusLine={focusStepsLine} />
+          )}
           {skillResult && skillResult.source === dslText && (
             <div className="mt-2" data-testid="skill-mermaid-pane">
               {skillResult.warnings.map((warning, index) => <p key={index} className="text-[11px] text-amber-800">{warning}</p>)}

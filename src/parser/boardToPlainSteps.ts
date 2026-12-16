@@ -116,7 +116,7 @@ export function stepsMatchingBoard(dslText: string): string | null {
 }
 
 const STEP_PREFIX = /^(if|then|else)\s+/i;
-const ROLE_PREFIX = /^(human|model|tool|check|data|file|user|assistant|ai|system|memory|db)(?::\s*|\s+)/i;
+const ROLE_PREFIX = /^(?:(?:human|model|tool|check|user|assistant|ai|system)\s*:\s*|(?:data|file|memory|db)(?::\s*|\s+))/i;
 
 /**
  * New words for one plain step, or null when the line is a loop, a parallel
