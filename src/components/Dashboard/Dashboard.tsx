@@ -532,7 +532,7 @@ function HomeStart({ templates, recent, exampleReady, onQuickCreate, onUseTempla
           <h2 className="text-base font-bold">Example</h2>
           <span className="ml-2 text-xs text-slate-400">Shipped on Home. No skill run.</span>
         </div>
-        <article data-testid="shipped-example-card" className="max-w-xl rounded-lg border border-amber-200 bg-amber-50/60 p-4">
+        <div data-testid="shipped-example-card" className="max-w-xl rounded-lg border border-amber-200 bg-amber-50/60 p-4">
           <button type="button" data-testid="shipped-example-open" className="block w-full text-left" onClick={onOpenExample}>
             <div className="text-sm font-semibold text-slate-950">{SHIPPED_EXAMPLE.title}</div>
             <p data-testid="shipped-example-mark" data-author="example" className="mt-1 w-fit rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium leading-snug text-amber-950">
@@ -549,7 +549,7 @@ function HomeStart({ templates, recent, exampleReady, onQuickCreate, onUseTempla
           >
             Reset example
           </button>
-        </article>
+        </div>
       </section>
       <section className="mt-9">
         <div className="mb-3 flex items-center">
