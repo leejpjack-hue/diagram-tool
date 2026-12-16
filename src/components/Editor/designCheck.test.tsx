@@ -1,13 +1,25 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DSLEditor } from './DSLEditor';
 import { AI_PROMPT_TEXT } from './aiPrompt';
 import { useDiagramStore } from '../../store/diagramStore';
 import { parseDiagram } from '../../parser/parser';
+import { runTypeToFlow } from '../../utils/skillsHost';
+import typeToFlowSkill from '../../../skills/type-to-flow/scripts/type-to-flow.js';
 
 vi.mock('@monaco-editor/react', () => ({
   default: () => <div data-testid="monaco-stub" />,
 }));
+
+vi.mock('../../utils/skillsHost', async () => {
+  const actual = await vi.importActual<typeof import('../../utils/skillsHost')>('../../utils/skillsHost');
+  return {
+    ...actual,
+    runTypeToFlow: vi.fn(),
+  };
+});
+
+const mockedRunTypeToFlow = vi.mocked(runTypeToFlow);
 
 function workedExampleSteps(): string {
   const idx = AI_PROMPT_TEXT.indexOf('Example');
@@ -33,10 +45,35 @@ function setup() {
 }
 
 afterEach(() => {
+  mockedRunTypeToFlow.mockReset();
   vi.useRealTimers();
 });
 
 describe('Design check panel (DT-AI-FIDELITY-04)', () => {
+  it('stays hidden before any build instead of comparing typed steps against a starter board', () => {
+    const starter = 'diagram: flow\ntitle: "Untitled Workflow"\nstart Start\nStart -> NextStep\nNextStep -> Done\nend Done\n';
+    useDiagramStore.setState({
+      dslText: starter,
+      parsedDiagram: parseDiagram(starter),
+      diagramMode: 'flow',
+      error: null,
+      sourceWarning: null,
+      skillAuthored: false,
+      typeStepsFollowsCanvas: false,
+      typeStepsHoldUntilEdit: false,
+      typeStepsSeed: null,
+      isReadOnlyShared: false,
+    });
+    render(<DSLEditor />);
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    fireEvent.change(screen.getByTestId('type-steps-input'), { target: { value: workedExampleSteps() } });
+
+    expect(screen.queryByTestId('design-check')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('build-steps'));
+    expect(screen.getByTestId('design-check-status')).toHaveTextContent('Matches your steps');
+  });
+
   it('shows "Matches your steps" with zero rows after building the DT-AI-17 worked example', () => {
     setup();
     fireEvent.click(screen.getByTestId('toggle-type-steps'));
@@ -100,5 +137,46 @@ describe('Design check panel (DT-AI-FIDELITY-04)', () => {
     );
     expect(input.value).toBe(steps);
     expect(useDiagramStore.getState().dslText).toBe(dslWithoutNoBranch);
+  });
+
+  it('keeps user-typed steps for Design check after Run type-to-flow and later board edits', async () => {
+    const steps = workedExampleSteps();
+    const skillResponse = await typeToFlowSkill({ text: steps, title: 'Empty' });
+    mockedRunTypeToFlow.mockResolvedValue(skillResponse);
+
+    setup();
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    const input = screen.getByTestId('type-steps-input') as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: steps } });
+    fireEvent.click(screen.getByTestId('run-type-to-flow'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('design-check-status')).toHaveTextContent('Matches your steps');
+    });
+    // Typed steps stay as typed right after Run type-to-flow (not overwritten by round-trip).
+    expect(input.value).toBe(steps);
+    expect(useDiagramStore.getState().skillAuthored).toBe(true);
+
+    // Rename "Send the reply" -> "Deliver reply" on the skill-authored board.
+    const renamedDsl = useDiagramStore
+      .getState()
+      .dslText.replace('label: "Send the reply"', 'label: "Deliver reply"');
+    act(() => {
+      useDiagramStore.setState({
+        dslText: renamedDsl,
+        parsedDiagram: parseDiagram(renamedDsl),
+      });
+    });
+
+    // Wait for any microtask sync effects to flush.
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('design-check-status')).toHaveTextContent('2 differences');
+    const rows = screen.getAllByTestId('design-check-row');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('"Send the reply" is not on the board');
+    expect(rows[1]).toHaveTextContent('"Deliver reply" — on the board, not in your steps');
   });
 });

@@ -130,6 +130,8 @@ for (const probe of PROBE_FIXTURES) {
 
     await expect(page.getByTestId('skill-mermaid-pane')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('ambiguity-list')).toHaveCount(0);
+    // Typed text is not replaced by a board round-trip right after Run type-to-flow.
+    await expect(page.getByTestId('type-steps-input')).toHaveValue(probe.steps);
     const skillDsl = await editorSource(page);
     const skillSig = graphSignature(skillDsl);
 
@@ -143,6 +145,12 @@ for (const probe of PROBE_FIXTURES) {
       await expect(page.locator('.react-flow__node', { hasText: 'Check stock' })).toBeVisible();
       await expect(page.locator('.react-flow__node', { hasText: 'Check payment' })).toBeVisible();
       await expect(page.locator('[data-role-chip="check"]')).toHaveCount(0);
+      await page.getByTestId('fit-to-screen').click();
+      await page.waitForTimeout(300);
+      const zoomOut = page.getByTestId('rf__controls').getByRole('button', { name: 'Zoom Out' });
+      await zoomOut.click();
+      await zoomOut.click();
+      await page.waitForTimeout(300);
       await saveProof(page, testInfo, 'dt171-parallel-bare-role.png');
     }
   });
@@ -166,6 +174,8 @@ test('Design check reports clean matches, flags invented nodes and missing branc
   await page.getByTestId('toggle-type-steps').click();
   const input = page.getByTestId('type-steps-input');
   await input.fill(steps);
+  // Before any build, Design check does not flag differences against the blank starter board.
+  await expect(page.getByTestId('design-check')).toHaveCount(0);
   await page.getByTestId('build-steps').click();
 
   // Must 4: Clean case on DT-AI-17 worked example
@@ -226,4 +236,33 @@ test('Design check reports clean matches, flags invented nodes and missing branc
   // Must 6: Source and typed steps remain untouched
   expect(await input.inputValue()).toBe(steps);
   expect(await editorSource(page)).toBe(driftedDsl);
+});
+
+test('Design check still flags board renames after Run type-to-flow', async ({ page }, testInfo) => {
+  const steps = workedExampleSteps();
+
+  await openBlankWorkflow(page);
+  await page.getByTestId('toggle-type-steps').click();
+  const input = page.getByTestId('type-steps-input');
+  await input.fill(steps);
+  await expect(page.getByTestId('design-check')).toHaveCount(0);
+
+  await page.getByTestId('run-type-to-flow').click();
+  await expect(page.getByTestId('skill-mermaid-pane')).toBeVisible({ timeout: 20_000 });
+  await expect(input).toHaveValue(steps);
+  await expect(page.getByTestId('design-check-status')).toHaveText('Matches your steps');
+  await expect(page.getByTestId('design-check-row')).toHaveCount(0);
+
+  // Rename "Send the reply" -> "Deliver reply" on the skill-authored board.
+  const skillDsl = await editorSource(page);
+  const renamedDsl = skillDsl.replace('label: "Send the reply"', 'label: "Deliver reply"');
+  await setEditorSource(page, renamedDsl);
+
+  await expect(page.getByTestId('design-check-status')).toHaveText('2 differences');
+  const rows = page.getByTestId('design-check-row');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('"Send the reply" is not on the board');
+  await expect(rows.nth(1)).toContainText('"Deliver reply" — on the board, not in your steps');
+  await page.getByTestId('design-check').scrollIntoViewIfNeeded();
+  await saveProof(page, testInfo, 'dt171-design-check-after-skill-rename.png');
 });

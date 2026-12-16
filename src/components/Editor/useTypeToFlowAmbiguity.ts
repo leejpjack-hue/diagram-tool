@@ -20,6 +20,8 @@ interface TypeToFlowAmbiguityOptions {
   lanesByRole?: boolean;
   /** Open Type steps when a named list is held off the board. */
   openSteps: () => void;
+  /** Called before updating the store when a run commits so Type steps / Design check keep the typed text. */
+  onCommitted?: (source: string, typedSteps: string) => void;
   notifySuccess: (message: string) => void;
   notifyError: (message: string) => void;
 }
@@ -32,6 +34,7 @@ export function useTypeToFlowAmbiguity({
   stepsInputRef,
   lanesByRole = false,
   openSteps,
+  onCommitted,
   notifySuccess,
   notifyError,
 }: TypeToFlowAmbiguityOptions) {
@@ -41,7 +44,8 @@ export function useTypeToFlowAmbiguity({
 
   // Write a validated type-to-flow graph in one step. Callers adapt first so a
   // bad result never reaches the store.
-  const commitTypeToFlow = useCallback((adapted: ReturnType<typeof adaptTypeToFlow>) => {
+  const commitTypeToFlow = useCallback((adapted: ReturnType<typeof adaptTypeToFlow>, typedSteps: string) => {
+    onCommitted?.(adapted.source, typedSteps);
     setDslText(adapted.source);
     setParsedDiagram(adapted.graph);
     setError(null);
@@ -53,7 +57,7 @@ export function useTypeToFlowAmbiguity({
     setSkillResult({ source: adapted.source, mermaid: adapted.result.mermaid, warnings: adapted.result.warnings });
     setPending(null);
     return adapted.graph.nodes.length;
-  }, [setDslText, setParsedDiagram, setError, setSourceWarning]);
+  }, [onCommitted, setDslText, setParsedDiagram, setError, setSourceWarning]);
 
   const proposalStillMatches = useCallback((text: string, sourceAtStart: string) => {
     const current = useDiagramStore.getState();
@@ -79,7 +83,7 @@ export function useTypeToFlowAmbiguity({
       setPending({ text, sourceAtStart, result: adapted.result });
       return { committed: false };
     }
-    const count = commitTypeToFlow(adapted);
+    const count = commitTypeToFlow(adapted, text);
     return { committed: true, count };
   }, [commitTypeToFlow, proposalStillMatches, openSteps, lanesByRole]);
 
@@ -97,7 +101,7 @@ export function useTypeToFlowAmbiguity({
       notifyError('The board or steps changed while the skill was running. Run it again.');
       return;
     }
-    const count = commitTypeToFlow(adapted);
+    const count = commitTypeToFlow(adapted, pending.text);
     notifySuccess(`Built ${count} workflow nodes with type-to-flow.`);
   }, [pending, proposalStillMatches, commitTypeToFlow, notifyError, notifySuccess]);
 
