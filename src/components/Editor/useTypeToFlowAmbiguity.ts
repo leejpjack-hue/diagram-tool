@@ -17,6 +17,7 @@ export type TypeToFlowRunOutcome = SkillActivationResult & { count?: number };
 
 interface TypeToFlowAmbiguityOptions {
   stepsInputRef: RefObject<HTMLTextAreaElement | null>;
+  lanesByRole?: boolean;
   /** Open Type steps when a named list is held off the board. */
   openSteps: () => void;
   notifySuccess: (message: string) => void;
@@ -29,6 +30,7 @@ interface TypeToFlowAmbiguityOptions {
  */
 export function useTypeToFlowAmbiguity({
   stepsInputRef,
+  lanesByRole = false,
   openSteps,
   notifySuccess,
   notifyError,
@@ -68,7 +70,7 @@ export function useTypeToFlowAmbiguity({
     const sourceAtStart = before.dslText;
     const title = before.parsedDiagram?.title || 'Untitled workflow';
     const data = await runTypeToFlow({ text, title });
-    const adapted = adaptTypeToFlow(data);
+    const adapted = adaptTypeToFlow(data, { stepsText: text, lanesByRole });
     if (!proposalStillMatches(text, sourceAtStart)) {
       throw new Error('The board or steps changed while the skill was running. Run it again.');
     }
@@ -79,7 +81,7 @@ export function useTypeToFlowAmbiguity({
     }
     const count = commitTypeToFlow(adapted);
     return { committed: true, count };
-  }, [commitTypeToFlow, proposalStillMatches, openSteps]);
+  }, [commitTypeToFlow, proposalStillMatches, openSteps, lanesByRole]);
 
   const confirm = useCallback(() => {
     if (!pending) return;

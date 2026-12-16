@@ -10,9 +10,9 @@
 //   exactly at the selection start, and the original selection stays
 //   selected, shifted past the inserted prefix.
 // - No selection → insert at the caret's line start, after leading whitespace.
-// - Never double-prefix: if the target line already starts with a
-//   Human/Model/Tool/Check role word (colon or bare form, case-insensitive —
-//   same rule as plainSteps.ts), the text is returned unchanged.
+// - Never double-prefix: if the target line already starts with a colon
+//   Human:/Model:/Tool:/Check: role word (case-insensitive — same rule as
+//   plainSteps.ts), the text is returned unchanged.
 
 export type RolePrefixRole = 'Human' | 'Model' | 'Tool' | 'Check';
 
@@ -22,8 +22,8 @@ export interface RolePrefixEdit {
   selectionEnd: number;
 }
 
-/** Same role-word rule as DT-AI-04 stripRolePrefix (colon or bare token). */
-const ROLE_LINE_PREFIX = /^(human|model|tool|check)(?:\s*:\s*|\s+)/i;
+/** Same colon-only role-word rule as stripRolePrefix in plainSteps.ts. */
+const ROLE_LINE_PREFIX = /^(human|model|tool|check)\s*:\s*/i;
 
 function lineContentStart(text: string, pos: number): number {
   const lineStart = text.lastIndexOf('\n', pos - 1) + 1;

@@ -157,4 +157,15 @@ describe('skill-authored steps stay the source after a canvas tweak (#155)', () 
     expect(stepsMatchingBoard(flowSourceForPlainLabelEdits(source, steps, branch)!)).toBe(branch);
     expect(flowSourceForPlainLabelEdits(source, steps, steps.replace('else Done', 'else Stop'))).toBeNull();
   });
+
+  it('keeps bare role words when renaming a plain step (DT-AI-FIDELITY-04)', () => {
+    const dsl = plainStepsToDSL('Check document\nSend receipt');
+    const steps = stepsMatchingBoard(dsl)!;
+    expect(steps).toBe('Check document\nSend receipt');
+    const edited = 'Check form\nSend receipt';
+    const next = flowSourceForPlainLabelEdits(dsl, steps, edited);
+    expect(next).not.toBeNull();
+    expect(next).toContain('label: "Check form"');
+    expect(stepsMatchingBoard(next!)).toBe(edited);
+  });
 });

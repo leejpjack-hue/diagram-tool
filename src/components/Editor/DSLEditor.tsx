@@ -11,6 +11,7 @@ import { plainSequenceToMermaid, plainMessagesFromBoardSource, typeMessagesSucce
 import { plainGanttToDSL, plainTasksFromBoardSource, typeTasksSuccessMessage } from '../../parser/plainGantt';
 import { stepLineRange } from '../../parser/typeStepsPreview';
 import { TypeStepsPreview } from './TypeStepsPreview';
+import { DesignCheck } from './DesignCheck';
 import { TypePartsPreview } from './TypePartsPreview';
 import { TypeMessagesPreview } from './TypeMessagesPreview';
 import { TypeTasksPreview } from './TypeTasksPreview';
@@ -101,6 +102,7 @@ export function DSLEditor() {
     editNoTarget: editAmbiguityNoTarget,
   } = useTypeToFlowAmbiguity({
     stepsInputRef,
+    lanesByRole,
     openSteps: openTypeSteps,
     notifySuccess: toast.success,
     notifyError: toast.error,
@@ -1008,6 +1010,8 @@ Go live — milestone after Review`;
             </button>
             <span className="text-[11px] text-slate-500">Build board runs locally.</span>
           </div>
+          {/* DT-AI-FIDELITY-04: local read-only comparison between Type steps and the board. */}
+          <DesignCheck stepsText={stepsText} diagram={parsedDiagram} onFocusLine={focusStepsLine} />
           {skillResult && skillResult.source === dslText && (
             <div className="mt-2" data-testid="skill-mermaid-pane">
               {skillResult.warnings.map((warning, index) => <p key={index} className="text-[11px] text-amber-800">{warning}</p>)}

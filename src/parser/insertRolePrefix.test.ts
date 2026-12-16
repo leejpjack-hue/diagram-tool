@@ -45,13 +45,15 @@ describe('insertRolePrefix (DT-AI-08)', () => {
     expect(r.text.slice(r.selectionStart, r.selectionEnd)).toBe('step one\nstep two');
   });
 
-  it('does not double-prefix a line already starting with a role (case-insensitive)', () => {
-    for (const line of ['Human: ask', 'MODEL: draft', 'tool: search', 'Check: verify', 'Check  verify']) {
+  it('does not double-prefix a line already starting with a colon role (case-insensitive)', () => {
+    for (const line of ['Human: ask', 'MODEL: draft', 'tool: search', 'Check: verify']) {
       const r = insertRolePrefix(line, 2, 2, 'Human');
       expect(r.text).toBe(line);
       expect(r.selectionStart).toBe(2);
       expect(r.selectionEnd).toBe(2);
     }
+    const bare = insertRolePrefix('Check document', 0, 0, 'Human');
+    expect(bare.text).toBe('Human: Check document');
   });
 
   it('role word already used elsewhere is fine if target line has none', () => {

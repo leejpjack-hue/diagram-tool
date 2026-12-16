@@ -11,3 +11,10 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+declare module '*/skills/type-to-flow/scripts/type-to-flow.js' {
+  export default function typeToFlow(input?: {
+    text?: string;
+    title?: string;
+  }): Promise<unknown>;
+}

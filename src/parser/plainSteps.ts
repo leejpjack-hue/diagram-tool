@@ -16,11 +16,12 @@ import type { FlowNode, Lane, ParsedDiagram } from '../store/types';
 //   If invalid
 //   else Manual review                       (else on its own line)
 //
-// DT-AI-04 — optional role-word prefixes on a step (local only, no LLM):
+// DT-AI-04 / DT-AI-FIDELITY-04 — optional colon role-word prefixes on a step
+// (local only, no LLM):
 //   Human: ask the question
-//   Model draft reply          (bare token + space)
 //   TOOL: search docs          (case-insensitive; optional space after colon)
-// Unknown prefixes (e.g. Alien: …) stay part of the label.
+// Bare leading role words without `:` (e.g. `Check document`, `Model draft`)
+// stay part of the label. Unknown prefixes (e.g. Alien: …) stay in the label.
 //
 // DT-AI-10 — optional leading list markers are stripped before role words:
 //   1. Model: draft reply
@@ -29,7 +30,7 @@ import type { FlowNode, Lane, ParsedDiagram } from '../store/types';
 //
 // DT-AI-12 — chat role aliases normalize to the same PlainStepRole values:
 //   User → human, Assistant|AI → model, System → check
-//   Same forms: Alias: / Alias: rest / Alias rest (case-insensitive).
+//   Colon form only: Alias: rest (case-insensitive; optional space after colon).
 //   e.g. 1. User: ask → role human, label ask
 //
 // DT-AI-24 — data-kind prefixes (a shape, not an actor; no role chip):
@@ -128,6 +129,22 @@ export interface UnderstoodLine {
   parallel: boolean;
 }
 
+/** DT-AI-FIDELITY-04: parallel fork/join group emitted from one typed line. */
+export interface PlainStepsParallelGroup {
+  lineIndex: number;
+  forkId: string;
+  branchIds: string[];
+  joinId?: string;
+}
+
+/** DT-AI-FIDELITY-04: read-only line attribution for Design check. Does not change DSL. */
+export interface PlainStepsTrace {
+  nodeLines: Map<string, number>;
+  edgeLines: Map<string, number>;
+  loopEdges: Set<string>;
+  parallelGroups: PlainStepsParallelGroup[];
+}
+
 function remember(line: UnderstoodLine | null, step: UnderstoodStep): void {
   line?.steps.push(step);
 }
@@ -164,9 +181,9 @@ export type PlainStepRole = 'human' | 'model' | 'tool' | 'check';
 /** DT-AI-24: data shapes. File maps to the existing document kind. */
 export type PlainStepKind = 'data' | 'document';
 
-/** Canonical roles plus DT-AI-12 chat aliases (longest tokens first). */
+/** Canonical roles plus DT-AI-12 chat aliases (colon required; longest tokens first). */
 const ROLE_PREFIX =
-  /^(assistant|human|model|tool|check|system|user|ai)(?:\s*:\s*|\s+)(.+)$/i;
+  /^(assistant|human|model|tool|check|system|user|ai)\s*:\s*(.+)$/i;
 
 /** Map a matched role token (lowercased) to PlainStepRole. */
 const ROLE_ALIAS: Record<string, PlainStepRole> = {
@@ -192,8 +209,8 @@ export function stripListMarker(line: string): string {
 
 /**
  * Strip an optional leading role word from a step label.
- * Colon form: `Human:` / `User:` / `Model:` / … (optional space after colon).
- * Bare form: `Human ` / `AI ` / … followed by the rest of the step.
+ * Colon form only: `Human:` / `User:` / `Model:` / `Check:` / … (optional space after colon).
+ * Bare leading words without `:` (e.g. `Check document`) stay in the label.
  * DT-AI-12 aliases: User→human, Assistant|AI→model, System→check.
  * Unknown prefixes are left intact. Tool: stays tool.
  */
@@ -285,6 +302,23 @@ interface State {
   inIf: boolean;
   loopMisses: number;
   parallelHints: number;
+  trace: PlainStepsTrace | null;
+  activeLineIndex: number;
+}
+
+function pushEdge(
+  state: State,
+  from: string,
+  to: string,
+  label?: string,
+  isLoop = false,
+): void {
+  state.edges.push(label ? { from, to, label } : { from, to });
+  if (state.trace) {
+    const key = `${from}|${to}|${label ?? ''}`;
+    if (!state.trace.edgeLines.has(key)) state.trace.edgeLines.set(key, state.activeLineIndex);
+    if (isLoop) state.trace.loopEdges.add(key);
+  }
 }
 
 /**
@@ -345,17 +379,17 @@ function findEarlierNode(label: string, state: State): string | null {
  */
 function linkLoop(id: string, state: State): void {
   if (state.expectBranch === 'yes' && state.lastDecision) {
-    state.edges.push({ from: state.lastDecision, to: id, label: 'Yes' });
+    pushEdge(state, state.lastDecision, id, 'Yes', true);
     state.expectBranch = null;
     return;
   }
   if (state.expectBranch === 'no' && state.lastDecision) {
-    state.edges.push({ from: state.lastDecision, to: id, label: 'No' });
+    pushEdge(state, state.lastDecision, id, 'No', true);
     state.expectBranch = null;
     return;
   }
   if (state.last) {
-    state.edges.push({ from: state.last, to: id, label: 'loop' });
+    pushEdge(state, state.last, id, 'loop', true);
   }
 }
 
@@ -378,6 +412,9 @@ function placeNode(
   const id = stepId(label, state);
   state.idFor.set(label, id);
   state.nodes.push({ id, label, decision, role: kind ? undefined : role, kind });
+  if (state.trace && !state.trace.nodeLines.has(id)) {
+    state.trace.nodeLines.set(id, state.activeLineIndex);
+  }
   return id;
 }
 
@@ -385,23 +422,26 @@ function placeNode(
 function placeGateway(state: State, label: string, idBase: string): string {
   const id = stepId(idBase, state);
   state.nodes.push({ id, label, decision: false, gateway: 'gatewayparallel' });
+  if (state.trace && !state.trace.nodeLines.has(id)) {
+    state.trace.nodeLines.set(id, state.activeLineIndex);
+  }
   return id;
 }
 
 /** Link `id` from the open branch or from the previous step. */
 function connectIncoming(id: string, state: State): void {
   if (state.expectBranch === 'yes' && state.lastDecision) {
-    state.edges.push({ from: state.lastDecision, to: id, label: 'Yes' });
+    pushEdge(state, state.lastDecision, id, 'Yes');
     state.expectBranch = null;
     return;
   }
   if (state.expectBranch === 'no' && state.lastDecision) {
-    state.edges.push({ from: state.lastDecision, to: id, label: 'No' });
+    pushEdge(state, state.lastDecision, id, 'No');
     state.expectBranch = null;
     return;
   }
   if (state.last && state.last !== id) {
-    state.edges.push({ from: state.last, to: id });
+    pushEdge(state, state.last, id);
   }
 }
 
@@ -429,7 +469,7 @@ function emitParallel(
       const owner = state.nodes.find(n => n.id === id);
       if (owner && !owner.note) owner.note = note;
     }
-    state.edges.push({ from: forkId, to: id });
+    pushEdge(state, forkId, id);
     branchIds.push(id);
     if (active) active.parallel = true;
     remember(active, {
@@ -442,10 +482,23 @@ function emitParallel(
   if (needJoin && branchIds.length > 0) {
     const joinId = placeGateway(state, 'join', 'join');
     for (const id of branchIds) {
-      if (id !== joinId) state.edges.push({ from: id, to: joinId });
+      if (id !== joinId) pushEdge(state, id, joinId);
     }
+    state.trace?.parallelGroups.push({
+      lineIndex: state.activeLineIndex,
+      forkId,
+      branchIds,
+      joinId,
+    });
     state.last = joinId;
     return;
+  }
+  if (branchIds.length > 0) {
+    state.trace?.parallelGroups.push({
+      lineIndex: state.activeLineIndex,
+      forkId,
+      branchIds,
+    });
   }
   state.last = forkId;
 }
@@ -513,13 +566,22 @@ export function plainStepsToDSL(
     lanesByRole?: boolean;
     /** DT-AI-28: filled with one entry per non-empty line. Does not change the DSL. */
     understood?: UnderstoodLine[];
+    /** DT-AI-FIDELITY-04: filled with line attribution for Design check. Does not change the DSL. */
+    trace?: PlainStepsTrace;
   } = {},
 ): string {
   const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 0);
   const understood = opts.understood;
   if (understood) understood.length = 0;
+  const trace = opts.trace ?? null;
+  if (trace) {
+    trace.nodeLines.clear();
+    trace.edgeLines.clear();
+    trace.loopEdges.clear();
+    trace.parallelGroups.length = 0;
+  }
   const sourceLineIndexes: number[] = [];
-  if (understood) {
+  if (understood || trace) {
     const rawLines = text.split('\n');
     for (let i = 0; i < rawLines.length; i++) {
       if (rawLines[i].trim().length > 0) sourceLineIndexes.push(i);
@@ -537,6 +599,8 @@ export function plainStepsToDSL(
     inIf: false,
     loopMisses: 0,
     parallelHints: 0,
+    trace,
+    activeLineIndex: 0,
   };
 
   const processPlainLine = (unmarked: string) => {
@@ -615,13 +679,13 @@ export function plainStepsToDSL(
         decision = true;
       } else if (state.expectBranch === 'yes') {
         id = placeNode(label, state, false, role, kind);
-        state.edges.push({ from: state.lastDecision!, to: id, label: 'Yes' });
+        pushEdge(state, state.lastDecision!, id, 'Yes');
         state.expectBranch = null;
         labelledBranch = true;
         branch = 'yes';
       } else if (state.expectBranch === 'no') {
         id = placeNode(label, state, false, role, kind);
-        state.edges.push({ from: state.lastDecision!, to: id, label: 'No' });
+        pushEdge(state, state.lastDecision!, id, 'No');
         state.expectBranch = null;
         labelledBranch = true;
         branch = 'no';
@@ -630,7 +694,7 @@ export function plainStepsToDSL(
       }
 
       if (state.last && state.last !== id && !labelledBranch) {
-        state.edges.push({ from: state.last, to: id });
+        pushEdge(state, state.last, id);
       }
       state.last = id;
       lastOnLine = id;
@@ -662,9 +726,10 @@ export function plainStepsToDSL(
   };
 
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    state.activeLineIndex = sourceLineIndexes[lineIndex] ?? lineIndex;
     if (understood) {
       active = {
-        lineIndex: sourceLineIndexes[lineIndex] ?? lineIndex,
+        lineIndex: state.activeLineIndex,
         steps: [],
         emptyThen: false,
         parallel: false,
