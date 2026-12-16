@@ -109,6 +109,7 @@ export function DSLEditor() {
   const typeStepsSeed = useDiagramStore(s => s.typeStepsSeed);
   const clearTypeStepsSeed = useDiagramStore(s => s.clearTypeStepsSeed);
   const typeStepsFollowsCanvas = useDiagramStore(s => s.typeStepsFollowsCanvas);
+  const typeStepsHoldUntilEdit = useDiagramStore(s => s.typeStepsHoldUntilEdit);
   const skillAuthored = useDiagramStore(s => s.skillAuthored);
   const didFocusTypedBlank = useRef(false);
   // DSL last written from the type-steps box. Canvas→text skips that echo
@@ -145,6 +146,9 @@ export function DSLEditor() {
   // follows. No skill run, and no undo step per keystroke — the textarea is the edit.
   useEffect(() => {
     if (!typeStepsFollowsCanvas || isReadOnlyShared) return;
+    // The shipped example already has steps. Leave that copy alone until the
+    // person changes the text, so opening it does not rewrite the board.
+    if (typeStepsHoldUntilEdit && !stepsEditedByUser.current) return;
     const handle = window.setTimeout(() => {
       const current = useDiagramStore.getState().dslText;
       const next = flowSourceFromTypedSteps(stepsText, {
@@ -164,6 +168,7 @@ export function DSLEditor() {
     return () => window.clearTimeout(handle);
   }, [
     typeStepsFollowsCanvas,
+    typeStepsHoldUntilEdit,
     stepsText,
     lanesByRole,
     isReadOnlyShared,
@@ -259,15 +264,17 @@ export function DSLEditor() {
     }
     if (payload == null) return;
     // The box adopts the restored board, so a later redo of the text this box
-    // wrote is still a mismatch and resyncs too.
+    // wrote is still a mismatch and resyncs too. A shipped example holds its
+    // source until the next real edit, so this restore is not written back.
     stepsWroteDsl.current = dslText;
+    if (typeStepsHoldUntilEdit) stepsEditedByUser.current = false;
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled || payload == null) return;
       setStepsText(prev => (prev === payload ? prev : payload));
     });
     return () => { cancelled = true; };
-  }, [typeStepsFollowsCanvas, showSteps, dslText, isReadOnlyShared]);
+  }, [typeStepsFollowsCanvas, typeStepsHoldUntilEdit, showSteps, dslText, isReadOnlyShared]);
 
   useEffect(() => {
     if (!typeStepsFollowsCanvas || !showSteps || didFocusTypedBlank.current) return;

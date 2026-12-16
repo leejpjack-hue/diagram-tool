@@ -61,6 +61,9 @@ interface DiagramStore {
   // A new blank flow from Home: typed steps write the board, and the canvas follows.
   typeStepsFollowsCanvas: boolean;
   setTypeStepsFollowsCanvas: (on: boolean) => void;
+  // Shipped example: the fixture copy stays put until the person edits Type steps.
+  typeStepsHoldUntilEdit: boolean;
+  setTypeStepsHoldUntilEdit: (on: boolean) => void;
 
   // DT-SAVE-01: transient read-only mode when viewing a shared diagram link (?share=<token>).
   isReadOnlyShared: boolean;
@@ -258,6 +261,7 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
   clipboard: [],
   typeStepsSeed: null,
   typeStepsFollowsCanvas: false,
+  typeStepsHoldUntilEdit: false,
   iconStyle: 'clean',
   styleChosen: false,
   showStepNumbers: false,
@@ -354,6 +358,7 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
     set(state => ({ typeStepsSeed: { payload, nonce: (state.typeStepsSeed?.nonce ?? 0) + 1 } })),
   clearTypeStepsSeed: () => set({ typeStepsSeed: null }),
   setTypeStepsFollowsCanvas: (on) => set({ typeStepsFollowsCanvas: on === true }),
+  setTypeStepsHoldUntilEdit: (on) => set({ typeStepsHoldUntilEdit: on === true }),
 
   isReadOnlyShared: false,
   sharedBoardTitle: null,

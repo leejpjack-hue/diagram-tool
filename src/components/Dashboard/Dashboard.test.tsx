@@ -4,6 +4,7 @@ import { Dashboard } from './Dashboard';
 import { WORKSPACE_UNAVAILABLE_TITLE } from '../Workspace/WorkspaceStatus';
 import type { Board } from '../../utils/boardManager';
 import { clearLocalAuthoringError, rememberLocalAuthoringError } from '../../utils/localAuthoringError';
+import { SHIPPED_EXAMPLE, shippedExampleResetPatch } from '../../examples/shippedExampleWorkflow';
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   subscribe: vi.fn(() => () => {}),
   markOpened: vi.fn(),
   importFromFile: vi.fn(),
+  update: vi.fn(),
 }));
 
 vi.mock('../../utils/boardManager', async importOriginal => {
@@ -31,6 +33,7 @@ vi.mock('../../utils/boardManager', async importOriginal => {
       subscribe: mocks.subscribe,
       markOpened: mocks.markOpened,
       importFromFile: mocks.importFromFile,
+      update: mocks.update,
     },
   };
 });
@@ -58,6 +61,8 @@ beforeEach(() => {
   mocks.getStorageUsage.mockResolvedValue({ usage: 0, quota: 0 });
   mocks.subscribe.mockReturnValue(() => {});
   mocks.markOpened.mockReset();
+  mocks.update.mockReset();
+  mocks.update.mockResolvedValue(undefined);
   mocks.markOpened.mockImplementation(async (id: string) => {
     const boards = await mocks.list() as Board[];
     return boards.find(board => board.id === id) ?? null;
@@ -212,6 +217,83 @@ describe('Dashboard workspace recovery', () => {
     });
     expect(onCreate.mock.calls[1][0]).toEqual(expect.objectContaining({ mode: 'architecture' }));
     expect(onCreate.mock.calls[1][0].asText).toBeUndefined();
+  });
+
+  it('lists the shipped example on Home without a skill run (#158)', async () => {
+    mocks.list.mockResolvedValue([]);
+    const onCreate = vi.fn();
+    render(
+      <Dashboard onOpen={vi.fn()} onCreate={onCreate} onPublish={vi.fn()} notify={vi.fn()} />,
+    );
+
+    const card = await screen.findByTestId('shipped-example-card');
+    expect(card).toHaveTextContent('Example: Approve a refund');
+    expect(card).toHaveTextContent('Example workflow');
+    expect(card).toHaveTextContent('not a skill-authored board');
+    expect(card).not.toHaveTextContent('Written by a skill, editable as text');
+    expect(screen.queryByTestId('skill-authored-mark')).not.toBeInTheDocument();
+    expect(screen.getByTestId('shipped-example-reset')).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('shipped-example-open'));
+    await waitFor(() => {
+      expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({
+        mode: 'flow',
+        title: SHIPPED_EXAMPLE.title,
+        description: SHIPPED_EXAMPLE.description,
+        dslText: SHIPPED_EXAMPLE.dsl,
+        templateSourceId: SHIPPED_EXAMPLE.id,
+      }));
+    });
+    expect(onCreate.mock.calls[0][0]).not.toHaveProperty('skillAuthored');
+    expect(onCreate.mock.calls[0][0].dslText).toContain('Receive the request');
+  });
+
+  it('opens the example copy and resets it from the sealed fixture (#158)', async () => {
+    const example: Board = {
+      id: 'example-copy',
+      title: 'Example: Approve a refund',
+      description: 'edited',
+      mode: 'flow',
+      dslText: 'diagram: flow\ntitle: Approve a refund\n\nCount -> Review\n',
+      createdAt: '2026-12-15T00:00:00.000Z',
+      updatedAt: '2026-12-15T00:00:00.000Z',
+      tags: [],
+      starred: false,
+      schemaVersion: 2,
+      templateSourceId: SHIPPED_EXAMPLE.id,
+    };
+    mocks.list.mockResolvedValue([example]);
+    const onOpen = vi.fn();
+    const onCreate = vi.fn();
+    const notify = vi.fn();
+    render(
+      <Dashboard onOpen={onOpen} onCreate={onCreate} onPublish={vi.fn()} notify={notify} />,
+    );
+
+    const card = await screen.findByTestId('shipped-example-card');
+    expect(within(card).getByTestId('shipped-example-mark')).toHaveTextContent('Example workflow');
+    const article = screen.getByRole('heading', { name: 'Example: Approve a refund' }).closest('article') as HTMLElement;
+    expect(within(article).getByTestId('shipped-example-mark')).toHaveTextContent('Example workflow');
+    expect(within(article).queryByTestId('skill-authored-mark')).not.toBeInTheDocument();
+    expect(within(article).queryByTestId('human-authored-mark')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('shipped-example-open'));
+    await waitFor(() => {
+      expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({
+        id: 'example-copy',
+        templateSourceId: SHIPPED_EXAMPLE.id,
+      }));
+    });
+    expect(onOpen.mock.calls[0][0].skillAuthored).toBeUndefined();
+    expect(onCreate).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('shipped-example-reset'));
+    await waitFor(() => {
+      expect(mocks.update).toHaveBeenCalledWith('example-copy', shippedExampleResetPatch());
+    });
+    expect(mocks.update.mock.calls[0][1].dslText).toBe(SHIPPED_EXAMPLE.dsl);
+    expect(mocks.update.mock.calls[0][1]).not.toHaveProperty('skillAuthored');
+    expect(notify).toHaveBeenCalledWith('success', 'Example reset');
   });
 });
 

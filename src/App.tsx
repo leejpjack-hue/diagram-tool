@@ -27,6 +27,7 @@ import { useGanttStore } from './components/Gantt/ganttStore';
 import { generateGanttDSL } from './components/Gantt/ganttGenerator';
 import { retainTypeTasksBlock } from './parser/plainGantt';
 import { blankTypableFlowSource, seedTypeStepsForOpenAsText, seedTypeStepsForSkillBoard, seedTypeStepsForTemplate } from './parser/boardToPlainSteps';
+import { isShippedExampleBoard } from './examples/shippedExampleWorkflow';
 import { flowStepList } from './parser/flowToPlainSteps';
 import { architectureWalkSequence } from './parser/architectureWalk';
 import { sequenceSourceCanWalk } from './components/Sequence/sequenceWalk';
@@ -413,6 +414,7 @@ function App() {
   const setShowStepNumbers = useDiagramStore(s => s.setShowStepNumbers);
   const setSkillAuthored = useDiagramStore(s => s.setSkillAuthored);
   const setTypeStepsFollowsCanvas = useDiagramStore(s => s.setTypeStepsFollowsCanvas);
+  const setTypeStepsHoldUntilEdit = useDiagramStore(s => s.setTypeStepsHoldUntilEdit);
   
   const { addTask, updateTask, setProject, tasks, dependencies } = useGanttStore();
   
@@ -867,8 +869,12 @@ function App() {
   // ---- Board dashboard (Miro-style home) ----
 
   const openBoard = (board: Board, options?: { asText?: boolean; followSteps?: boolean }) => {
-    const asText = options?.asText === true;
-    const followSteps = options?.followSteps === true;
+    // The shipped example opens on the same text path as a typed Home flow.
+    // Its source stays put until the person edits, so the sealed fixture's
+    // copy is what they walk first.
+    const example = isShippedExampleBoard(board);
+    const asText = options?.asText === true || example;
+    const followSteps = options?.followSteps === true || example;
     projectRef.current = {
       view: 'editor',
       boardId: board.id,
@@ -883,6 +889,7 @@ function App() {
     setShowStepNumbers(board.showStepNumbers === true, false);
     setSkillAuthored(board.skillAuthored === true);
     setTypeStepsFollowsCanvas(followSteps);
+    setTypeStepsHoldUntilEdit(example);
     setDslText(board.dslText);
     setDiagramMode(board.mode);
     // Gantt parses via its own effect; sequence parses inside SequenceCanvas;
@@ -927,6 +934,7 @@ function App() {
       const dslText = request.dslText ?? (typableBlank ? blankTypableFlowSource() : blankBoardDsl(request.mode));
       const board = await boardManager.create({
         title: request.title?.trim() || extractBoardTitle(dslText, request.mode) || `Untitled ${request.mode}`,
+        description: request.description,
         mode: request.mode,
         dslText,
         templateSourceId: request.templateSourceId,
@@ -1047,6 +1055,7 @@ function App() {
     setReadOnlyShared(false);
     setSkillAuthored(false);
     setTypeStepsFollowsCanvas(false);
+    setTypeStepsHoldUntilEdit(false);
     // Legacy recent diagrams have no iconStyle or showStepNumbers.
     setIconStyle('clean', false);
     setStyleChosen(false);
@@ -1070,6 +1079,7 @@ function App() {
     setReadOnlyShared(false);
     setSkillAuthored(false);
     setTypeStepsFollowsCanvas(false);
+    setTypeStepsHoldUntilEdit(false);
     setIconStyle('clean', false);
     setStyleChosen(false);
     setShowStepNumbers(false, false);

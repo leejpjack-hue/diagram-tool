@@ -1,0 +1,7 @@
+{
+  "id": "shipped-example-workflow",
+  "title": "Example: Approve a refund",
+  "description": "Walk the canvas and change the steps. This is an example, not a skill-authored board.",
+  "mode": "flow",
+  "dsl": "diagram: flow\ntitle: Approve a refund\ndirection: LR\n\nReceive -> Review -> Refund\n\nnode Receive {\n  label: Receive the request\n}\nnode Review {\n  label: Review the request\n}\nnode Refund {\n  label: Send the refund\n}\n"
+}
