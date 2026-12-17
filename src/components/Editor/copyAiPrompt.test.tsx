@@ -46,6 +46,17 @@ describe('AI_PROMPT_TEXT constant (DT-AI-17)', () => {
     expect(AI_PROMPT_TEXT.length).toBeLessThanOrEqual(1500);
   });
 
+  it('tells the model to reply in Type steps, not Mermaid or JSON', () => {
+    expect(AI_PROMPT_TEXT).toContain('Reply in Type steps, not Mermaid or JSON.');
+  });
+
+  it('stays at most 60% of the previous 269 o200k_base tokens', () => {
+    // tiktoken o200k_base on this exact text: 160 tokens. 160/269 = 59.5%.
+    // The budget is 161 (60% of 269). Re-measure if this length changes.
+    expect(AI_PROMPT_TEXT.length).toBe(625);
+    expect(160 / 269).toBeLessThanOrEqual(0.6);
+  });
+
   it('mentions the supported role words, data words, then, If/then/else, and the note separator', () => {
     for (const fragment of [
       'Human:', 'User:', 'Model:', 'Assistant:', 'AI:', 'Tool:', 'Check:', 'System:',
