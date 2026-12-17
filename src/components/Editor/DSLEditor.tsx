@@ -22,6 +22,7 @@ import { plainStepsFromBoardSource, applyLoadedPlainSteps, flowSourceForPlainLab
 import { insertRolePrefix, type RolePrefixRole } from '../../parser/insertRolePrefix';
 import { nextShowStepsAfterBuild, statsFromPlainStepsDsl, buildFromStepsSuccessMessage } from './buildFromStepsPanel';
 import { AI_PROMPT_TEXT } from './aiPrompt';
+import { aiReplyToTypeSteps, approximateTokensFromChars } from './aiReply';
 import { useToast } from '../../utils/useToast';
 import { ToastContainer } from '../Toast/ToastContainer';
 import type { BoardMode } from '../../utils/boardManager';
@@ -52,6 +53,10 @@ export function DSLEditor() {
   // and keeps the user's typed steps even if skill-authored board sync later
   // refreshes the textarea from board edits.
   const [designCheckSteps, setDesignCheckSteps] = useState<string | null>(null);
+  // DT-AI-COST-01: last Paste AI reply, so the local size line can compare
+  // pasted characters with the Type steps that replaced them. No upload.
+  const [aiReplySize, setAiReplySize] = useState<{ pasted: number; steps: number } | null>(null);
+  const [aiReplyError, setAiReplyError] = useState<string | null>(null);
   const [skillBusy, setSkillBusy] = useState(false);
   // One in-flight host skill at a time. The hold-gate writes only after confirm.
   const skillLock = useRef(false);
@@ -695,6 +700,31 @@ Go live — milestone after Review`;
     }
   }, [toast]);
 
+  // DT-AI-COST-01: fill Type steps from an AI reply. Mermaid flowchart/graph
+  // and native diagram: flow become Type steps locally. A bad paste leaves
+  // the box and the board as they are.
+  const applyAiReply = useCallback((raw: string) => {
+    const result = aiReplyToTypeSteps(raw);
+    if (!result.ok) {
+      setAiReplyError(result.error);
+      return;
+    }
+    stepsPasted.current = true;
+    stepsEditedByUser.current = true;
+    setAiReplyError(null);
+    setStepsText(result.steps);
+    setDesignCheckSteps(prev => (prev !== null ? (result.steps.trim() ? result.steps : null) : null));
+    setAiReplySize({ pasted: raw.length, steps: result.steps.length });
+  }, []);
+
+  const pasteAiReply = useCallback(async () => {
+    try {
+      applyAiReply(await navigator.clipboard.readText());
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not paste the AI reply.');
+    }
+  }, [applyAiReply, toast]);
+
   // DT-AI-08: tab-reachable role-prefix buttons (no global shortcuts).
   // Decides where the prefix goes via the pure helper; restores the
   // caret/selection once React commits the new value.
@@ -947,11 +977,21 @@ Go live — milestone after Review`;
             ref={stepsInputRef}
             data-testid="type-steps-input"
             value={stepsText}
-            onPaste={() => { stepsPasted.current = true; }}
+            onPaste={event => {
+              const text = event.clipboardData?.getData('text/plain');
+              if (!text) {
+                stepsPasted.current = true;
+                return;
+              }
+              event.preventDefault();
+              applyAiReply(text);
+            }}
             onChange={e => {
               const next = e.target.value;
               stepsEditedByUser.current = true;
               setStepsText(next);
+              setAiReplyError(null);
+              setAiReplySize(null);
               setDesignCheckSteps(prev => (prev !== null ? (next.trim() ? next : null) : null));
             }}
             placeholder={STEPS_PLACEHOLDER}
@@ -1023,8 +1063,31 @@ Go live — milestone after Review`;
             >
               Copy AI prompt
             </button>
+            <button
+              type="button"
+              data-testid="paste-ai-reply"
+              onClick={() => void pasteAiReply()}
+              className="rounded-md border border-indigo-200 bg-white px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:border-indigo-400"
+            >
+              Paste AI reply
+            </button>
             <span className="text-[11px] text-slate-500">Build board runs locally.</span>
           </div>
+          {aiReplyError && (
+            <p
+              data-testid="type-steps-paste-error"
+              role="alert"
+              className="mt-2 rounded border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-medium text-red-700"
+            >
+              {aiReplyError}
+            </p>
+          )}
+          {aiReplySize && (
+            <p data-testid="ai-reply-size" className="mt-1 text-[11px] text-slate-600">
+              Pasted {aiReplySize.pasted} characters · Type steps {aiReplySize.steps} characters
+              {' '}(about {approximateTokensFromChars(aiReplySize.pasted)} → {approximateTokensFromChars(aiReplySize.steps)} tokens, characters ÷ 4).
+            </p>
+          )}
           {/* DT-AI-FIDELITY-04: local read-only comparison between Type steps and the board. */}
           {designCheckSteps !== null && (
             <DesignCheck stepsText={designCheckSteps} diagram={parsedDiagram} onFocusLine={focusStepsLine} />
