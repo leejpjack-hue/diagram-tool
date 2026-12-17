@@ -1,6 +1,8 @@
-import { BaseEdge, useInternalNode, type EdgeProps } from '@xyflow/react';
+import { BaseEdge, EdgeLabelRenderer, useInternalNode, type EdgeProps } from '@xyflow/react';
+import type { CSSProperties } from 'react';
 import { useLayoutDirection } from './layoutDirection';
 import { loopReturnPath, type NodeBox } from './loopEdge';
+import type { RoutePoint } from '../../utils/flowRouting';
 
 function boxFrom(
   node: { measured?: { width?: number; height?: number }; internals?: { positionAbsolute?: { x: number; y: number } } } | undefined,
@@ -16,6 +18,23 @@ function boxFrom(
     width,
     height,
   };
+}
+
+function endpointsMatchLive(
+  routed: { start: RoutePoint; end: RoutePoint } | undefined,
+  sourceX: number,
+  sourceY: number,
+  targetX: number,
+  targetY: number,
+): boolean {
+  if (!routed) return false;
+  const tol = 12;
+  return (
+    Math.abs(routed.start.x - sourceX) <= tol &&
+    Math.abs(routed.start.y - sourceY) <= tol &&
+    Math.abs(routed.end.x - targetX) <= tol &&
+    Math.abs(routed.end.y - targetY) <= tol
+  );
 }
 
 /** Back-edge drawn on the return channel so it misses the forward spine. */
@@ -42,14 +61,37 @@ export function LoopEdge({
   const sourceNode = useInternalNode(source);
   const targetNode = useInternalNode(target);
   const layout = useLayoutDirection();
-  const hinted = (data as { axis?: 'TB' | 'LR'; verticalLabel?: boolean; labelBeside?: boolean; endInset?: number } | undefined);
+  const hinted = data as
+    | {
+        axis?: 'TB' | 'LR';
+        verticalLabel?: boolean;
+        labelBeside?: boolean;
+        endInset?: number;
+        routedPath?: string;
+        routedEndpoints?: { start: RoutePoint; end: RoutePoint };
+        labelX?: number;
+        labelY?: number;
+      }
+    | undefined;
   const axis = hinted?.axis ?? (layout === 'LR' ? 'LR' : 'TB');
-  const { path, labelX, labelY } = loopReturnPath(
+
+  const useRouted =
+    !hinted?.verticalLabel &&
+    typeof hinted?.routedPath === 'string' &&
+    hinted.routedPath.length > 0 &&
+    endpointsMatchLive(hinted.routedEndpoints, sourceX, sourceY, targetX, targetY);
+
+  const fallback = loopReturnPath(
     boxFrom(sourceNode, sourceX, sourceY),
     boxFrom(targetNode, targetX, targetY),
     axis,
     hinted?.endInset ?? 0,
   );
+
+  const path = useRouted ? hinted!.routedPath! : fallback.path;
+  const labelX = useRouted && typeof hinted?.labelX === 'number' ? hinted.labelX : fallback.labelX;
+  const labelY = useRouted && typeof hinted?.labelY === 'number' ? hinted.labelY : fallback.labelY;
+
   // DT-STYLE-02: on a Card board the return-path caption runs up the channel
   // like the sample (rotated, mono, no pill background).
   if (hinted?.verticalLabel && label) {
@@ -86,6 +128,62 @@ export function LoopEdge({
       </>
     );
   }
+
+  // DT-AI-ROUTE-03: routed non-Card loop back-edges render their collision-free
+  // horizontal label pill in EdgeLabelRenderer (matching FlowRoutedEdge & export).
+  if (useRouted) {
+    const labelText = typeof label === 'string' || typeof label === 'number' ? String(label).trim() : '';
+    const textStyle = (labelStyle ?? {}) as CSSProperties & { fill?: string; opacity?: number };
+    const bgStyle = (labelBgStyle ?? {}) as CSSProperties & {
+      fill?: string;
+      stroke?: string;
+      strokeWidth?: number;
+    };
+    const edgeOpacity = typeof style?.opacity === 'number' ? style.opacity : 1;
+    const labelOpacity = typeof textStyle.opacity === 'number' ? textStyle.opacity : edgeOpacity;
+    const radius = typeof labelBgBorderRadius === 'number' ? labelBgBorderRadius : 6;
+    return (
+      <>
+        <BaseEdge
+          id={id}
+          path={path}
+          style={style}
+          markerEnd={markerEnd}
+          markerStart={markerStart}
+          interactionWidth={interactionWidth}
+        />
+        {labelText ? (
+          <EdgeLabelRenderer>
+            <div
+              className="nodrag nopan flow-edge-label"
+              data-testid="flow-edge-label"
+              data-edge-id={id}
+              style={{
+                position: 'absolute',
+                transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+                pointerEvents: 'none',
+                whiteSpace: 'nowrap',
+                background: bgStyle.fill ?? '#FDFDFD',
+                border: bgStyle.stroke ? `${bgStyle.strokeWidth ?? 1}px solid ${bgStyle.stroke}` : undefined,
+                borderRadius: radius,
+                padding: '3px 8px',
+                color: textStyle.fill ?? '#1E293B',
+                fontWeight: textStyle.fontWeight ?? 700,
+                fontSize: textStyle.fontSize ?? 11,
+                fontFamily: textStyle.fontFamily ?? "'JetBrains Mono', monospace",
+                lineHeight: '16px',
+                opacity: labelOpacity,
+                zIndex: 5,
+              }}
+            >
+              {labelText}
+            </div>
+          </EdgeLabelRenderer>
+        ) : null}
+      </>
+    );
+  }
+
   return (
     <BaseEdge
       id={id}

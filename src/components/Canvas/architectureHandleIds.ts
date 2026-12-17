@@ -13,3 +13,10 @@ export function sideFromHandleId(id: string | null | undefined): ConnectionSide 
   if (side === 'top' || side === 'right' || side === 'bottom' || side === 'left') return side;
   return undefined;
 }
+
+/** `source-right-2` → `2`. Missing or non-numeric slot falls back to `0`. */
+export function slotFromHandleId(id: string | null | undefined): number {
+  if (!id) return 0;
+  const raw = Number(id.split('-')[2]);
+  return Number.isInteger(raw) && raw >= 0 ? raw : 0;
+}
