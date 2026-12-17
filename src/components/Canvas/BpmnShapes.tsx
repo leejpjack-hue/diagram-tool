@@ -6,6 +6,7 @@ import { FlowHandles } from './FlowHandles';
 import { readFlowHandleSlots } from './connectionRouting';
 import { ICON_STYLES, resolveFace } from './iconStyles';
 import { FlowGlyph } from './FlowGlyph';
+import { estimateFlowNodeBox } from '../../utils/flowLayout';
 
 /**
  * BPMN-style symbols:
@@ -196,12 +197,21 @@ function SubprocessShell({ glyph, selected, label, system, data }: { glyph: '+' 
   const paint = useFlowPaint(data, SUB, 'card');
   const borderW = paint.iconStyle === 'clean' ? 2 : (ICON_STYLES[paint.iconStyle].shape.borderWidth || 1.5);
   const radius = paint.iconStyle === 'clean' ? 12 : ICON_STYLES[paint.iconStyle].shape.radius;
+  const est = paint.iconStyle === 'card'
+    ? { width: SUB.w, height: SUB.h }
+    : data?.layoutBox
+      ? { width: data.layoutBox.width, height: data.layoutBox.height }
+      : estimateFlowNodeBox({
+          type: data?.nodeType ?? 'subprocesscollapsed',
+          label: label ?? '',
+          system,
+        });
   return (
     <div
       className="relative transition-all duration-200"
       style={{
-        width: SUB.w,
-        height: SUB.h,
+        width: est.width,
+        height: est.height,
         transform: paint.iconStyle === 'clean' && selected ? 'scale(1.04)' : undefined,
         filter: paint.iconStyle === 'clean'
           ? (selected ? 'drop-shadow(0 0 0 3px rgba(59,130,246,0.3))' : 'drop-shadow(0 2px 6px rgba(0,0,0,0.12))')
@@ -222,8 +232,8 @@ function SubprocessShell({ glyph, selected, label, system, data }: { glyph: '+' 
           fontFamily: paint.face?.fontFamily,
         }}
       >
-        <div className="font-semibold text-sm leading-tight">{label}</div>
-        {system && <div className="text-[10px] font-mono mt-0.5 opacity-80">{system}</div>}
+        <div className="font-semibold text-sm leading-tight break-words" style={{ overflowWrap: 'anywhere' }}>{label}</div>
+        {system && <div className="text-[10px] font-mono mt-0.5 opacity-80 break-words">{system}</div>}
       </div>
       {/* Marker badge on bottom edge */}
       <div

@@ -54,6 +54,12 @@ export interface FlowNodeData {
   fill?: number;
   tone?: 'good' | 'bad';
   plan?: string;
+  /** DT-AI-LAYOUT-02: read-only computed box hint from flow auto-layout (never written to DSL). */
+  layoutBox?: {
+    width: number;
+    height: number;
+    innerTextWidth?: number;
+  };
 }
 
 export interface CloudNodeData {
