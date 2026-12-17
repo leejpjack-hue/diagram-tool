@@ -29,6 +29,7 @@ import { useDiagramStore } from '../../store/diagramStore';
 import type { FlowNode, C4Level, ServiceNode as ServiceNodeType, CloudNode as CloudNodeType, ClassNode as ClassNodeType, AnnotationNode as AnnotationNodeType } from '../../store/types';
 import { calculateAutoLayout, resolveGroupOverlaps } from '../../utils/autoLayout';
 import { cardNodeBox, layoutCardFlow, measureCardInner } from '../../utils/cardFlowLayout';
+import { layoutFlowDiagram } from '../../utils/flowLayout';
 import { setReverseDSL, setReverseMermaidDSL } from '../../utils/flowDSL';
 import { applyCanvasPins, setGroupPin } from '../../utils/pinUtils';
 import { applyBoardSource, renameNodeInSource, visibleNodeLabel } from '../../utils/sourceText';
@@ -340,51 +341,65 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         return [...laneBandNodes, ...flowReactNodes, ...annotationNodes];
       }
 
-      // No lanes: an unpinned Card flow takes the ranked layout so a side
-      // branch stays off the arrows under the node above it. Every other
-      // style keeps the column (TB) or row (LR). Pins still win.
-      const cardLayout = iconStyle === 'card' && !parsedDiagram.pins
+      // No lanes: Card keeps its dedicated ranked poster layout (DT-STYLE-03);
+      // every other Flow style runs the deterministic size-aware layered layout
+      // (DT-AI-LAYOUT-02) so branches sit side by side, nodes size to their
+      // labels, and no two nodes overlap. Human `at:` pins always win.
+      const graphNodes = parsedDiagram.nodes.filter(n => n.type !== 'annotation');
+      const cardLayout = iconStyle === 'card'
         ? layoutCardFlow(
-            parsedDiagram.nodes
-              .filter(n => n.type !== 'annotation')
-              .map(node => ({ id: node.id, type: flowNodeFor(node).type })),
+            graphNodes.map(node => ({ id: node.id, type: flowNodeFor(node).type })),
             parsedDiagram.edges.map(edge => ({ from: edge.from, to: edge.to })),
             layoutDirection,
           )
         : null;
-      let yOffset = 100;
-      let xOffset = 100;
-      const flowReactNodes = parsedDiagram.nodes
-        .filter(n => n.type !== 'annotation')
-        .map((node) => {
-          const { type, data } = flowNodeFor(node);
-          const pin = parsedDiagram.pins?.[node.id];
-          const laid = cardLayout?.get(node.id);
-          let x: number;
-          let y: number;
-          if (pin) {
-            x = pin.x;
-            y = pin.y;
-          } else if (laid) {
-            x = laid.x;
-            y = laid.y;
-          } else if (isLR) {
-            x = xOffset;
-            y = 220;
-            xOffset += 220;
-          } else {
-            x = 400;
-            y = yOffset;
-            yOffset += 120;
-          }
-          return {
-            id: node.id,
-            type,
-            position: { x, y },
-            data,
-            ...directionalNodeProps,
-          };
-        });
+      const layeredLayout = iconStyle === 'card'
+        ? null
+        : layoutFlowDiagram(
+            graphNodes.map(node => {
+              const { type, data } = flowNodeFor(node);
+              return {
+                id: node.id,
+                type,
+                label: String(data.label ?? node.name ?? node.id),
+                system: typeof data.system === 'string' ? data.system : undefined,
+                duration: typeof data.duration === 'string' ? data.duration : undefined,
+                role: typeof data.role === 'string' ? data.role : undefined,
+              };
+            }),
+            parsedDiagram.edges.map(edge => ({ from: edge.from, to: edge.to, label: edge.label })),
+            { direction: layoutDirection, pins: parsedDiagram.pins },
+          );
+
+      const flowReactNodes = graphNodes.map((node) => {
+        const { type, data } = flowNodeFor(node);
+        const pin = parsedDiagram.pins?.[node.id];
+        const cardPos = cardLayout?.get(node.id);
+        const layeredPos = layeredLayout?.positions.get(node.id);
+        const estimated = layeredLayout?.estimated.get(node.id);
+        const position = pin
+          ? { x: pin.x, y: pin.y }
+          : cardPos
+            ? { x: cardPos.x, y: cardPos.y }
+            : layeredPos ?? { x: 400, y: 80 };
+        const nodeData = estimated
+          ? {
+              ...data,
+              layoutBox: {
+                width: estimated.width,
+                height: estimated.height,
+                innerTextWidth: estimated.innerTextWidth,
+              },
+            }
+          : data;
+        return {
+          id: node.id,
+          type,
+          position,
+          data: nodeData,
+          ...directionalNodeProps,
+        };
+      });
       return [...flowReactNodes, ...annotationNodes];
     } else {
       // Architecture mode - apply C4 level filter and (optional) drill-down filter,
@@ -545,7 +560,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
       // Render groups first so they sit behind the actual component nodes.
       return [...groupNodes, ...archNodes];
     }
-  }, [parsedDiagram, diagramMode, c4Level, drillParent, layoutDirection, isLR, directionalNodeProps, onGroupResize, iconStyle]);
+  }, [parsedDiagram, diagramMode, c4Level, drillParent, layoutDirection, directionalNodeProps, onGroupResize, iconStyle]);
 
   const architectureRouting = useMemo(
     () => computeConnectionRouting(
@@ -563,6 +578,10 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
       }),
       diagramMode === 'flow'
         ? initialNodes.map(node => {
+            const layoutBox = (node.data as { layoutBox?: { width: number; height: number } } | undefined)?.layoutBox;
+            if (iconStyle !== 'card' && layoutBox) {
+              return { ...node, width: layoutBox.width, height: layoutBox.height };
+            }
             const box = iconStyle === 'card' && !parsedDiagram?.pins
               ? cardNodeBox(node.type)
               : flowRoutingBox(node.type);
