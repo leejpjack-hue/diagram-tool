@@ -179,4 +179,43 @@ describe('Design check panel (DT-AI-FIDELITY-04)', () => {
     expect(rows[0]).toHaveTextContent('"Send the reply" is not on the board');
     expect(rows[1]).toHaveTextContent('"Deliver reply" — on the board, not in your steps');
   });
+
+  it('applies a suggested line only after Apply and lists one changed node', () => {
+    setup();
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    const steps = 'Receive request\nCheck document\nSend receipt';
+    fireEvent.change(screen.getByTestId('type-steps-input'), { target: { value: steps } });
+    fireEvent.click(screen.getByTestId('build-steps'));
+
+    const drifted = useDiagramStore.getState().dslText.replace('label: "Check document"', 'label: "document"');
+    act(() => {
+      useDiagramStore.setState({
+        dslText: drifted,
+        parsedDiagram: parseDiagram(drifted),
+      });
+    });
+
+    const fix = screen.getAllByTestId('design-check-fix').find(button => button.getAttribute('data-line-index') === '1');
+    expect(fix).toBeDefined();
+    fireEvent.click(fix!);
+
+    const suggestion = screen.getByTestId('correction-suggestion') as HTMLInputElement;
+    expect(suggestion.value).toBe('Check document');
+    const input = screen.getByTestId('type-steps-input') as HTMLTextAreaElement;
+    expect(input.value).toBe(steps);
+    expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('Check document');
+    expect(useDiagramStore.getState().dslText).toBe(drifted);
+    expect(screen.queryByTestId('correction-changes')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('correction-apply'));
+
+    expect(input.value).toBe(steps);
+    expect(useDiagramStore.getState().dslText).toContain('label: "Check document"');
+    expect(useDiagramStore.getState().dslText).not.toContain('label: "document"');
+    const changes = screen.getAllByTestId('correction-change');
+    expect(changes).toHaveLength(1);
+    expect(changes[0]).toHaveAttribute('data-change-op', 'changed');
+    expect(changes[0]).toHaveAttribute('data-change-target', 'node');
+    expect(changes[0]).toHaveAttribute('data-node-label', 'Check document');
+  });
 });
