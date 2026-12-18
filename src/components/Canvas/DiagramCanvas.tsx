@@ -29,7 +29,15 @@ import { useDiagramStore } from '../../store/diagramStore';
 import type { FlowNode, C4Level, ServiceNode as ServiceNodeType, CloudNode as CloudNodeType, ClassNode as ClassNodeType, AnnotationNode as AnnotationNodeType } from '../../store/types';
 import { calculateAutoLayout, resolveGroupOverlaps } from '../../utils/autoLayout';
 import { cardNodeBox, layoutCardFlow, measureCardInner } from '../../utils/cardFlowLayout';
-import { layoutFlowDiagram } from '../../utils/flowLayout';
+import { estimateFlowNodeBox, layoutFlowDiagram, type LayoutBox } from '../../utils/flowLayout';
+import {
+  countEdgeNodeCrossings,
+  inspectLabelCollisions,
+  routeFlowEdges,
+  type FlowRouteEdgeInput,
+  type RoutedFlowEdge,
+} from '../../utils/flowRouting';
+import { installFlowRouteTestHook, type FlowRouteGeometrySnapshot } from '../../utils/flowRouteTestHook';
 import { setReverseDSL, setReverseMermaidDSL } from '../../utils/flowDSL';
 import { applyCanvasPins, setGroupPin } from '../../utils/pinUtils';
 import { applyBoardSource, renameNodeInSource, visibleNodeLabel } from '../../utils/sourceText';
@@ -42,6 +50,7 @@ import { ArchitectureStepEdge } from './ArchitectureStepEdge';
 import { NO_STEP_NUMBERS, StepNumberContext } from './stepNumberContext';
 import { withStepNumber } from './stepNumberSlot';
 import { LoopEdge } from './LoopEdge';
+import { FlowRoutedEdge } from './FlowRoutedEdge';
 import { isUpstreamEdge } from './loopEdge';
 import { CARD_FRAME, CARD_ACCENT, CARD_POSTER } from './cardFlowTheme';
 import { CardEdge } from './CardEdge';
@@ -52,7 +61,7 @@ import { addConnectionDSL, updateFlowEdgeDSL } from '../../utils/connectDSL';
 import { useExport } from '../../utils/useExport';
 import { saturdayCaptionFontFamily } from '../../walk-mp4/saturdayJpCaptions';
 import { computeConnectionRouting, flowRoutingBox, sidesForConnection } from './connectionRouting';
-import { sideFromHandleId } from './architectureHandleIds';
+import { sideFromHandleId, slotFromHandleId } from './architectureHandleIds';
 
 /** DT-AI-21 — mid readable opacity for walk-through session-path trail nodes. */
 const WALK_TRAIL_NODE_OPACITY = 0.55;
@@ -72,7 +81,7 @@ const architectureNodeTypes = {
   annotation: AnnotationNode,
 };
 
-const flowEdgeTypes = { loop: LoopEdge, archStep: ArchitectureStepEdge, card: CardEdge };
+const flowEdgeTypes = { loop: LoopEdge, archStep: ArchitectureStepEdge, card: CardEdge, flowRouted: FlowRoutedEdge };
 
 const flowNodeTypes = {
   flow: withStepNumber(ProcessNode),
@@ -566,8 +575,10 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
     () => computeConnectionRouting(
       (parsedDiagram?.edges ?? []).map(edge => {
         // A return already drawn in the gutter must not take a slot on the
-        // forward side. That slot was pushing `tool` off S Driver's bottom point.
-        if (!parsedDiagram || iconStyle !== 'card' || parsedDiagram.pins || diagramMode !== 'flow') return edge;
+        // forward side. That slot was pushing `tool` off S Driver's bottom point,
+        // and on regular Flow boards keeps forward bottom/top handles centered.
+        if (!parsedDiagram || diagramMode !== 'flow') return edge;
+        if (iconStyle === 'card' && parsedDiagram.pins) return edge;
         if (edge.sourceSide && edge.targetSide) return edge;
         const flowAxis: 'TB' | 'LR' = (parsedDiagram.lanes?.length ?? 0) > 0 || isLR ? 'LR' : 'TB';
         const from = initialNodes.find(node => node.id === edge.from)?.position;
@@ -612,6 +623,131 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
       };
     });
   }, [initialNodes, architectureRouting]);
+
+  const flowRouteGeometry = useMemo((): {
+    snapshot: FlowRouteGeometrySnapshot;
+    byId: Map<string, RoutedFlowEdge>;
+  } => {
+    const empty: FlowRouteGeometrySnapshot = {
+      nodes: [],
+      edges: [],
+      edgeNodeCrossings: 0,
+      labelCollisions: 0,
+      labelCollisionDetail: { total: 0, labelVsNode: 0, labelVsLabel: 0 },
+      returnChannels: [],
+    };
+    if (diagramMode !== 'flow' || !parsedDiagram || iconStyle === 'card') {
+      return { snapshot: empty, byId: new Map() };
+    }
+    const flowAxis: 'TB' | 'LR' = (parsedDiagram.lanes?.length ?? 0) > 0 || isLR ? 'LR' : 'TB';
+    const annotationIds = new Set(
+      parsedDiagram.nodes.filter(n => n.type === 'annotation').map(n => n.id),
+    );
+    const nodeBoxes: LayoutBox[] = [];
+    const extraLabelObstacles: LayoutBox[] = [];
+
+    for (const node of initialNodes) {
+      if (node.type === 'annotation' || node.type === 'swimlane' || node.type === 'groupcontainer') {
+        continue;
+      }
+      const data = (node.data ?? {}) as {
+        label?: string;
+        system?: string;
+        duration?: string;
+        role?: string;
+        layoutBox?: { width: number; height: number };
+      };
+      const est = estimateFlowNodeBox({
+        type: node.type ?? 'flow',
+        label: String(data.label ?? node.id),
+        system: data.system,
+        duration: data.duration,
+        role: data.role,
+      });
+      const width = data.layoutBox?.width ?? est.width;
+      const height = data.layoutBox?.height ?? est.height;
+      nodeBoxes.push({
+        id: node.id,
+        x: node.position.x,
+        y: node.position.y,
+        width,
+        height,
+      });
+      if (est.extraBottom > 0) {
+        extraLabelObstacles.push({
+          x: node.position.x - est.extraSide,
+          y: node.position.y + height + 2,
+          width: width + est.extraSide * 2,
+          height: est.extraBottom,
+        });
+      }
+    }
+
+    const edgeStyle = parsedDiagram.edgeStyle ?? 'orthogonal';
+    const borderRadius = edgeStyle === 'step' ? 0 : 10;
+    const routeInputs: FlowRouteEdgeInput[] = parsedDiagram.edges
+      .filter(e => !annotationIds.has(e.from) && !annotationIds.has(e.to))
+      .map(edge => {
+        const route = architectureRouting.edgeRoutes.get(edge.id);
+        const sourceSide = sideFromHandleId(route?.sourceHandle);
+        const targetSide = sideFromHandleId(route?.targetHandle);
+        const sourceSlot = slotFromHandleId(route?.sourceHandle);
+        const targetSlot = slotFromHandleId(route?.targetHandle);
+        const srcSlots = architectureRouting.nodeSlots.get(edge.from);
+        const tgtSlots = architectureRouting.nodeSlots.get(edge.to);
+        const sourceSlotCount = sourceSide
+          ? Math.max(1, srcSlots?.source?.[sourceSide] ?? 0, srcSlots?.target?.[sourceSide] ?? 0)
+          : 1;
+        const targetSlotCount = targetSide
+          ? Math.max(1, tgtSlots?.source?.[targetSide] ?? 0, tgtSlots?.target?.[targetSide] ?? 0)
+          : 1;
+        return {
+          id: edge.id,
+          from: edge.from,
+          to: edge.to,
+          label: edge.label,
+          sourceSide,
+          targetSide,
+          sourceSlot,
+          sourceSlotCount,
+          targetSlot,
+          targetSlotCount,
+        };
+      });
+
+    const routedEdges = routeFlowEdges(routeInputs, nodeBoxes, {
+      direction: flowAxis,
+      borderRadius,
+      extraLabelObstacles,
+    });
+    const byId = new Map(routedEdges.map(edge => [edge.id, edge]));
+    const edgeNodeCrossings = countEdgeNodeCrossings(routedEdges, nodeBoxes);
+    const labelCollisionDetail = inspectLabelCollisions(routedEdges, nodeBoxes);
+    const returnChannels = routedEdges
+      .filter(edge => edge.isReturn && typeof edge.returnChannel === 'number')
+      .map(edge => ({ id: edge.id, channel: edge.returnChannel! }));
+
+    return {
+      snapshot: {
+        nodes: nodeBoxes,
+        edges: routedEdges,
+        edgeNodeCrossings,
+        labelCollisions: labelCollisionDetail.total,
+        labelCollisionDetail,
+        returnChannels,
+      },
+      byId,
+    };
+  }, [diagramMode, parsedDiagram, iconStyle, isLR, initialNodes, architectureRouting]);
+
+  const flowRouteSnapshotRef = useRef<FlowRouteGeometrySnapshot>(flowRouteGeometry.snapshot);
+  useEffect(() => {
+    flowRouteSnapshotRef.current = flowRouteGeometry.snapshot;
+  }, [flowRouteGeometry]);
+
+  useEffect(() => {
+    return installFlowRouteTestHook(() => flowRouteSnapshotRef.current);
+  }, []);
 
   const initialEdges = useMemo((): ReactFlowEdge[] => {
     if (!parsedDiagram) return [];
@@ -840,11 +976,51 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         }
         if (hasTwin) return edge;
       }
-      if (!isUpstreamEdge(nodePos.get(edge.source), nodePos.get(edge.target), flowAxis)) return edge;
+      if (!isUpstreamEdge(nodePos.get(edge.source), nodePos.get(edge.target), flowAxis)) {
+        if (iconStyle === 'card') return edge;
+        const routed = flowRouteGeometry.byId.get(edge.id);
+        if (!routed || routed.points.length < 2) return edge;
+        const useOrthogonal = edge.type === 'smoothstep' || edge.type === 'step' || edge.type === undefined;
+        if (!useOrthogonal) return edge;
+        const kindClass = edge.type === 'step' ? 'react-flow__edge-step' : 'react-flow__edge-smoothstep';
+        return {
+          ...edge,
+          type: 'flowRouted',
+          className: [edge.className, kindClass].filter(Boolean).join(' '),
+          data: {
+            ...(edge.data as object | undefined),
+            routedPath: routed.path,
+            routedEndpoints: {
+              start: routed.points[0],
+              end: routed.points[routed.points.length - 1],
+            },
+            labelX: routed.labelPosition?.x,
+            labelY: routed.labelPosition?.y,
+            borderRadius: edge.type === 'step' ? 0 : 10,
+          },
+        };
+      }
+      const routedLoop = iconStyle !== 'card' ? flowRouteGeometry.byId.get(edge.id) : undefined;
       return {
         ...edge,
         type: 'loop',
-        data: { loop: true, axis: flowAxis, ...(iconStyle === 'card' ? { verticalLabel: true } : {}) },
+        data: {
+          loop: true,
+          axis: flowAxis,
+          ...(iconStyle === 'card' ? { verticalLabel: true } : {}),
+          ...(routedLoop && routedLoop.points.length >= 2
+            ? {
+                routedPath: routedLoop.path,
+                routedEndpoints: {
+                  start: routedLoop.points[0],
+                  end: routedLoop.points[routedLoop.points.length - 1],
+                },
+                channel: routedLoop.returnChannel,
+                labelX: routedLoop.labelPosition?.x,
+                labelY: routedLoop.labelPosition?.y,
+              }
+            : {}),
+        },
       };
     }).map(edge => {
       if (iconStyle !== 'card' || diagramMode !== 'flow') return edge;
@@ -856,7 +1032,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         data: { ...(edge.data as object), route },
       };
     });
-  }, [parsedDiagram, diagramMode, c4Level, drillParent, architectureRouting, iconStyle, flowTokens, initialNodes, isLR]);
+  }, [parsedDiagram, diagramMode, c4Level, drillParent, architectureRouting, flowRouteGeometry, iconStyle, flowTokens, initialNodes, isLR]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState(routedNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
