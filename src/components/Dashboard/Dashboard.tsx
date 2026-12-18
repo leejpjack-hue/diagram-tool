@@ -31,7 +31,13 @@ import {
   readLocalAuthoringError,
   rememberLocalAuthoringError,
 } from '../../utils/localAuthoringError';
-import { isShippedExampleBoard, SHIPPED_EXAMPLE, shippedExampleResetPatch } from '../../examples/shippedExampleWorkflow';
+import {
+  isShippedExampleBoard,
+  SHIPPED_EXAMPLE,
+  SHIPPED_EXAMPLES,
+  shippedExampleResetPatch,
+  type ShippedExampleFixture,
+} from '../../examples/shippedExampleWorkflow';
 
 export interface DashboardCreateRequest {
   mode: BoardMode;
@@ -275,7 +281,16 @@ export function Dashboard({ onOpen, onOpenAsText, onCreate, onPublish, notify, r
   const activeSpaceId = view.startsWith('space:') ? view.slice(6) : undefined;
   const currentSpace = spaces.find(space => space.id === activeSpaceId);
   const recent = useMemo(() => filterAndSortBoards(boards, { sort: 'lastOpened' }).slice(0, 6), [boards]);
-  const shippedExample = boards.find(board => isShippedExampleBoard(board));
+  const shippedExampleBoards = useMemo(() => {
+    const map = new Map<string, Board>();
+    for (const example of SHIPPED_EXAMPLES) {
+      const found = boards.find(
+        board => board.templateSourceId === example.id && board.skillAuthored !== true,
+      );
+      if (found) map.set(example.id, found);
+    }
+    return map;
+  }, [boards]);
   const filteredBoards = useMemo(() => {
     let source = view === 'trash' ? trashBoards : boards;
     if (view === 'recent') source = filterAndSortBoards(source, { sort: 'lastOpened' }).slice(0, 24);
@@ -296,22 +311,24 @@ export function Dashboard({ onOpen, onOpenAsText, onCreate, onPublish, notify, r
   const createFrom = async (request: DashboardCreateRequest) => { setCreateOpen(false); await onCreate({ ...request, spaceId: request.spaceId ?? activeSpaceId ?? preferences.defaultSpaceId }); };
   const openBoard = async (board: Board) => { const opened = await boardManager.markOpened(board.id); await onOpen(opened ?? board); };
   const openBoardAsText = async (board: Board) => { const opened = await boardManager.markOpened(board.id); await (onOpenAsText ?? onOpen)(opened ?? board); };
-  const openShippedExample = async () => {
-    if (shippedExample) {
-      await openBoard(shippedExample);
+  const openShippedExample = async (example: ShippedExampleFixture) => {
+    const existing = shippedExampleBoards.get(example.id);
+    if (existing) {
+      await openBoard(existing);
       return;
     }
     await createFrom({
-      mode: SHIPPED_EXAMPLE.mode,
-      title: SHIPPED_EXAMPLE.title,
-      description: SHIPPED_EXAMPLE.description,
-      dslText: SHIPPED_EXAMPLE.dsl,
-      templateSourceId: SHIPPED_EXAMPLE.id,
+      mode: example.mode,
+      title: example.title,
+      description: example.description,
+      dslText: example.dsl,
+      templateSourceId: example.id,
     });
   };
-  const resetShippedExample = async () => {
-    if (!shippedExample) return;
-    await boardManager.update(shippedExample.id, shippedExampleResetPatch());
+  const resetShippedExample = async (example: ShippedExampleFixture) => {
+    const existing = shippedExampleBoards.get(example.id);
+    if (!existing) return;
+    await boardManager.update(existing.id, shippedExampleResetPatch(example));
     notify('success', 'Example reset');
   };
 
@@ -483,7 +500,7 @@ export function Dashboard({ onOpen, onOpenAsText, onCreate, onPublish, notify, r
               <TemplatesView templates={templates} onUseBuiltIn={template => void createFrom(requestFromBuiltIn(template))} onUsePersonal={async template => { const used = await boardManager.useTemplate(template.id); if (used) await createFrom({ mode: used.mode, title: used.name, dslText: used.dslText, templateSourceId: used.id }); }} onDeletePersonal={template => void boardManager.removeTemplate(template.id)} />
             ) : view === 'activity' ? <ActivityView activity={activity} onOpen={async entry => { if (!entry.boardId) return; const board = await boardManager.get(entry.boardId); if (board && !board.deletedAt) await openBoard(board); }} /> : (
               <>
-                {view === 'home' && <HomeStart templates={TEMPLATES.slice(0, 4)} recent={recent} exampleReady={Boolean(shippedExample)} onQuickCreate={(mode, asText) => void createFrom(asText ? { mode, asText: true } : { mode })} onUseTemplate={template => void createFrom(requestFromBuiltIn(template))} onOpen={board => void openBoard(board)} onOpenAsText={board => void openBoardAsText(board)} onOpenExample={() => void openShippedExample()} onResetExample={() => void resetShippedExample()} onBrowseTemplates={() => selectView('templates')} />}
+                {view === 'home' && <HomeStart templates={TEMPLATES.slice(0, 4)} recent={recent} readyExampleIds={new Set(shippedExampleBoards.keys())} onQuickCreate={(mode, asText) => void createFrom(asText ? { mode, asText: true } : { mode })} onUseTemplate={template => void createFrom(requestFromBuiltIn(template))} onOpen={board => void openBoard(board)} onOpenAsText={board => void openBoardAsText(board)} onOpenExample={example => void openShippedExample(example)} onResetExample={example => void resetShippedExample(example)} onBrowseTemplates={() => selectView('templates')} />}
                 <section className={view === 'home' ? 'mt-10' : ''}>
                   <div className="mb-4 flex flex-wrap items-center gap-2">
                     <h2 className="mr-auto text-base font-bold text-slate-900">{view === 'home' ? 'All boards' : viewTitle}<span className="ml-2 text-sm font-medium text-slate-400">{filteredBoards.length}</span></h2>
@@ -524,31 +541,48 @@ function NavButton({ item, active, collapsed, onClick, color }: { item: { label:
   return <button onClick={onClick} title={collapsed ? item.label : undefined} className={`flex h-9 w-full items-center gap-3 rounded-md px-2.5 text-sm font-medium transition ${active ? 'bg-indigo-100 text-indigo-700' : 'text-slate-600 hover:bg-slate-200/70 hover:text-slate-950'}`}><span style={color ? { color } : undefined}><Icon name={item.icon} /></span>{!collapsed && <><span className="min-w-0 flex-1 truncate text-left">{item.label}</span>{Boolean(item.count) && <span className="text-[10px] font-semibold text-slate-400">{item.count}</span>}</>}</button>;
 }
 
-function HomeStart({ templates, recent, exampleReady, onQuickCreate, onUseTemplate, onOpen, onOpenAsText, onOpenExample, onResetExample, onBrowseTemplates }: { templates: DiagramTemplate[]; recent: Board[]; exampleReady: boolean; onQuickCreate: (mode: BoardMode, asText?: boolean) => void; onUseTemplate: (template: DiagramTemplate) => void; onOpen: (board: Board) => void; onOpenAsText: (board: Board) => void; onOpenExample: () => void; onResetExample: () => void; onBrowseTemplates: () => void }) {
+function HomeStart({ templates, recent, readyExampleIds, onQuickCreate, onUseTemplate, onOpen, onOpenAsText, onOpenExample, onResetExample, onBrowseTemplates }: { templates: DiagramTemplate[]; recent: Board[]; readyExampleIds: ReadonlySet<string>; onQuickCreate: (mode: BoardMode, asText?: boolean) => void; onUseTemplate: (template: DiagramTemplate) => void; onOpen: (board: Board) => void; onOpenAsText: (board: Board) => void; onOpenExample: (example: ShippedExampleFixture) => void; onResetExample: (example: ShippedExampleFixture) => void; onBrowseTemplates: () => void }) {
   return (
     <>
       <section data-testid="shipped-example">
         <div className="mb-3 flex items-center">
-          <h2 className="text-base font-bold">Example</h2>
+          <h2 className="text-base font-bold">Examples</h2>
           <span className="ml-2 text-xs text-slate-400">Shipped on Home. No skill run.</span>
         </div>
-        <div data-testid="shipped-example-card" className="max-w-xl rounded-lg border border-amber-200 bg-amber-50/60 p-4">
-          <button type="button" data-testid="shipped-example-open" className="block w-full text-left" onClick={onOpenExample}>
-            <div className="text-sm font-semibold text-slate-950">{SHIPPED_EXAMPLE.title}</div>
-            <p data-testid="shipped-example-mark" data-author="example" className="mt-1 w-fit rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium leading-snug text-amber-950">
-              Example workflow
-            </p>
-            <p className="mt-2 text-xs leading-5 text-slate-600">{SHIPPED_EXAMPLE.description}</p>
-          </button>
-          <button
-            type="button"
-            data-testid="shipped-example-reset"
-            className="mt-3 rounded-md border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={!exampleReady}
-            onClick={onResetExample}
-          >
-            Reset example
-          </button>
+        <div className="grid max-w-4xl gap-3 sm:grid-cols-2">
+          {SHIPPED_EXAMPLES.map(example => {
+            const prefix = example.id === SHIPPED_EXAMPLE.id ? 'shipped-example' : example.id;
+            const ready = readyExampleIds.has(example.id);
+            return (
+              <div
+                key={example.id}
+                data-testid={`${prefix}-card`}
+                className="flex flex-col justify-between rounded-lg border border-amber-200 bg-amber-50/60 p-4 transition hover:border-amber-300"
+              >
+                <button
+                  type="button"
+                  data-testid={`${prefix}-open`}
+                  className="block w-full rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                  onClick={() => onOpenExample(example)}
+                >
+                  <div className="text-sm font-semibold text-slate-950">{example.title}</div>
+                  <p data-testid="shipped-example-mark" data-author="example" className="mt-1 w-fit rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium leading-snug text-amber-950">
+                    Example workflow
+                  </p>
+                  <p className="mt-2 text-xs leading-5 text-slate-600">{example.description}</p>
+                </button>
+                <button
+                  type="button"
+                  data-testid={`${prefix}-reset`}
+                  className="mt-3 w-fit rounded-md border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={!ready}
+                  onClick={() => onResetExample(example)}
+                >
+                  Reset example<span className="sr-only"> ({example.title})</span>
+                </button>
+              </div>
+            );
+          })}
         </div>
       </section>
       <section className="mt-9">
