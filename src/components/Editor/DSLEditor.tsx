@@ -19,6 +19,8 @@ import { flowStepList, type FlowStep } from '../../parser/flowToPlainSteps';
 import { architectureWalkSequence } from '../../parser/architectureWalk';
 import { sequenceSourceCanWalk } from '../Sequence/sequenceWalk';
 import { plainStepsFromBoardSource, applyLoadedPlainSteps, flowSourceForPlainLabelEdits, flowSourceFromTypedSteps, sourceMatchesRoleLanes, stepsMatchingBoard, typedFlowTitle } from '../../parser/boardToPlainSteps';
+import { applyTypedLineCorrection, formatCorrectionChange, suggestCorrectionLine, type CorrectionChange } from '../../parser/typedCorrection';
+import type { DesignCheckRow } from '../../parser/designCheck';
 import { insertRolePrefix, type RolePrefixRole } from '../../parser/insertRolePrefix';
 import { nextShowStepsAfterBuild, statsFromPlainStepsDsl, buildFromStepsSuccessMessage } from './buildFromStepsPanel';
 import { AI_PROMPT_TEXT } from './aiPrompt';
@@ -53,6 +55,12 @@ export function DSLEditor() {
   // and keeps the user's typed steps even if skill-authored board sync later
   // refreshes the textarea from board edits.
   const [designCheckSteps, setDesignCheckSteps] = useState<string | null>(null);
+  // DT-AI-CORRECT-05: a suggested line is edited here and applied only on Apply.
+  const [correctionDraft, setCorrectionDraft] = useState<{ lineIndex: number; text: string } | null>(null);
+  const [correctionChanges, setCorrectionChanges] = useState<CorrectionChange[] | null>(null);
+  // Board source that the visible Changes list describes. Any other source
+  // write, including undo, drops the list.
+  const correctionAppliedDsl = useRef<string | null>(null);
   // DT-AI-COST-01: last Paste AI reply, so the local size line can compare
   // pasted characters with the Type steps that replaced them. No upload.
   const [aiReplySize, setAiReplySize] = useState<{ pasted: number; steps: number } | null>(null);
@@ -737,6 +745,73 @@ Go live — milestone after Review`;
     input.setSelectionRange(range.start, range.end);
   }, [stepsText]);
 
+  // DT-AI-CORRECT-05: select the flagged line and show a suggestion. Nothing
+  // is written to Type steps or the board until Apply.
+  const beginFixAsText = useCallback((row: DesignCheckRow) => {
+    if (row.lineIndex === undefined) return;
+    const baseline = designCheckSteps ?? stepsText;
+    const suggestion = suggestCorrectionLine(baseline, row.lineIndex, {
+      message: row.message,
+      diagram: parsedDiagram,
+    });
+    if (suggestion === null) return;
+    focusStepsLine(row.lineIndex);
+    setCorrectionDraft({ lineIndex: row.lineIndex, text: suggestion });
+  }, [designCheckSteps, stepsText, focusStepsLine, parsedDiagram]);
+
+  const applyFixAsText = useCallback(() => {
+    if (!correctionDraft || isReadOnlyShared) return;
+    const baseline = designCheckSteps ?? stepsText;
+    const current = useDiagramStore.getState().dslText;
+    const result = applyTypedLineCorrection({
+      dsl: current,
+      stepsText: baseline,
+      lineIndex: correctionDraft.lineIndex,
+      nextLine: correctionDraft.text,
+    });
+    if (!result) {
+      toast.error('That line could not be applied on its own. The board was left unchanged.');
+      return;
+    }
+    const applied = applyBoardSource(result.dsl, 'flow');
+    if (!applied.ok || applied.kind !== 'diagram') {
+      toast.error('That line could not be applied on its own. The board was left unchanged.');
+      return;
+    }
+    stepsEditedByUser.current = false;
+    stepsWroteDsl.current = result.dsl;
+    correctionAppliedDsl.current = result.dsl;
+    setStepsText(result.stepsText);
+    setDesignCheckSteps(result.stepsText);
+    setCorrectionChanges(result.changes);
+    setCorrectionDraft(null);
+    commitTypedStepsDsl(result.dsl);
+    setParsedDiagram(applied.parsed);
+    setDiagramMode(applied.mode);
+    setError(null);
+    setSourceWarning(applied.warnings.length > 0 ? applied.warnings.join('\n') : null);
+  }, [
+    correctionDraft,
+    designCheckSteps,
+    stepsText,
+    isReadOnlyShared,
+    toast,
+    commitTypedStepsDsl,
+    setParsedDiagram,
+    setDiagramMode,
+    setError,
+    setSourceWarning,
+  ]);
+
+  // The list belongs to the source Apply just wrote. Undo and any other
+  // board write drop it; Apply sets correctionAppliedDsl before the store updates.
+  useEffect(() => {
+    if (correctionChanges == null) return;
+    if (dslText === correctionAppliedDsl.current) return;
+    correctionAppliedDsl.current = null;
+    setCorrectionChanges(null);
+  }, [dslText, correctionChanges]);
+
   const insertRole = useCallback((role: RolePrefixRole) => {
     const input = stepsInputRef.current;
     if (!input) return;
@@ -992,6 +1067,8 @@ Go live — milestone after Review`;
               setStepsText(next);
               setAiReplyError(null);
               setAiReplySize(null);
+              setCorrectionDraft(null);
+              setCorrectionChanges(null);
               setDesignCheckSteps(prev => (prev !== null ? (next.trim() ? next : null) : null));
             }}
             placeholder={STEPS_PLACEHOLDER}
@@ -1090,7 +1167,73 @@ Go live — milestone after Review`;
           )}
           {/* DT-AI-FIDELITY-04: local read-only comparison between Type steps and the board. */}
           {designCheckSteps !== null && (
-            <DesignCheck stepsText={designCheckSteps} diagram={parsedDiagram} onFocusLine={focusStepsLine} />
+            <>
+            <DesignCheck
+              stepsText={designCheckSteps}
+              diagram={parsedDiagram}
+              onFocusLine={focusStepsLine}
+              onFixAsText={beginFixAsText}
+            />
+            {correctionDraft && (
+              <form
+                data-testid="correction-suggestion-panel"
+                className="mt-2 rounded border border-indigo-200 bg-white px-2 py-1.5"
+                onSubmit={event => {
+                  event.preventDefault();
+                  applyFixAsText();
+                }}
+              >
+                <label htmlFor="correction-suggestion" className="block text-[11px] font-semibold text-indigo-700">
+                  Suggested line
+                </label>
+                <input
+                  id="correction-suggestion"
+                  data-testid="correction-suggestion"
+                  value={correctionDraft.text}
+                  onChange={event => setCorrectionDraft(prev => (prev ? { ...prev, text: event.target.value } : prev))}
+                  className="mt-1 w-full rounded border border-indigo-200 bg-white px-2 py-1 font-mono text-xs text-slate-800"
+                />
+                <p className="mt-1 text-[11px] text-slate-500">Edit this line if you want, then apply it. Nothing is written until you apply.</p>
+                <button
+                  type="submit"
+                  data-testid="correction-apply"
+                  disabled={isReadOnlyShared}
+                  className="mt-1 rounded-md bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  Apply
+                </button>
+              </form>
+            )}
+            {correctionChanges && correctionChanges.length > 0 && (
+              <div className="mt-2">
+                <p className="text-[11px] font-semibold text-slate-700">Changes</p>
+                <ul data-testid="correction-changes" aria-label="Changes" className="mt-1 space-y-0.5">
+                  {correctionChanges.map((change, index) => (
+                    <li
+                      key={`${change.op}-${change.target}-${index}`}
+                      data-testid="correction-change"
+                      data-change-op={change.op}
+                      data-change-target={change.target}
+                      {...(change.target === 'node'
+                        ? {
+                          'data-node-label': change.label,
+                          'data-node-kind': change.kind,
+                          'data-node-role': change.role,
+                        }
+                        : {
+                          'data-edge-from': change.from,
+                          'data-edge-to': change.to,
+                          'data-edge-label': change.label,
+                        })}
+                      className="text-[11px] text-slate-700"
+                    >
+                      {formatCorrectionChange(change)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            </>
           )}
           {skillResult && skillResult.source === dslText && (
             <div className="mt-2" data-testid="skill-mermaid-pane">
