@@ -59,12 +59,12 @@ export function DesignCheck({
           {result.rows.map(row => {
             const rowClass =
               'flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded px-1.5 py-1 text-left text-[11px]';
-            const fixButton = (
+            const fixButton = row.lineIndex === undefined ? null : (
               <button
                 type="button"
                 data-testid="design-check-fix"
                 data-check-kind={row.kind}
-                {...(row.lineIndex !== undefined ? { 'data-line-index': row.lineIndex } : {})}
+                data-line-index={row.lineIndex}
                 onClick={() => onFixAsText(row)}
                 className="shrink-0 rounded border border-indigo-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-indigo-700 hover:border-indigo-400"
               >

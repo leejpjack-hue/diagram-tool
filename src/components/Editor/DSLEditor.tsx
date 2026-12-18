@@ -58,6 +58,9 @@ export function DSLEditor() {
   // DT-AI-CORRECT-05: a suggested line is edited here and applied only on Apply.
   const [correctionDraft, setCorrectionDraft] = useState<{ lineIndex: number; text: string } | null>(null);
   const [correctionChanges, setCorrectionChanges] = useState<CorrectionChange[] | null>(null);
+  // Board source that the visible Changes list describes. Any other source
+  // write, including undo, drops the list.
+  const correctionAppliedDsl = useRef<string | null>(null);
   // DT-AI-COST-01: last Paste AI reply, so the local size line can compare
   // pasted characters with the Type steps that replaced them. No upload.
   const [aiReplySize, setAiReplySize] = useState<{ pasted: number; steps: number } | null>(null);
@@ -747,11 +750,14 @@ Go live — milestone after Review`;
   const beginFixAsText = useCallback((row: DesignCheckRow) => {
     if (row.lineIndex === undefined) return;
     const baseline = designCheckSteps ?? stepsText;
-    const suggestion = suggestCorrectionLine(baseline, row.lineIndex);
+    const suggestion = suggestCorrectionLine(baseline, row.lineIndex, {
+      message: row.message,
+      diagram: parsedDiagram,
+    });
     if (suggestion === null) return;
     focusStepsLine(row.lineIndex);
     setCorrectionDraft({ lineIndex: row.lineIndex, text: suggestion });
-  }, [designCheckSteps, stepsText, focusStepsLine]);
+  }, [designCheckSteps, stepsText, focusStepsLine, parsedDiagram]);
 
   const applyFixAsText = useCallback(() => {
     if (!correctionDraft || isReadOnlyShared) return;
@@ -774,6 +780,7 @@ Go live — milestone after Review`;
     }
     stepsEditedByUser.current = false;
     stepsWroteDsl.current = result.dsl;
+    correctionAppliedDsl.current = result.dsl;
     setStepsText(result.stepsText);
     setDesignCheckSteps(result.stepsText);
     setCorrectionChanges(result.changes);
@@ -795,6 +802,15 @@ Go live — milestone after Review`;
     setError,
     setSourceWarning,
   ]);
+
+  // The list belongs to the source Apply just wrote. Undo and any other
+  // board write drop it; Apply sets correctionAppliedDsl before the store updates.
+  useEffect(() => {
+    if (correctionChanges == null) return;
+    if (dslText === correctionAppliedDsl.current) return;
+    correctionAppliedDsl.current = null;
+    setCorrectionChanges(null);
+  }, [dslText, correctionChanges]);
 
   const insertRole = useCallback((role: RolePrefixRole) => {
     const input = stepsInputRef.current;

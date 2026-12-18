@@ -218,4 +218,89 @@ describe('Design check panel (DT-AI-FIDELITY-04)', () => {
     expect(changes[0]).toHaveAttribute('data-change-target', 'node');
     expect(changes[0]).toHaveAttribute('data-node-label', 'Check document');
   });
+
+  it('hides Fix as text on a row with no Type steps line', () => {
+    setup();
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    const steps = workedExampleSteps();
+    fireEvent.change(screen.getByTestId('type-steps-input'), { target: { value: steps } });
+    fireEvent.click(screen.getByTestId('build-steps'));
+
+    const withExtra = `${useDiagramStore.getState().dslText}\nnode upsell_offer {\n  label: "Upsell offer"\n}\n`;
+    act(() => {
+      useDiagramStore.setState({
+        dslText: withExtra,
+        parsedDiagram: parseDiagram(withExtra),
+      });
+    });
+
+    const extra = screen.getByTestId('design-check-row');
+    expect(extra).toHaveTextContent('on the board, not in your steps');
+    expect(extra.closest('li')?.querySelector('[data-testid="design-check-fix"]')).toBeNull();
+    expect(screen.queryByTestId('design-check-fix')).not.toBeInTheDocument();
+  });
+
+  it('prefills an obvious dropped-word line and does not apply it until Apply', () => {
+    setup();
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    fireEvent.change(screen.getByTestId('type-steps-input'), {
+      target: { value: 'Receive request\nCheck document\nSend receipt' },
+    });
+    fireEvent.click(screen.getByTestId('build-steps'));
+    const built = useDiagramStore.getState().dslText;
+
+    fireEvent.change(screen.getByTestId('type-steps-input'), {
+      target: { value: 'Receive request\ndocument\nSend receipt' },
+    });
+    const fix = screen.getAllByTestId('design-check-fix').find(button => button.getAttribute('data-line-index') === '1');
+    fireEvent.click(fix!);
+
+    const suggestion = screen.getByTestId('correction-suggestion') as HTMLInputElement;
+    expect(suggestion.value).toBe('Check document');
+    expect(useDiagramStore.getState().dslText).toBe(built);
+    fireEvent.change(suggestion, { target: { value: 'Check the form' } });
+    expect(suggestion.value).toBe('Check the form');
+    expect(useDiagramStore.getState().dslText).toBe(built);
+    expect((screen.getByTestId('type-steps-input') as HTMLTextAreaElement).value).toBe(
+      'Receive request\ndocument\nSend receipt',
+    );
+  });
+
+  it('clears the Changes list when the board source changes or undo restores it', () => {
+    useDiagramStore.getState().clearHistory();
+    setup();
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    fireEvent.change(screen.getByTestId('type-steps-input'), {
+      target: { value: 'Receive request\nCheck document\nSend receipt' },
+    });
+    fireEvent.click(screen.getByTestId('build-steps'));
+
+    const drifted = useDiagramStore.getState().dslText.replace('label: "Check document"', 'label: "document"');
+    act(() => {
+      useDiagramStore.setState({
+        dslText: drifted,
+        parsedDiagram: parseDiagram(drifted),
+      });
+    });
+    const fix = screen.getAllByTestId('design-check-fix').find(button => button.getAttribute('data-line-index') === '1');
+    fireEvent.click(fix!);
+    fireEvent.click(screen.getByTestId('correction-apply'));
+    expect(screen.getByTestId('correction-changes')).toBeInTheDocument();
+    const applied = useDiagramStore.getState().dslText;
+    expect(applied).toContain('label: "Check document"');
+
+    act(() => {
+      useDiagramStore.getState().undo();
+    });
+    expect(useDiagramStore.getState().dslText).not.toBe(applied);
+    expect(screen.queryByTestId('correction-changes')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByTestId('design-check-fix').find(button => button.getAttribute('data-line-index') === '1')!);
+    fireEvent.click(screen.getByTestId('correction-apply'));
+    expect(screen.getByTestId('correction-changes')).toBeInTheDocument();
+    act(() => {
+      useDiagramStore.getState().setDslText(`${useDiagramStore.getState().dslText}\n`);
+    });
+    expect(screen.queryByTestId('correction-changes')).not.toBeInTheDocument();
+  });
 });

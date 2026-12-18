@@ -205,6 +205,42 @@ ${ship}
     expect(plainStepsFromBoardSource(result!.dsl)).toBe(parallelSteps);
   });
 
+  it('offers a dropped word when the board label is the longer unique match', () => {
+    const designed = 'Receive request\nCheck document\nSend receipt';
+    const typed = 'Receive request\ndocument\nSend receipt';
+    const board = parseDiagram(plainStepsToDSL(designed));
+    const suggestion = suggestCorrectionLine(typed, 1, { diagram: board });
+    expect(suggestion).toBe('Check document');
+    expect(suggestion).not.toBe(typed.split('\n')[1]);
+  });
+
+  it('keeps the typed line when that line already restores the dropped word', () => {
+    const steps = 'Receive request\nCheck document\nSend receipt';
+    const drifted = parseDiagram(plainStepsToDSL(steps).replace('label: "Check document"', 'label: "document"'));
+    expect(suggestCorrectionLine(steps, 1, { diagram: drifted })).toBe('Check document');
+  });
+
+  it('offers else Flag for review when that No branch is missing from the line', () => {
+    const steps = 'Receive request\nIf it bounces then Retry once\nLog the outcome';
+    const suggestion = suggestCorrectionLine(steps, 1, {
+      message: 'Missing No branch: "it bounces" → "Flag for review"',
+    });
+    expect(suggestion).toBe('If it bounces then Retry once else Flag for review');
+    const already = 'If it bounces then Retry once else Flag for review';
+    expect(suggestCorrectionLine(already, 0, {
+      message: 'Missing No branch: "it bounces" → "Flag for review"',
+    })).toBe(already);
+  });
+
+  it('falls back to the current line when no single repair is obvious', () => {
+    const steps = 'Receive request\nCheck document\nSend receipt';
+    expect(suggestCorrectionLine(steps, 1)).toBe('Check document');
+    expect(suggestCorrectionLine(steps, 1, {
+      diagram: parseDiagram(plainStepsToDSL('Alpha\nBeta')),
+      message: 'Missing connection: "Alpha" → "Beta"',
+    })).toBe('Check document');
+  });
+
   it('does not apply a suggestion that spans more than one line', () => {
     const dsl = plainStepsToDSL(steps);
     expect(applyTypedLineCorrection({

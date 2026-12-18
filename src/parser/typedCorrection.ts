@@ -63,10 +63,20 @@ interface SnapEdge {
   label: string;
 }
 
-/** The current Type steps line, offered for the human to accept or edit. */
-export function suggestCorrectionLine(stepsText: string, lineIndex: number): string | null {
+/**
+ * A suggested replacement for one Type steps line. Nothing here is applied.
+ * An obvious, deterministic repair is offered when one is safe (a dropped
+ * word such as `Check `, or a missing `else` target). Otherwise the current
+ * line is returned for the human to accept or edit.
+ */
+export function suggestCorrectionLine(
+  stepsText: string,
+  lineIndex: number,
+  context?: { message?: string; diagram?: ParsedDiagram | null },
+): string | null {
   const line = stepsText.split('\n')[lineIndex];
-  return line === undefined ? null : line;
+  if (line === undefined) return null;
+  return obviousLine(line, context?.message, context?.diagram) ?? line;
 }
 
 export function formatCorrectionChange(change: CorrectionChange): string {
@@ -194,6 +204,53 @@ function edgesOf(diagram: ParsedDiagram): SnapEdge[] {
 
 function words(label: string): string[] {
   return label.trim().toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+function stepLabelOf(line: string): { prefix: string; label: string } {
+  const prefix = line.match(/^(?:if|then|else)\s+/i)?.[0] ?? '';
+  return { prefix, label: line.slice(prefix.length).trim() };
+}
+
+function withStepLabel(line: string, label: string): string {
+  return `${stepLabelOf(line).prefix}${label}`;
+}
+
+/** `smaller` is every word of `larger`, and `larger` has at least one word more. */
+function properWordSubset(smaller: string, larger: string): boolean {
+  const small = words(smaller);
+  const large = words(larger);
+  if (small.length === 0 || small.length >= large.length) return false;
+  const set = new Set(large);
+  return small.every(word => set.has(word));
+}
+
+function boardLabels(diagram: ParsedDiagram | null | undefined): string[] {
+  if (!diagram || diagram.mode !== 'flow') return [];
+  return diagram.nodes
+    .filter((node): node is FlowNode => node.type === 'flow' && node.properties.nodeType !== 'gatewayparallel')
+    .map(nodeLabelOf);
+}
+
+/**
+ * Obvious repairs only. Returns null when the current line should stand.
+ * A longer board label that uniquely contains this step's words restores a
+ * dropped word (`document` → `Check document`). A missing No-branch message
+ * fills in `else <target>` when that clause is not already the line.
+ */
+function obviousLine(line: string, message: string | undefined, diagram: ParsedDiagram | null | undefined): string | null {
+  const { label } = stepLabelOf(line);
+  if (label) {
+    const longer = boardLabels(diagram).filter(candidate => properWordSubset(label, candidate));
+    if (longer.length === 1) return withStepLabel(line, longer[0]);
+  }
+  const missingNo = message?.match(/Missing No branch: "[^"]*" → "([^"]+)"/);
+  if (missingNo) {
+    const target = missingNo[1];
+    if (line.trim().toLowerCase().endsWith(`else ${target.toLowerCase()}`)) return null;
+    if (/\belse\s+/i.test(line)) return line.replace(/\belse\s+.+$/i, `else ${target}`);
+    return `${line.trimEnd()} else ${target}`;
+  }
+  return null;
 }
 
 /** One label dropped or gained words of the other ("document" / "Check document"). */
@@ -346,19 +403,15 @@ function patchLineOnBoard(
     usedActual.add(chosen.id);
   }
 
+  // Pair a step on this line with the one board node that dropped or gained
+  // its words ("document" / "Check document"). Never pair two leftovers that
+  // merely happen to be the only unmatched nodes.
   const nearExpected = expected.filter(node => !node.gateway && !match.has(node.id) && node.lineIndex === lineIndex);
   for (const exp of nearExpected) {
     const candidates = actual.filter(act => !usedActual.has(act.id) && !act.gateway && labelsNear(exp.label, act.label));
     if (candidates.length !== 1) continue;
     match.set(exp.id, candidates[0].id);
     usedActual.add(candidates[0].id);
-  }
-
-  const leftExpected = expected.filter(node => !node.gateway && !match.has(node.id) && node.lineIndex === lineIndex);
-  const leftActual = actual.filter(node => !usedActual.has(node.id) && !node.gateway);
-  if (leftExpected.length === 1 && leftActual.length === 1) {
-    match.set(leftExpected[0].id, leftActual[0].id);
-    usedActual.add(leftActual[0].id);
   }
 
   const branchLabel = (id: string): string | undefined => {
@@ -513,9 +566,9 @@ function patchLineOnBoard(
 
   actualEdges.forEach((edge, index) => {
     if (usedActualEdge.has(index)) return;
-    const fromLine = expectedLineOfActual(edge.fromId);
-    const toLine = expectedLineOfActual(edge.toId);
-    if (fromLine !== lineIndex && toLine !== lineIndex) return;
+    // Only an arrow that stays inside this line (a sequential link a parallel
+    // split replaces). Arrows into other steps are left for their own lines.
+    if (expectedLineOfActual(edge.fromId) !== lineIndex || expectedLineOfActual(edge.toId) !== lineIndex) return;
     changes.push({
       op: 'removed',
       target: 'edge',
