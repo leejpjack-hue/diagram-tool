@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { AI_PROMPT_TEXT } from '../components/Editor/aiPrompt';
-import { compareStepsToBoard } from './designCheck';
+import {
+  compareStepsToBoard,
+  FIX_REQUEST_FORMAT_LOCK,
+  formatDesignCheckFixRequest,
+} from './designCheck';
 import { parseDiagram } from './parser';
 import { plainStepsToDSL } from './plainSteps';
 
@@ -184,5 +188,74 @@ node check_payment {
 
     compareStepsToBoard(steps, board);
     expect(board).toEqual(snapshot);
+  });
+});
+
+describe('formatDesignCheckFixRequest (DT-AI-HANDBACK-06)', () => {
+  it('returns null when Design check matches or steps are empty', () => {
+    const steps = workedExampleSteps();
+    const matching = compareStepsToBoard(steps, parseDiagram(plainStepsToDSL(steps)))!;
+    expect(matching.matches).toBe(true);
+    expect(formatDesignCheckFixRequest(matching.rows, steps)).toBeNull();
+    expect(formatDesignCheckFixRequest(matching.rows, '   ')).toBeNull();
+  });
+
+  it('names exactly the single flagged difference on a 1-difference fixture', () => {
+    const steps = workedExampleSteps();
+    const missingNoBranch = plainStepsToDSL(steps).replace('it_bounces ->|"No"| flag_for_review\n', '');
+    const result = compareStepsToBoard(steps, parseDiagram(missingNoBranch))!;
+    expect(result.rows).toHaveLength(1);
+
+    const request = formatDesignCheckFixRequest(result.rows, steps);
+    expect(request).not.toBeNull();
+
+    // Exact format lock shared with DT-AI-COST-01 (#168).
+    expect(AI_PROMPT_TEXT.startsWith(FIX_REQUEST_FORMAT_LOCK)).toBe(true);
+    expect(request!).toContain('Reply in Type steps, not Mermaid or JSON.');
+    expect(request!).toContain(
+      'Return the full Type steps, change only the listed lines, and keep all other lines unchanged.',
+    );
+    expect(request!).toContain(steps);
+
+    // Flagged differences section lists exactly the 1 flagged row verbatim.
+    const [, diffAndRest] = request!.split('Flagged differences:\n');
+    const [diffSection] = diffAndRest.split('\n\nCurrent Type steps:');
+    const bullets = diffSection.split('\n').filter(Boolean);
+    expect(bullets).toEqual([`- ${result.rows[0].tag}: ${result.rows[0].message}`]);
+    expect(bullets).toHaveLength(1);
+    expect(bullets[0]).toBe('- Line 4: Missing No branch: "it bounces" → "Flag for review"');
+  });
+
+  it('includes every flagged row verbatim in order on a multi-difference fixture', () => {
+    const steps = 'Receive request\nCheck document\nSend receipt';
+    const drifted = plainStepsToDSL(steps).replace('label: "Check document"', 'label: "document"');
+    const result = compareStepsToBoard(steps, parseDiagram(drifted))!;
+    expect(result.rows).toHaveLength(2);
+
+    const rowsSnapshot = structuredClone(result.rows);
+    const request = formatDesignCheckFixRequest(result.rows, steps)!;
+    expect(result.rows).toEqual(rowsSnapshot);
+
+    const [, diffAndRest] = request.split('Flagged differences:\n');
+    const [diffSection, stepsSection] = diffAndRest.split('\n\nCurrent Type steps:\n');
+    expect(diffSection.split('\n')).toEqual([
+      '- Line 2: "Check document" is not on the board',
+      '- On board: "document" — on the board, not in your steps',
+    ]);
+    expect(stepsSection).toBe(steps);
+  });
+
+  it('works when the only difference is an extra board item ("On board")', () => {
+    const steps = workedExampleSteps();
+    const withExtra = `${plainStepsToDSL(steps)}\nnode notify_billing {\n  label: "Notify billing"\n}\n`;
+    const result = compareStepsToBoard(steps, parseDiagram(withExtra))!;
+    expect(result.rows).toHaveLength(1);
+
+    const request = formatDesignCheckFixRequest(result.rows, steps)!;
+    const [, diffAndRest] = request.split('Flagged differences:\n');
+    const [diffSection] = diffAndRest.split('\n\nCurrent Type steps:');
+    expect(diffSection.split('\n')).toEqual([
+      '- On board: "Notify billing" — on the board, not in your steps',
+    ]);
   });
 });
