@@ -357,3 +357,32 @@ export function compareStepsToBoard(
     rows,
   };
 }
+
+/**
+ * DT-AI-HANDBACK-06: same format-lock sentence as DT-AI-COST-01 (#168) so the
+ * chat AI replies in Type steps rather than Mermaid or JSON.
+ */
+export const FIX_REQUEST_FORMAT_LOCK = 'Reply in Type steps, not Mermaid or JSON.';
+
+/**
+ * Build a short plain-text hand-back prompt for the user's own chat AI listing
+ * only the differences Design check flagged. Pure and local — returns null when
+ * the board matches or there are no Type steps.
+ */
+export function formatDesignCheckFixRequest(
+  rows: readonly DesignCheckRow[],
+  stepsText: string,
+): string | null {
+  const normalizedSteps = stepsText.replace(/^\n+|\n+$/g, '');
+  if (rows.length === 0 || !normalizedSteps.trim()) return null;
+  const listed = rows.map(row => `- ${row.tag}: ${row.message}`).join('\n');
+  return [
+    `${FIX_REQUEST_FORMAT_LOCK} Return the full Type steps, change only the listed lines, and keep all other lines unchanged.`,
+    '',
+    'Flagged differences:',
+    listed,
+    '',
+    'Current Type steps:',
+    normalizedSteps,
+  ].join('\n');
+}
