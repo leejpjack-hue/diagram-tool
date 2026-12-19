@@ -1,8 +1,9 @@
-// #158 — one shipped example workflow. The JSON file is the sealed golden
-// fixture. Home copies it into a local board. Edits and reset write that
-// copy. Nothing in the app writes this file back.
+// #158 / #185 — shipped example workflows. The JSON files are the sealed golden
+// fixtures. Home copies each one into a local board. Edits and reset write that
+// copy. Nothing in the app writes these files back.
 
-import raw from '../../fixtures/examples/shipped-example-workflow.json' with { type: 'json' };
+import rawLinear from '../../fixtures/examples/shipped-example-workflow.json' with { type: 'json' };
+import rawDecision from '../../fixtures/examples/shipped-example-decision.json' with { type: 'json' };
 
 export interface ShippedExampleFixture {
   readonly id: string;
@@ -31,20 +32,32 @@ function seal(value: {
   });
 }
 
-export const SHIPPED_EXAMPLE: ShippedExampleFixture = seal(raw);
+export const SHIPPED_EXAMPLE: ShippedExampleFixture = seal(rawLinear);
+export const SHIPPED_DECISION_EXAMPLE: ShippedExampleFixture = seal(rawDecision);
+export const SHIPPED_EXAMPLES: readonly ShippedExampleFixture[] = Object.freeze([
+  SHIPPED_EXAMPLE,
+  SHIPPED_DECISION_EXAMPLE,
+]);
+
+export function shippedExampleById(templateSourceId?: string): ShippedExampleFixture | undefined {
+  if (!templateSourceId) return undefined;
+  return SHIPPED_EXAMPLES.find(example => example.id === templateSourceId);
+}
 
 export function isShippedExampleBoard(board: {
   templateSourceId?: string;
   skillAuthored?: boolean;
 }): boolean {
-  return board.templateSourceId === SHIPPED_EXAMPLE.id && board.skillAuthored !== true;
+  return shippedExampleById(board.templateSourceId) != null && board.skillAuthored !== true;
 }
 
-/** Fields that put a local copy back to the sealed example. */
-export function shippedExampleResetPatch(): { title: string; description: string; dslText: string } {
+/** Fields that put a local copy back to its sealed example. */
+export function shippedExampleResetPatch(
+  example: ShippedExampleFixture = SHIPPED_EXAMPLE,
+): { title: string; description: string; dslText: string } {
   return {
-    title: SHIPPED_EXAMPLE.title,
-    description: SHIPPED_EXAMPLE.description,
-    dslText: SHIPPED_EXAMPLE.dsl,
+    title: example.title,
+    description: example.description,
+    dslText: example.dsl,
   };
 }

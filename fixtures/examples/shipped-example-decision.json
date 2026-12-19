@@ -1,0 +1,7 @@
+{
+  "id": "shipped-example-decision",
+  "title": "Example: Review a draft reply",
+  "description": "Walk a decision with an else branch, edit the steps, and rebuild. This is an example, not a skill-authored board.",
+  "mode": "flow",
+  "dsl": "diagram: flow\ntitle: Review a draft reply\ndirection: TB\n\nreceive_the_ticket -> draft_a_reply\ndraft_a_reply -> ready_to_send\nready_to_send ->|\"Yes\"| send_the_reply\nready_to_send ->|\"No\"| flag_for_review\n\nnode receive_the_ticket {\n  label: \"Receive the ticket\"\n  role: human\n}\n\nnode draft_a_reply {\n  label: \"Draft a reply\"\n  role: model\n}\n\nnode ready_to_send {\n  label: \"Ready to send\"\n  type: decision\n}\n\nnode send_the_reply {\n  label: \"Send the reply\"\n  role: human\n}\n\nnode flag_for_review {\n  label: \"Flag for review\"\n}\n"
+}

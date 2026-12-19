@@ -4,7 +4,11 @@ import { Dashboard } from './Dashboard';
 import { WORKSPACE_UNAVAILABLE_TITLE } from '../Workspace/WorkspaceStatus';
 import type { Board } from '../../utils/boardManager';
 import { clearLocalAuthoringError, rememberLocalAuthoringError } from '../../utils/localAuthoringError';
-import { SHIPPED_EXAMPLE, shippedExampleResetPatch } from '../../examples/shippedExampleWorkflow';
+import {
+  SHIPPED_DECISION_EXAMPLE,
+  SHIPPED_EXAMPLE,
+  shippedExampleResetPatch,
+} from '../../examples/shippedExampleWorkflow';
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
@@ -293,6 +297,85 @@ describe('Dashboard workspace recovery', () => {
     });
     expect(mocks.update.mock.calls[0][1].dslText).toBe(SHIPPED_EXAMPLE.dsl);
     expect(mocks.update.mock.calls[0][1]).not.toHaveProperty('skillAuthored');
+    expect(notify).toHaveBeenCalledWith('success', 'Example reset');
+  });
+
+  it('lists the decision-and-else example beside Approve a refund and creates a human-owned copy (#185)', async () => {
+    mocks.list.mockResolvedValue([]);
+    const onCreate = vi.fn();
+    render(
+      <Dashboard onOpen={vi.fn()} onCreate={onCreate} onPublish={vi.fn()} notify={vi.fn()} />,
+    );
+
+    const linearCard = await screen.findByTestId('shipped-example-card');
+    const decisionCard = await screen.findByTestId('shipped-example-decision-card');
+    expect(linearCard).toHaveTextContent('Example: Approve a refund');
+    expect(decisionCard).toHaveTextContent('Example: Review a draft reply');
+    expect(within(decisionCard).getByTestId('shipped-example-mark')).toHaveTextContent('Example workflow');
+    expect(decisionCard).toHaveTextContent('not a skill-authored board');
+    expect(screen.queryByTestId('skill-authored-mark')).not.toBeInTheDocument();
+    expect(screen.getByTestId('shipped-example-reset')).toBeDisabled();
+    expect(screen.getByTestId('shipped-example-decision-reset')).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('shipped-example-decision-open'));
+    await waitFor(() => {
+      expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({
+        mode: 'flow',
+        title: SHIPPED_DECISION_EXAMPLE.title,
+        description: SHIPPED_DECISION_EXAMPLE.description,
+        dslText: SHIPPED_DECISION_EXAMPLE.dsl,
+        templateSourceId: SHIPPED_DECISION_EXAMPLE.id,
+      }));
+    });
+    expect(onCreate.mock.calls[0][0]).not.toHaveProperty('skillAuthored');
+  });
+
+  it('opens and resets the decision example independently from the linear example (#185)', async () => {
+    const decisionCopy: Board = {
+      id: 'decision-copy',
+      title: 'Example: Review a draft reply',
+      description: 'edited',
+      mode: 'flow',
+      dslText: 'diagram: flow\ntitle: Review a draft reply\n\nA -> B\n',
+      createdAt: '2026-12-18T00:00:00.000Z',
+      updatedAt: '2026-12-18T00:00:00.000Z',
+      tags: [],
+      starred: false,
+      schemaVersion: 2,
+      templateSourceId: SHIPPED_DECISION_EXAMPLE.id,
+    };
+    mocks.list.mockResolvedValue([decisionCopy]);
+    const onOpen = vi.fn();
+    const onCreate = vi.fn();
+    const notify = vi.fn();
+    render(
+      <Dashboard onOpen={onOpen} onCreate={onCreate} onPublish={vi.fn()} notify={notify} />,
+    );
+
+    await screen.findByTestId('shipped-example-decision-card');
+    expect(screen.getByTestId('shipped-example-reset')).toBeDisabled();
+    expect(screen.getByTestId('shipped-example-decision-reset')).not.toBeDisabled();
+
+    const article = screen.getByRole('heading', { name: 'Example: Review a draft reply' }).closest('article') as HTMLElement;
+    expect(within(article).getByTestId('shipped-example-mark')).toHaveTextContent('Example workflow');
+    expect(within(article).queryByTestId('skill-authored-mark')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('shipped-example-decision-open'));
+    await waitFor(() => {
+      expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({
+        id: 'decision-copy',
+        templateSourceId: SHIPPED_DECISION_EXAMPLE.id,
+      }));
+    });
+    expect(onCreate).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('shipped-example-decision-reset'));
+    await waitFor(() => {
+      expect(mocks.update).toHaveBeenCalledWith(
+        'decision-copy',
+        shippedExampleResetPatch(SHIPPED_DECISION_EXAMPLE),
+      );
+    });
     expect(notify).toHaveBeenCalledWith('success', 'Example reset');
   });
 });
