@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parseDiagram } from '../parser/parser';
-import { importDrawio, looksLikeDrawio } from './drawioImport';
+import { importDrawio, inflateRaw, looksLikeDrawio } from './drawioImport';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -222,5 +222,19 @@ describe('importDrawio', () => {
     const imported = await importDrawio('flow.xml', xml);
     expect(imported.mode).toBe('flow');
     expect(imported.mapped).toBe(3);
+  });
+
+  it('rejects deflate-raw payloads that expand beyond the byte ceiling', async () => {
+    if (typeof CompressionStream !== 'function' || typeof DecompressionStream !== 'function') return;
+    const raw = new TextEncoder().encode('A'.repeat(4096));
+    const cs = new CompressionStream('deflate-raw');
+    const writer = cs.writable.getWriter();
+    const writePromise = writer.write(raw).then(() => writer.close());
+    const compressed = new Uint8Array(await new Response(cs.readable).arrayBuffer());
+    await writePromise;
+
+    await expect(inflateRaw(compressed, 512)).rejects.toThrow(/too large to import/i);
+    const ok = await inflateRaw(compressed, 8192);
+    expect(ok.byteLength).toBe(4096);
   });
 });

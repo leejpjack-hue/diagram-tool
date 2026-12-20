@@ -6,6 +6,7 @@
 
 import type { GanttExportOptions } from './types';
 import { useGanttStore } from './ganttStore';
+import { escapeCsvCell } from '../../utils/importSanitizer';
 
 /**
  * Export the Gantt chart to the specified format
@@ -40,18 +41,6 @@ export async function exportGanttChart(
       await exportAsSvg(fullSvg, filename, options);
       break;
   }
-}
-
-/**
- * Export tasks + dependencies as CSV
- */
-function csvEscape(value: unknown): string {
-  if (value === null || value === undefined) return '';
-  const s = String(value);
-  if (/[",\n\r]/.test(s)) {
-    return `"${s.replace(/"/g, '""')}"`;
-  }
-  return s;
 }
 
 function formatDateOnly(d: Date): string {
@@ -93,7 +82,7 @@ function exportAsCsv(filename: string): void {
     }),
   ];
 
-  const csv = '\uFEFF' + rows.map(r => r.map(csvEscape).join(',')).join('\r\n');
+  const csv = '\uFEFF' + rows.map(r => r.map(escapeCsvCell).join(',')).join('\r\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
 

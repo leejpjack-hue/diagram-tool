@@ -94,7 +94,7 @@ export function TemplatePicker({ open, onClose, onPick }: TemplatePickerProps) {
                 <button
                   key={t.id}
                   onClick={() => { onPick(t); onClose(); }}
-                  className="text-left border border-gray-200 rounded-xl p-3 hover:border-indigo-400 hover:shadow-lg hover:-translate-y-0.5 transition-all bg-white group"
+                  className="text-left border border-gray-200 rounded-xl p-3 hover:border-indigo-400 hover:shadow-lg hover:-translate-y-0.5 transition-[border-color,box-shadow,transform] duration-200 motion-reduce:transition-none bg-white group"
                 >
                   <TemplateThumb template={t} />
                   <div className="flex items-center gap-2 mt-3 mb-1.5">

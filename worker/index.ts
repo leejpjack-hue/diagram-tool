@@ -1,5 +1,6 @@
 import { DiagramSkillsAgent } from './skills-agent';
 import type { R2BucketLike } from './skill-sources';
+import { isDisallowedCrossSiteApiRequest, withSecurityHeaders } from './security-headers';
 export { DiagramSkillsAgent };
 
 export interface Env {
@@ -47,25 +48,26 @@ export default {
     // Only these narrow routes reach the agent; its general chat, filesystem,
     // and execution interfaces are not exposed on the public Worker.
     if (url.pathname === '/api/skills' || url.pathname.startsWith('/api/skills/')) {
+      if (isDisallowedCrossSiteApiRequest(request)) {
+        return withSecurityHeaders(Response.json({ error: 'Forbidden.' }, { status: 403 }), { api: true });
+      }
       if (url.pathname === '/api/skills/files' && !(await authorized(request, env.SKILLS_ADMIN_TOKEN))) {
-        return Response.json({ error: 'Unauthorized.' }, { status: 401, headers: { 'cache-control': 'no-store' } });
+        return withSecurityHeaders(Response.json({ error: 'Unauthorized.' }, { status: 401 }), { api: true });
       }
       const id = env.DIAGRAM_SKILLS.idFromName('diagram-tool-skills');
       const response = await env.DIAGRAM_SKILLS.get(id).fetch(request);
-      const headers = new Headers(response.headers);
-      headers.set('cache-control', 'no-store');
-      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+      return withSecurityHeaders(response, { api: true });
     }
 
     // Do not hand other API paths to the asset SPA fallback.
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
-      return new Response('Not found', {
-        status: 404,
-        headers: {
-          'content-type': 'text/plain; charset=utf-8',
-          'cache-control': 'no-store',
-        },
-      });
+      return withSecurityHeaders(
+        new Response('Not found', {
+          status: 404,
+          headers: { 'content-type': 'text/plain; charset=utf-8' },
+        }),
+        { api: true },
+      );
     }
 
     if (url.pathname === '/app') {
@@ -74,8 +76,8 @@ export default {
     }
 
     if (env.ASSETS) {
-      return env.ASSETS.fetch(request);
+      return withSecurityHeaders(await env.ASSETS.fetch(request));
     }
-    return new Response('Not found', { status: 404 });
+    return withSecurityHeaders(new Response('Not found', { status: 404 }));
   },
 };

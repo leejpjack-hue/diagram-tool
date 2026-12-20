@@ -199,8 +199,8 @@ function Modal({ title, subtitle, onClose, children, width = 'max-w-3xl' }: { ti
     return () => window.removeEventListener('keydown', close);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
-      <div className={`max-h-[90vh] w-full ${width} overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xl`} onMouseDown={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
+    <div className="fixed inset-0 z-[140] flex items-center justify-center overscroll-contain bg-slate-950/35 p-4 backdrop-blur-[2px]" onMouseDown={onClose}>
+      <div className={`max-h-[90vh] w-full ${width} overflow-hidden overscroll-contain rounded-lg border border-slate-200 bg-white shadow-2xl`} onMouseDown={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
         <div className="flex items-start gap-4 border-b border-slate-200 px-5 py-4">
           <div><h2 className="text-base font-bold text-slate-950">{title}</h2>{subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}</div>
           <button className="ml-auto rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
@@ -442,12 +442,12 @@ export function Dashboard({ onOpen, onOpenAsText, onCreate, onPublish, notify, r
 
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden bg-white text-slate-900" onClick={() => setMenuFor(null)}>
-      <aside className={`${preferences.sidebarCollapsed ? 'w-[72px]' : 'w-56'} ${mobileNavOpen ? 'translate-x-0' : '-translate-x-full'} fixed inset-y-0 left-0 z-[120] flex flex-col border-r border-slate-200 bg-slate-50 transition-all md:relative md:translate-x-0`}>
+      <aside className={`${preferences.sidebarCollapsed ? 'w-[72px]' : 'w-56'} ${mobileNavOpen ? 'translate-x-0' : '-translate-x-full'} fixed inset-y-0 left-0 z-[120] flex flex-col border-r border-slate-200 bg-slate-50 transition-[width,transform] motion-reduce:transition-none md:relative md:translate-x-0`}>
         <div className="flex h-16 items-center gap-3 border-b border-slate-200 px-4">
           <BrandLogo size={32} />
-          {!preferences.sidebarCollapsed && <div className="min-w-0"><div className="truncate text-sm font-bold">DiagramTool</div><div className="text-[10px] font-semibold uppercase text-slate-400">Local workspace</div></div>}
-          <button className="ml-auto hidden rounded-md p-1.5 text-slate-400 hover:bg-slate-200 md:block" onClick={() => void updatePreferences({ sidebarCollapsed: !preferences.sidebarCollapsed })} aria-label="Toggle sidebar"><Icon name="chevron" className={`h-4 w-4 transition-transform ${preferences.sidebarCollapsed ? '' : 'rotate-180'}`} /></button>
-          <button className="ml-auto rounded-md p-1.5 text-slate-500 md:hidden" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation"><Icon name="close" /></button>
+          {!preferences.sidebarCollapsed && <div className="min-w-0"><div className="truncate text-sm font-bold">DiagramTool</div><div className="text-[11px] font-semibold uppercase text-slate-600">Local workspace</div></div>}
+          <button className="ml-auto hidden rounded-md p-1.5 text-slate-600 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-indigo-600 md:block" onClick={() => void updatePreferences({ sidebarCollapsed: !preferences.sidebarCollapsed })} aria-label="Toggle sidebar"><Icon name="chevron" className={`h-4 w-4 transition-transform ${preferences.sidebarCollapsed ? '' : 'rotate-180'}`} /></button>
+          <button className="ml-auto hidden h-11 w-11 items-center justify-center rounded-md text-slate-600 max-md:inline-flex" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation"><Icon name="close" /></button>
         </div>
         <nav className="flex-1 overflow-y-auto px-2 py-3">
           <div className="space-y-0.5">
@@ -455,11 +455,11 @@ export function Dashboard({ onOpen, onOpenAsText, onCreate, onPublish, notify, r
           </div>
           <div className="my-3 border-t border-slate-200" />
           <div className="mb-1 flex items-center px-2">
-            {!preferences.sidebarCollapsed && <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Spaces</span>}
-            <button className="ml-auto rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700" onClick={() => setSpaceOpen(true)} title="New Space"><Icon name="plus" className="h-3.5 w-3.5" /></button>
+            {!preferences.sidebarCollapsed && <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Spaces</span>}
+            <button className="ml-auto flex h-8 w-8 items-center justify-center rounded text-slate-600 hover:bg-slate-200 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-indigo-600" onClick={() => setSpaceOpen(true)} title="New Space" aria-label="New Space"><Icon name="plus" className="h-3.5 w-3.5" /></button>
           </div>
           {spaces.map(space => <NavButton key={space.id} active={activeSpaceId === space.id} item={{ label: space.name, icon: 'folder', count: boards.filter(board => board.spaceId === space.id).length }} collapsed={preferences.sidebarCollapsed} onClick={() => selectView(`space:${space.id}`)} color={space.color} />)}
-          {!preferences.sidebarCollapsed && spaces.length === 0 && <button className="w-full px-2 py-2 text-left text-xs text-slate-400 hover:text-indigo-600" onClick={() => setSpaceOpen(true)}>Create your first Space</button>}
+          {!preferences.sidebarCollapsed && spaces.length === 0 && <button className="w-full px-2 py-2 text-left text-xs text-slate-600 hover:text-indigo-700" onClick={() => setSpaceOpen(true)}>Create your first Space</button>}
           <div className="my-3 border-t border-slate-200" />
           {navItems.slice(6).map(item => <NavButton key={item.id} active={view === item.id} item={item} collapsed={preferences.sidebarCollapsed} onClick={() => selectView(item.id)} />)}
         </nav>
@@ -472,8 +472,8 @@ export function Dashboard({ onOpen, onOpenAsText, onCreate, onPublish, notify, r
 
       <div className="flex min-w-0 flex-1 flex-col bg-white">
         <header className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 px-4 md:px-6">
-          <button className="rounded-md p-2 text-slate-600 hover:bg-slate-100 md:hidden" onClick={() => setMobileNavOpen(true)} aria-label="Open navigation"><Icon name="menu" /></button>
-          <div className="relative max-w-xl flex-1"><Icon name="search" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search titles, descriptions, tags, and DSL" className="h-10 w-full rounded-md border border-slate-200 bg-slate-50 pl-9 pr-20 text-sm outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"/><button onClick={() => setCommandOpen(true)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-400">⌘ K</button></div>
+          <button className="hidden h-11 w-11 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100 max-md:inline-flex" onClick={() => setMobileNavOpen(true)} aria-label="Open navigation"><Icon name="menu" /></button>
+          <div className="relative max-w-xl flex-1"><Icon name="search" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search titles, descriptions, tags, and DSL" className="h-10 w-full rounded-md border border-slate-200 bg-slate-50 pl-9 pr-20 text-sm outline-none transition-colors focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"/><button onClick={() => setCommandOpen(true)} aria-label="Open command palette" className="absolute right-2 top-1/2 -translate-y-1/2 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">⌘ K</button></div>
           <button ref={importButtonRef} type="button" data-testid="dashboard-import" className="hidden h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:flex" onClick={event => beginImport(event.currentTarget)}><Icon name="upload" /> Import</button>
           <p data-testid="dashboard-import-status" role="status" aria-live="polite" className={`${importNotice?.tone === 'status' ? 'max-w-[220px] truncate text-xs font-medium text-slate-600' : 'sr-only'}`}>{importNotice?.tone === 'status' ? importNotice.message : ''}</p>
           <button className="flex h-10 items-center gap-2 rounded-md bg-indigo-600 px-3.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700" onClick={() => launchCreate()}><Icon name="plus" /> <span className="hidden sm:inline">Create new</span><span className="sm:hidden">Create</span></button>
@@ -503,7 +503,7 @@ export function Dashboard({ onOpen, onOpenAsText, onCreate, onPublish, notify, r
                 {view === 'home' && <HomeStart templates={TEMPLATES.slice(0, 4)} recent={recent} readyExampleIds={new Set(shippedExampleBoards.keys())} onQuickCreate={(mode, asText) => void createFrom(asText ? { mode, asText: true } : { mode })} onUseTemplate={template => void createFrom(requestFromBuiltIn(template))} onOpen={board => void openBoard(board)} onOpenAsText={board => void openBoardAsText(board)} onOpenExample={example => void openShippedExample(example)} onResetExample={example => void resetShippedExample(example)} onBrowseTemplates={() => selectView('templates')} />}
                 <section className={view === 'home' ? 'mt-10' : ''}>
                   <div className="mb-4 flex flex-wrap items-center gap-2">
-                    <h2 className="mr-auto text-base font-bold text-slate-900">{view === 'home' ? 'All boards' : viewTitle}<span className="ml-2 text-sm font-medium text-slate-400">{filteredBoards.length}</span></h2>
+                    <h2 className="mr-auto text-base font-bold text-slate-900">{view === 'home' ? 'All boards' : viewTitle}<span className="ml-2 text-sm font-medium text-slate-500">{filteredBoards.length}</span></h2>
                     <select value={modeFilter} onChange={event => setModeFilter(event.target.value as BoardMode | 'all')} className="h-9 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 outline-none focus:border-indigo-400" aria-label="Filter by diagram type"><option value="all">All types</option>{Object.entries(MODE_META).map(([mode, meta]) => <option key={mode} value={mode}>{meta.label}</option>)}</select>
                     {allTags.length > 0 && <select value={tagFilter} onChange={event => setTagFilter(event.target.value)} className="h-9 max-w-36 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600" aria-label="Filter by tag"><option value="">All tags</option>{allTags.map(tag => <option key={tag} value={tag}>{tag}</option>)}</select>}
                     <select value={preferences.sort} onChange={event => void updatePreferences({ sort: event.target.value as BoardSort })} className="h-9 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600" aria-label="Sort boards"><option value="lastOpened">Last opened</option><option value="updated">Last modified</option><option value="created">Date created</option><option value="name">Name</option></select>
@@ -547,7 +547,7 @@ function HomeStart({ templates, recent, readyExampleIds, onQuickCreate, onUseTem
       <section data-testid="shipped-example">
         <div className="mb-3 flex items-center">
           <h2 className="text-base font-bold">Examples</h2>
-          <span className="ml-2 text-xs text-slate-400">Shipped on Home. No skill run.</span>
+          <span className="ml-2 text-xs text-slate-600">Shipped on Home. No skill run.</span>
         </div>
         <div className="grid max-w-4xl gap-3 sm:grid-cols-2">
           {SHIPPED_EXAMPLES.map(example => {
@@ -590,13 +590,13 @@ function HomeStart({ templates, recent, readyExampleIds, onQuickCreate, onUseTem
           <h2 className="text-base font-bold">Start creating</h2>
           <button onClick={onBrowseTemplates} className="ml-auto text-xs font-semibold text-indigo-600 hover:text-indigo-800">Browse all templates</button>
         </div>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {(Object.keys(MODE_META) as BoardMode[]).map(mode => (
             <button key={mode} data-testid={mode === 'flow' ? 'home-blank-flow' : undefined} className="group flex min-h-28 flex-col justify-between rounded-lg border border-slate-200 bg-white p-3 text-left hover:border-indigo-300 hover:shadow-sm" onClick={() => onQuickCreate(mode, mode === 'flow')}>
               <div className={`flex h-9 w-9 items-center justify-center rounded-md text-white ${MODE_META[mode].dot}`}><Icon name="plus" /></div>
               <div>
                 <div className="text-sm font-semibold group-hover:text-indigo-700">Blank {MODE_META[mode].label}</div>
-                <div className="mt-0.5 text-[11px] text-slate-400">{mode === 'flow' ? 'Type the steps' : 'Start clean'}</div>
+                <div className="mt-0.5 text-xs text-slate-600">{mode === 'flow' ? 'Type the steps' : 'Start clean'}</div>
               </div>
             </button>
           ))}
@@ -619,7 +619,7 @@ function HomeStart({ templates, recent, readyExampleIds, onQuickCreate, onUseTem
       <section className="mt-9">
         <div className="mb-3 flex items-center">
           <h2 className="text-base font-bold">Workshop</h2>
-          <span className="ml-2 text-xs text-slate-400">Five named starters</span>
+          <span className="ml-2 text-xs text-slate-600">Five named starters</span>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {WORKSHOP_TEMPLATES.map(template => (
@@ -640,7 +640,7 @@ function HomeStart({ templates, recent, readyExampleIds, onQuickCreate, onUseTem
         <section className="mt-9">
           <div className="mb-3 flex items-center">
             <h2 className="text-base font-bold">Pick up where you left off</h2>
-            <span className="ml-2 text-xs text-slate-400">Recently opened</span>
+            <span className="ml-2 text-xs text-slate-600">Recently opened</span>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             {recent.map(board => (
@@ -765,7 +765,7 @@ function ActivityView({ activity, onOpen }: { activity: ActivityEntry[]; onOpen:
 
 function StorageDialog({ storage, boards, versionsCount, onClose, onExport, onClear }: { storage: { usage: number; quota: number }; boards: Board[]; versionsCount: number; onClose: () => void; onExport: () => void; onClear: () => void }) { const percent = storage.quota ? storage.usage / storage.quota * 100 : 0; return <Modal title="Local storage" subtitle="Your workspace stays in this browser and works without an account." onClose={onClose} width="max-w-lg"><div className="space-y-5 p-5"><div><div className="flex justify-between text-sm font-semibold"><span>{formatBytes(storage.usage)} used</span><span className="text-slate-400">{formatBytes(storage.quota)} available</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full bg-indigo-500" style={{ width: `${Math.min(100, percent)}%` }}/></div></div><div className="grid grid-cols-3 gap-3"><div className="rounded-md bg-slate-50 p-3"><div className="text-xl font-bold">{boards.length}</div><div className="text-xs text-slate-500">Boards</div></div><div className="rounded-md bg-slate-50 p-3"><div className="text-xl font-bold">{boards.filter(board => board.thumbnail).length}</div><div className="text-xs text-slate-500">Previews</div></div><div className="rounded-md bg-slate-50 p-3"><div className="text-xl font-bold">{versionsCount}</div><div className="text-xs text-slate-500">Recent events</div></div></div><div className="space-y-2"><button data-testid="export-complete-backup" onClick={onExport} className="flex w-full items-center gap-3 rounded-md border border-slate-200 p-3 text-left hover:bg-slate-50"><Icon name="download"/><div><div className="text-sm font-semibold">Export complete backup</div><div className="text-xs text-slate-500">Download boards, Spaces, personal templates, and version checkpoint metadata.</div></div></button><button onClick={onClear} className="flex w-full items-center gap-3 rounded-md border border-slate-200 p-3 text-left hover:bg-slate-50"><Icon name="history"/><div><div className="text-sm font-semibold">Clean old automatic versions</div><div className="text-xs text-slate-500">Keep named checkpoints and the newest automatic saves.</div></div></button></div></div></Modal>; }
 
-function CommandPalette({ boards, onClose, onOpen, onCreate }: { boards: Board[]; onClose: () => void; onOpen: (board: Board) => void; onCreate: (mode: BoardMode) => void }) { const [query, setQuery] = useState(''); const matches = filterAndSortBoards(boards, { search: query }).slice(0, 8); return <div className="fixed inset-0 z-[160] flex items-start justify-center bg-slate-950/30 px-4 pt-[12vh]" onMouseDown={onClose}><div className="w-full max-w-xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xl" onMouseDown={event => event.stopPropagation()}><div className="relative border-b border-slate-200"><Icon name="search" className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400"/><input autoFocus value={query} onChange={event => setQuery(event.target.value)} placeholder="Search boards or run a command" className="h-14 w-full pl-12 pr-4 text-sm outline-none" onKeyDown={event => { if (event.key === 'Escape') onClose(); }}/></div><div className="max-h-[55vh] overflow-y-auto p-2">{!query && <><div className="px-2 pb-1 pt-2 text-[10px] font-bold uppercase text-slate-400">Create</div>{(Object.keys(MODE_META) as BoardMode[]).map(mode => <button key={mode} className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm hover:bg-slate-100" onClick={() => { onClose(); onCreate(mode); }}><span className={`h-2.5 w-2.5 rounded ${MODE_META[mode].dot}`}/><span className="font-medium">New {MODE_META[mode].label}</span></button>)}</>}<div className="px-2 pb-1 pt-3 text-[10px] font-bold uppercase text-slate-400">Boards</div>{matches.map(board => <button key={board.id} className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left hover:bg-slate-100" onClick={() => { onClose(); onOpen(board); }}><span className={`h-2.5 w-2.5 rounded ${MODE_META[board.mode].dot}`}/><span className="min-w-0 flex-1 truncate text-sm font-medium">{board.title}</span><span className="text-xs text-slate-400">{MODE_META[board.mode].label}</span></button>)}{matches.length === 0 && <div className="px-3 py-8 text-center text-sm text-slate-400">No matching boards.</div>}</div></div></div>; }
+function CommandPalette({ boards, onClose, onOpen, onCreate }: { boards: Board[]; onClose: () => void; onOpen: (board: Board) => void; onCreate: (mode: BoardMode) => void }) { const [query, setQuery] = useState(''); const matches = filterAndSortBoards(boards, { search: query }).slice(0, 8); return <div className="fixed inset-0 z-[160] flex items-start justify-center overscroll-contain bg-slate-950/30 px-4 pt-[12vh]" onMouseDown={onClose}><div role="dialog" aria-modal="true" aria-label="Command palette" className="w-full max-w-xl overflow-hidden overscroll-contain rounded-lg border border-slate-200 bg-white shadow-2xl" onMouseDown={event => event.stopPropagation()}><div className="relative border-b border-slate-200"><Icon name="search" className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500"/><input autoFocus value={query} onChange={event => setQuery(event.target.value)} placeholder="Search boards or run a command" aria-label="Search boards or run a command" className="h-14 w-full pl-12 pr-4 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500" onKeyDown={event => { if (event.key === 'Escape') onClose(); }}/></div><div className="max-h-[55vh] overflow-y-auto p-2">{!query && <><div className="px-2 pb-1 pt-2 text-[11px] font-bold uppercase text-slate-600">Create</div>{(Object.keys(MODE_META) as BoardMode[]).map(mode => <button key={mode} className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm hover:bg-slate-100" onClick={() => { onClose(); onCreate(mode); }}><span className={`h-2.5 w-2.5 rounded ${MODE_META[mode].dot}`}/><span className="font-medium">New {MODE_META[mode].label}</span></button>)}</>}<div className="px-2 pb-1 pt-3 text-[11px] font-bold uppercase text-slate-600">Boards</div>{matches.map(board => <button key={board.id} className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left hover:bg-slate-100" onClick={() => { onClose(); onOpen(board); }}><span className={`h-2.5 w-2.5 rounded ${MODE_META[board.mode].dot}`}/><span className="min-w-0 flex-1 truncate text-sm font-medium">{board.title}</span><span className="text-xs text-slate-600">{MODE_META[board.mode].label}</span></button>)}{matches.length === 0 && <div className="px-3 py-8 text-center text-sm text-slate-600">No matching boards.</div>}</div></div></div>; }
 
 function ImportReportDialog({ report, onClose }: { report: { title: string; skipped: Array<{ kind: string; reason: string }>; mapped?: number }; onClose: () => void }) {
   return (

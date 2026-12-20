@@ -325,8 +325,21 @@ function openDatabase(): Promise<IDBDatabase> {
 
 async function dataUrlToBlob(value: string): Promise<string | Blob> {
   if (!value.startsWith('data:')) return value;
+  const comma = value.indexOf(',');
+  if (comma === -1) return value;
+  const header = value.slice(5, comma);
+  const payload = value.slice(comma + 1);
+  const parts = header.split(';');
+  const mime = parts[0] || 'application/octet-stream';
+  const isBase64 = parts.some(p => p.toLowerCase() === 'base64');
   try {
-    return await (await fetch(value)).blob();
+    if (isBase64) {
+      const binary = atob(payload);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return new Blob([bytes], { type: mime });
+    }
+    return new Blob([decodeURIComponent(payload)], { type: mime });
   } catch {
     return value;
   }

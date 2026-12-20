@@ -1,5 +1,6 @@
 import type { ImportSkip } from './boardFormat';
 import {
+  MAX_IMPORT_BYTES,
   assertDrawioXmlSafe,
   hasEmbeddedBlockedImage,
   sanitizeImportPlainText,
@@ -167,19 +168,22 @@ async function decodeDiagramBody(raw: string): Promise<string> {
   if (trimmed.startsWith('<')) return trimmed;
   try {
     const binary = Uint8Array.from(atob(trimmed), c => c.charCodeAt(0));
-    const inflated = await inflateRaw(binary);
+    const inflated = await inflateRaw(binary, MAX_IMPORT_BYTES);
     const asString = new TextDecoder().decode(inflated);
     try {
       return decodeURIComponent(asString);
     } catch {
       return asString;
     }
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && /too large to import/i.test(err.message)) {
+      throw err;
+    }
     return trimmed;
   }
 }
 
-async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
+export async function inflateRaw(data: Uint8Array, maxBytes = MAX_IMPORT_BYTES): Promise<Uint8Array> {
   if (typeof DecompressionStream !== 'function') {
     throw new Error('deflate-raw is not available');
   }
@@ -187,9 +191,36 @@ async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
   copy.set(data);
   const ds = new DecompressionStream('deflate-raw');
   const writer = ds.writable.getWriter();
-  await writer.write(copy);
-  await writer.close();
-  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+  const writePromise = writer.write(copy).then(() => writer.close());
+  const reader = ds.readable.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        writePromise.catch(() => {});
+        throw new Error('That file is too large to import.');
+      }
+      chunks.push(value);
+    }
+    await writePromise;
+  } finally {
+    reader.releaseLock();
+  }
+
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
 }
 
 function collectCells(doc: Document): ParsedCell[] {

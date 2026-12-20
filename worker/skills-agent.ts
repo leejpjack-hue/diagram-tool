@@ -14,6 +14,7 @@ import typeToFlow from '../skills/type-to-flow/scripts/type-to-flow.js';
 const ROOT = '/workspace/.agents/skills';
 const SEEDED = 'dt-skills-seeded-v1';
 const MAX_INPUT_BYTES = 64 * 1024;
+const MAX_SKILL_FILE_BODY_BYTES = 300 * 1024;
 
 type Env = Cloudflare.Env & {
   SKILLS_BUCKET?: R2BucketLike;
@@ -75,8 +76,17 @@ export class DiagramSkillsAgent extends Think<Env> {
       }
       if (path === '/api/skills/files' && request.method === 'PUT') {
         // Only the outer Worker can forward an authorized administration request.
-        const body = await request.json() as { path?: unknown; content?: unknown };
-        if (typeof body.path !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*\/(?:SKILL\.md|(?:scripts|references|assets)\/[a-zA-Z0-9_.\/-]+)$/.test(body.path) || body.path.split('/').some(part => part === '.' || part === '..') || typeof body.content !== 'string' || new TextEncoder().encode(body.content).byteLength > 256 * 1024) {
+        const rawBody = await request.text();
+        if (new TextEncoder().encode(rawBody).byteLength > MAX_SKILL_FILE_BODY_BYTES) {
+          return Response.json({ error: 'Skill file payload is too large.' }, { status: 413 });
+        }
+        let body: { path?: unknown; content?: unknown };
+        try {
+          body = JSON.parse(rawBody) as { path?: unknown; content?: unknown };
+        } catch {
+          return Response.json({ error: 'Invalid JSON input.' }, { status: 400 });
+        }
+        if (!body || typeof body.path !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*\/(?:SKILL\.md|(?:scripts|references|assets)\/[a-zA-Z0-9_./-]+)$/.test(body.path) || body.path.split('/').some(part => part === '.' || part === '..') || typeof body.content !== 'string' || new TextEncoder().encode(body.content).byteLength > 256 * 1024) {
           return Response.json({ error: 'Invalid skill path or content.' }, { status: 400 });
         }
         const file = `${ROOT}/${body.path}`;
@@ -115,8 +125,14 @@ export class DiagramSkillsAgent extends Think<Env> {
           return Response.json(value);
         } catch (error) {
           const message = error instanceof Error ? error.message : 'The type-to-flow skill could not run.';
-          const status = /enter at least one|must be a string/i.test(message) ? 400 : 500;
-          return Response.json({ error: message }, { status });
+          const isClientError = /enter at least one|must be a string/i.test(message);
+          if (!isClientError) {
+            console.error('type-to-flow execution failed', message);
+          }
+          return Response.json(
+            { error: isClientError ? message : 'The type-to-flow skill could not run.' },
+            { status: isClientError ? 400 : 500 },
+          );
         }
       }
       return new Response('Not found', { status: 404 });

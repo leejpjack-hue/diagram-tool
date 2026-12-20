@@ -3,6 +3,7 @@ import { useDiagramStore } from '../store/diagramStore';
 import { useGanttStore } from '../components/Gantt/ganttStore';
 import type { DiagramNode } from '../store/types';
 import { buildBoardDocument, EXPORT_WATERMARK, showStepNumbersForStorage } from './boardFormat';
+import { escapeCsvCell } from './importSanitizer';
 import type { BoardMode } from './boardManager';
 import { ICON_STYLES, iconStyleForStorage } from '../components/Canvas/iconStyles';
 import { captionFontEmbedCss } from '../walk-mp4/captionFontCss';
@@ -240,17 +241,8 @@ export const useExport = () => {
     URL.revokeObjectURL(url);
   };
 
-  const csvEscape = (value: unknown): string => {
-    if (value === null || value === undefined) return '';
-    const s = String(value);
-    if (/[",\n\r]/.test(s)) {
-      return `"${s.replace(/"/g, '""')}"`;
-    }
-    return s;
-  };
-
   const downloadCSV = (rows: string[][], filenameExt: string) => {
-    const csv = '\uFEFF' + rows.map(r => r.map(csvEscape).join(',')).join('\r\n');
+    const csv = '\uFEFF' + rows.map(r => r.map(escapeCsvCell).join(',')).join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
 

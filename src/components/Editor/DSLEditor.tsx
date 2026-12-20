@@ -909,7 +909,7 @@ Go live — milestone after Review`;
   return (
     <div className="editor-panel" style={{ height: '100%', minHeight: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto', overflowX: 'hidden' }}>
       <div className="editor-header">
-        <div className="editor-title">Editor</div>
+        <h1 className="editor-title">Editor</h1>
         <div className="editor-subtitle">Describe your diagram in plain text</div>
         {diagramMode === 'flow' && (
           <div className="mt-2">
@@ -1094,7 +1094,7 @@ Go live — milestone after Review`;
             }}
             placeholder={STEPS_PLACEHOLDER}
             rows={4}
-            className="w-full rounded border border-indigo-200 bg-white p-2 font-mono text-xs text-slate-800 focus:border-indigo-400 focus:outline-none"
+            className="w-full rounded border border-indigo-200 bg-white p-2 font-mono text-xs text-slate-800 focus:border-indigo-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           />
           <div className="mt-2">
             <button
@@ -1294,7 +1294,7 @@ Go live — milestone after Review`;
             }}
             placeholder={PARTS_PLACEHOLDER}
             rows={4}
-            className="w-full rounded border border-indigo-200 bg-white p-2 font-mono text-xs text-slate-800 focus:border-indigo-400 focus:outline-none"
+            className="w-full rounded border border-indigo-200 bg-white p-2 font-mono text-xs text-slate-800 focus:border-indigo-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           />
           {partsHandwritten && !partsText.trim() && (
             <p data-testid="type-parts-handwritten-hint" className="mt-1 text-[11px] text-slate-500">
@@ -1343,7 +1343,7 @@ Go live — milestone after Review`;
             }}
             placeholder={TASKS_PLACEHOLDER}
             rows={5}
-            className="w-full rounded border border-indigo-200 bg-white p-2 font-mono text-xs text-slate-800 focus:border-indigo-400 focus:outline-none"
+            className="w-full rounded border border-indigo-200 bg-white p-2 font-mono text-xs text-slate-800 focus:border-indigo-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           />
           {tasksHandwritten && !tasksText.trim() && (
             <p data-testid="type-tasks-handwritten-hint" className="mt-1 text-[11px] text-slate-500">
@@ -1384,7 +1384,7 @@ Go live — milestone after Review`;
             }}
             placeholder={MESSAGES_PLACEHOLDER}
             rows={4}
-            className="w-full rounded border border-indigo-200 bg-white p-2 font-mono text-xs text-slate-800 focus:border-indigo-400 focus:outline-none"
+            className="w-full rounded border border-indigo-200 bg-white p-2 font-mono text-xs text-slate-800 focus:border-indigo-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           />
           {messagesHandwritten && !messagesText.trim() && (
             <p data-testid="type-messages-handwritten-hint" className="mt-1 text-[11px] text-slate-500">

@@ -448,14 +448,11 @@ export async function loadCloudDiagramById(
 }
 
 export function generateShareToken(byteLength = 24): string {
-  const bytes = new Uint8Array(byteLength);
-  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
-    crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < byteLength; i += 1) {
-      bytes[i] = Math.floor(Math.random() * 256);
-    }
+  if (typeof crypto === 'undefined' || typeof crypto.getRandomValues !== 'function') {
+    throw new Error('Cryptographic random number generator is unavailable.');
   }
+  const bytes = new Uint8Array(byteLength);
+  crypto.getRandomValues(bytes);
   return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
 }
 
