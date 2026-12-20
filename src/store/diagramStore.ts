@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 import type { DiagramMode, ParsedDiagram, ClipboardNode } from './types';
 import { resolveIconStyle, type IconStyleId } from '../components/Canvas/iconStyles';
+import type { FlowReadabilityReport } from '../utils/flowReadability';
+
+export interface ReadabilityHighlight {
+  problemId: string;
+  nodeIds: string[];
+  edgeIds: string[];
+}
 
 const MAX_HISTORY = 50;
 // DT-157: consecutive settled edits in the typed-steps box inside this window
@@ -105,6 +112,13 @@ interface DiagramStore {
   pushWalkThroughStep: (step: number) => void;
   popWalkThroughStep: () => void;
   exitWalkThrough: () => void;
+
+  // DT-AI-READABLE-08: transient local readability check state — pure view state,
+  // never persisted and never written to undo history.
+  readabilityReport: FlowReadabilityReport | null;
+  setReadabilityReport: (report: FlowReadabilityReport | null) => void;
+  readabilityHighlight: ReadabilityHighlight | null;
+  setReadabilityHighlight: (highlight: ReadabilityHighlight | null) => void;
 
   // Clipboard actions
   setClipboard: (nodes: ClipboardNode[]) => void;
@@ -335,14 +349,15 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
   setSelectedNode: (nodeId) => set({ selectedNodeId: nodeId }),
   setDiagramMode: (mode) => {
     if (get().diagramMode === mode) return;
+    const clearReadability = mode !== 'flow' ? { readabilityReport: null, readabilityHighlight: null } : {};
     const { history, historyIndex } = get();
     if (historyIndex >= 0 && history[historyIndex]) {
       const nextHistory = history.slice();
       nextHistory[historyIndex] = { ...nextHistory[historyIndex], diagramMode: mode };
-      set({ diagramMode: mode, history: nextHistory });
+      set({ diagramMode: mode, history: nextHistory, ...clearReadability });
       return;
     }
-    set({ diagramMode: mode });
+    set({ diagramMode: mode, ...clearReadability });
   },
   setError: (error) => set({ error }),
   setSourceWarning: (sourceWarning) => set({ sourceWarning }),
@@ -368,7 +383,11 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
   walkThroughStep: null,
   walkThroughStack: [],
   walkCaptionOverride: null,
-  enterWalkThrough: () => set({ walkThroughStep: 0, walkThroughStack: [], walkCaptionOverride: null }),
+  enterWalkThrough: () => set({ walkThroughStep: 0, walkThroughStack: [], walkCaptionOverride: null, readabilityHighlight: null }),
+  readabilityReport: null,
+  setReadabilityReport: (report) => set({ readabilityReport: report }),
+  readabilityHighlight: null,
+  setReadabilityHighlight: (highlight) => set({ readabilityHighlight: highlight }),
   setWalkThroughStep: (step) => set({ walkThroughStep: step }),
   // DT-AI-19: Next/Choose record where the walk came from so Prev follows the
   // path actually taken, not the board's topological order.

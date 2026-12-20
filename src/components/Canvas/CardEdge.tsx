@@ -128,6 +128,7 @@ export function CardEdge({
   );
   const fill = (labelStyle as { fill?: string } | undefined)?.fill ?? '#5c5e5c';
   const fontSize = (labelStyle as { fontSize?: number } | undefined)?.fontSize ?? 12;
+  const labelOpacity = (labelStyle as { opacity?: number } | undefined)?.opacity;
   return (
     <>
       <BaseEdge
@@ -143,6 +144,7 @@ export function CardEdge({
           <div
             className="nodrag nopan"
             data-card-edge-label={String(label)}
+            data-edge-id={id}
             style={{
               position: 'absolute',
               transform: `translate(-50%, -50%) translate(${labelX + shift.x}px, ${labelY + shift.y}px)`,
@@ -154,6 +156,7 @@ export function CardEdge({
               whiteSpace: 'nowrap',
               pointerEvents: 'all',
               background: 'transparent',
+              ...(typeof labelOpacity === 'number' ? { opacity: labelOpacity } : {}),
               zIndex: 5,
             }}
           >

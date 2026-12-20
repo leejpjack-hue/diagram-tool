@@ -1,0 +1,149 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DSLEditor } from './DSLEditor';
+import { useDiagramStore } from '../../store/diagramStore';
+import { parseDiagram } from '../../parser/parser';
+import { READABLE_SUMMARY } from '../../utils/flowReadability';
+
+vi.mock('@monaco-editor/react', () => ({
+  default: () => <div data-testid="monaco-stub" />,
+}));
+
+const DECISION_ELSE_STEPS = [
+  'Model: read the support ticket',
+  'Draft a reply — reuse the last 3 tickets',
+  'then Send the reply',
+  'If it bounces then Retry once else Flag for review',
+  'Tool: log the outcome',
+].join('\n');
+
+function setupCleanFlowBoard() {
+  const dsl = 'diagram: flow\ntitle: "Empty"\n';
+  useDiagramStore.setState({
+    dslText: dsl,
+    parsedDiagram: parseDiagram(dsl),
+    diagramMode: 'flow',
+    iconStyle: 'clean',
+    error: null,
+    sourceWarning: null,
+    skillAuthored: false,
+    typeStepsFollowsCanvas: false,
+    typeStepsHoldUntilEdit: false,
+    typeStepsSeed: null,
+    isReadOnlyShared: false,
+    readabilityReport: null,
+    readabilityHighlight: null,
+    walkThroughStep: null,
+    walkThroughStack: [],
+  });
+  return render(<DSLEditor />);
+}
+
+afterEach(() => {
+  act(() => {
+    useDiagramStore.setState({
+      readabilityReport: null,
+      readabilityHighlight: null,
+      walkThroughStep: null,
+      walkThroughStack: [],
+    });
+  });
+});
+
+describe('Readability check panel (DT-AI-READABLE-08)', () => {
+  it('stays hidden before Build board and shows "Readable: no overlaps" on a clean decision+else board', () => {
+    setupCleanFlowBoard();
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    fireEvent.change(screen.getByTestId('type-steps-input'), { target: { value: DECISION_ELSE_STEPS } });
+
+    expect(screen.queryByTestId('readability-check')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('build-steps'));
+    expect(screen.getByTestId('readability-check')).toBeInTheDocument();
+    expect(screen.getByTestId('readability-check-status')).toHaveTextContent(READABLE_SUMMARY);
+    expect(screen.queryAllByTestId('readability-check-row')).toHaveLength(0);
+  });
+
+  it('lists problems naming involved nodes/arrows and toggles highlight without changing source or positions', () => {
+    setupCleanFlowBoard();
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    fireEvent.change(screen.getByTestId('type-steps-input'), { target: { value: DECISION_ELSE_STEPS } });
+    fireEvent.click(screen.getByTestId('build-steps'));
+
+    // Pin two nodes on top of each other to simulate an overlap report.
+    const builtDsl = useDiagramStore.getState().dslText;
+    const overlapDsl = `${builtDsl}\nnode retry_once { at: 100, 100 }\nnode flag_for_review { at: 120, 110 }\n`;
+    act(() => {
+      useDiagramStore.setState({
+        dslText: overlapDsl,
+        parsedDiagram: parseDiagram(overlapDsl),
+        readabilityReport: null,
+      });
+    });
+
+    expect(screen.getByTestId('readability-check-status')).toHaveTextContent(/problem/);
+    const rows = screen.getAllByTestId('readability-check-row');
+    expect(rows.length).toBeGreaterThanOrEqual(1);
+    const nodeOverlapRow = rows.find(row => row.getAttribute('data-problem-kind') === 'node-overlap');
+    expect(nodeOverlapRow).toBeDefined();
+    expect(nodeOverlapRow).toHaveTextContent('Retry once');
+    expect(nodeOverlapRow).toHaveTextContent('Flag for review');
+
+    const dslBefore = useDiagramStore.getState().dslText;
+    const pinsBefore = JSON.stringify(useDiagramStore.getState().parsedDiagram?.pins ?? {});
+    const stepsBefore = (screen.getByTestId('type-steps-input') as HTMLTextAreaElement).value;
+
+    // Selecting highlights the named items without touching source text or node positions.
+    fireEvent.click(nodeOverlapRow!);
+    expect(nodeOverlapRow).toHaveAttribute('aria-pressed', 'true');
+    expect(useDiagramStore.getState().readabilityHighlight).toEqual({
+      problemId: expect.stringContaining('node-overlap:'),
+      nodeIds: expect.arrayContaining(['retry_once', 'flag_for_review']),
+      edgeIds: [],
+    });
+    expect(useDiagramStore.getState().dslText).toBe(dslBefore);
+    expect(JSON.stringify(useDiagramStore.getState().parsedDiagram?.pins ?? {})).toBe(pinsBefore);
+    expect((screen.getByTestId('type-steps-input') as HTMLTextAreaElement).value).toBe(stepsBefore);
+
+    // Clicking the same row again clears the highlight.
+    fireEvent.click(nodeOverlapRow!);
+    expect(nodeOverlapRow).toHaveAttribute('aria-pressed', 'false');
+    expect(useDiagramStore.getState().readabilityHighlight).toBeNull();
+  });
+
+  it('clears readability highlight when entering Walk through', () => {
+    setupCleanFlowBoard();
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    fireEvent.change(screen.getByTestId('type-steps-input'), { target: { value: DECISION_ELSE_STEPS } });
+    fireEvent.click(screen.getByTestId('build-steps'));
+
+    act(() => {
+      useDiagramStore.setState({
+        readabilityReport: {
+          readable: false,
+          summary: '1 problem',
+          problems: [
+            {
+              id: 'arrow-through-node:e1:n2',
+              kind: 'arrow-through-node',
+              tag: 'Arrow',
+              message: 'Arrow through node: "A" → "C" runs through "B"',
+              nodeIds: ['n2'],
+              edgeIds: ['e1'],
+            },
+          ],
+        },
+      });
+    });
+
+    const row = screen.getByTestId('readability-check-row');
+    fireEvent.click(row);
+    expect(useDiagramStore.getState().readabilityHighlight?.problemId).toBe('arrow-through-node:e1:n2');
+
+    act(() => {
+      useDiagramStore.getState().enterWalkThrough();
+    });
+    expect(useDiagramStore.getState().walkThroughStep).toBe(0);
+    expect(useDiagramStore.getState().readabilityHighlight).toBeNull();
+  });
+});
