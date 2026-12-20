@@ -303,4 +303,89 @@ describe('Design check panel (DT-AI-FIDELITY-04)', () => {
     });
     expect(screen.queryByTestId('correction-changes')).not.toBeInTheDocument();
   });
+
+  it('hides Copy fix request when matching and copies only flagged differences without mutating state (#184)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    setup();
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    const steps = workedExampleSteps();
+    const input = screen.getByTestId('type-steps-input') as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: steps } });
+    fireEvent.click(screen.getByTestId('build-steps'));
+
+    // Hidden when Design check says the board matches.
+    expect(screen.getByTestId('design-check-status')).toHaveTextContent('Matches your steps');
+    expect(screen.queryByTestId('design-check-copy-fix-request')).not.toBeInTheDocument();
+
+    // Introduce exactly one flagged difference (missing No branch).
+    const builtDsl = useDiagramStore.getState().dslText;
+    const missingNoBranch = builtDsl.replace('it_bounces ->|"No"| flag_for_review\n', '');
+    act(() => {
+      useDiagramStore.setState({
+        dslText: missingNoBranch,
+        parsedDiagram: parseDiagram(missingNoBranch),
+      });
+    });
+
+    const copyBtn = screen.getByTestId('design-check-copy-fix-request');
+    expect(copyBtn).toHaveTextContent('Copy fix request');
+    expect(screen.getByTestId('design-check-status')).toHaveTextContent('1 difference');
+
+    fireEvent.click(copyBtn);
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1);
+    });
+
+    const copied = writeText.mock.calls[0][0] as string;
+    expect(copied).toContain('Reply in Type steps, not Mermaid or JSON.');
+    expect(copied).toContain(
+      'Return the full Type steps, change only the listed lines, and keep all other lines unchanged.',
+    );
+    expect(copied).toContain('- Line 4: Missing No branch: "it bounces" → "Flag for review"');
+    expect(copied).toContain(steps);
+
+    // Status feedback is announced, and Type steps, board DSL, and Design check are untouched.
+    expect(screen.getByTestId('design-check-copy-status')).toHaveTextContent('Copied fix request');
+    expect(input.value).toBe(steps);
+    expect(useDiagramStore.getState().dslText).toBe(missingNoBranch);
+    expect(screen.getByTestId('design-check-status')).toHaveTextContent('1 difference');
+    expect(screen.getAllByTestId('design-check-row')).toHaveLength(1);
+    expect(mockedRunTypeToFlow).not.toHaveBeenCalled();
+
+    // Once the board matches again, Copy fix request hides.
+    act(() => {
+      useDiagramStore.setState({
+        dslText: builtDsl,
+        parsedDiagram: parseDiagram(builtDsl),
+      });
+    });
+    expect(screen.queryByTestId('design-check-copy-fix-request')).not.toBeInTheDocument();
+  });
+
+  it('shows Copy failed and keeps button interactive when clipboard rejects (#184)', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('denied'));
+    Object.assign(navigator, { clipboard: { writeText } });
+    setup();
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    const steps = 'Receive request\nCheck document\nSend receipt';
+    fireEvent.change(screen.getByTestId('type-steps-input'), { target: { value: steps } });
+    fireEvent.click(screen.getByTestId('build-steps'));
+
+    const drifted = useDiagramStore.getState().dslText.replace('label: "Check document"', 'label: "document"');
+    act(() => {
+      useDiagramStore.setState({
+        dslText: drifted,
+        parsedDiagram: parseDiagram(drifted),
+      });
+    });
+
+    const copyBtn = screen.getByTestId('design-check-copy-fix-request');
+    fireEvent.click(copyBtn);
+    await waitFor(() => {
+      expect(screen.getByTestId('design-check-copy-status')).toHaveTextContent('Copy failed');
+    });
+    expect(copyBtn).not.toBeDisabled();
+    expect(useDiagramStore.getState().dslText).toBe(drifted);
+  });
 });
