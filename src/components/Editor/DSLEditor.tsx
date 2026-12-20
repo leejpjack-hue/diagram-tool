@@ -12,6 +12,8 @@ import { plainGanttToDSL, plainTasksFromBoardSource, typeTasksSuccessMessage } f
 import { stepLineRange } from '../../parser/typeStepsPreview';
 import { TypeStepsPreview } from './TypeStepsPreview';
 import { DesignCheck } from './DesignCheck';
+import { ReadabilityCheck } from './ReadabilityCheck';
+import type { FlowReadabilityProblem } from '../../utils/flowReadability';
 import { TypePartsPreview } from './TypePartsPreview';
 import { TypeMessagesPreview } from './TypeMessagesPreview';
 import { TypeTasksPreview } from './TypeTasksPreview';
@@ -46,6 +48,10 @@ export function DSLEditor() {
   const enterWalkThrough = useDiagramStore(s => s.enterWalkThrough);
   const showStepNumbers = useDiagramStore(s => s.showStepNumbers);
   const setShowStepNumbers = useDiagramStore(s => s.setShowStepNumbers);
+  const iconStyle = useDiagramStore(s => s.iconStyle);
+  const readabilityReport = useDiagramStore(s => s.readabilityReport);
+  const readabilityHighlight = useDiagramStore(s => s.readabilityHighlight);
+  const setReadabilityHighlight = useDiagramStore(s => s.setReadabilityHighlight);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
   // DT-AI-01: thin "Type steps" box for plain sentences (Flow boards only).
   const [showSteps, setShowSteps] = useState(false);
@@ -812,6 +818,21 @@ Go live — milestone after Review`;
     setCorrectionChanges(null);
   }, [dslText, correctionChanges]);
 
+  // DT-AI-READABLE-08: selecting a readability problem highlights its named
+  // items on the canvas without changing source text or positions.
+  const toggleReadabilityProblem = useCallback((problem: FlowReadabilityProblem) => {
+    const current = useDiagramStore.getState().readabilityHighlight;
+    if (current?.problemId === problem.id) {
+      setReadabilityHighlight(null);
+      return;
+    }
+    setReadabilityHighlight({
+      problemId: problem.id,
+      nodeIds: problem.nodeIds,
+      edgeIds: problem.edgeIds,
+    });
+  }, [setReadabilityHighlight]);
+
   const insertRole = useCallback((role: RolePrefixRole) => {
     const input = stepsInputRef.current;
     if (!input) return;
@@ -1173,6 +1194,13 @@ Go live — milestone after Review`;
               diagram={parsedDiagram}
               onFocusLine={focusStepsLine}
               onFixAsText={beginFixAsText}
+            />
+            <ReadabilityCheck
+              report={readabilityReport}
+              diagram={parsedDiagram}
+              iconStyle={iconStyle}
+              selectedProblemId={readabilityHighlight?.problemId ?? null}
+              onSelectProblem={toggleReadabilityProblem}
             />
             {correctionDraft && (
               <form

@@ -96,6 +96,7 @@ export function LoopEdge({
   // like the sample (rotated, mono, no pill background).
   if (hinted?.verticalLabel && label) {
     const fill = (labelStyle as { fill?: string } | undefined)?.fill ?? '#334155';
+    const labelOpacity = (labelStyle as { opacity?: number } | undefined)?.opacity;
     const beside = hinted?.labelBeside === true;
     const textX = beside && axis === 'TB' ? labelX + 22 : labelX;
     const textY = beside && axis === 'LR' ? labelY + 22 : labelY;
@@ -111,6 +112,7 @@ export function LoopEdge({
         />
         <text
           data-testid="loop-edge-vertical-label"
+          data-edge-id={id}
           transform={`rotate(-90 ${textX} ${textY})`}
           x={textX}
           y={textY}
@@ -121,6 +123,7 @@ export function LoopEdge({
             fontFamily: "'JetBrains Mono', monospace",
             fontSize: 12.5,
             fontWeight: 700,
+            ...(typeof labelOpacity === 'number' ? { opacity: labelOpacity } : {}),
           }}
         >
           {label}

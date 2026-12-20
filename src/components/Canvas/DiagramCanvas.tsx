@@ -38,6 +38,13 @@ import {
   type RoutedFlowEdge,
 } from '../../utils/flowRouting';
 import { installFlowRouteTestHook, type FlowRouteGeometrySnapshot } from '../../utils/flowRouteTestHook';
+import {
+  analyzeFlowReadability,
+  buildFlowReadabilitySnapshotFromDiagram,
+  type FlowReadabilityEdgeGeometry,
+  type FlowReadabilityNodeGeometry,
+  type FlowReadabilityReport,
+} from '../../utils/flowReadability';
 import { setReverseDSL, setReverseMermaidDSL } from '../../utils/flowDSL';
 import { applyCanvasPins, setGroupPin } from '../../utils/pinUtils';
 import { applyBoardSource, renameNodeInSource, visibleNodeLabel } from '../../utils/sourceText';
@@ -144,12 +151,17 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
   const historyRestoreNonce = useDiagramStore(s => s.historyRestoreNonce);
   const iconStyle = useDiagramStore(s => s.iconStyle);
   const showStepNumbers = useDiagramStore(s => s.showStepNumbers);
+  const readabilityHighlight = useDiagramStore(s => s.readabilityHighlight);
+  const setReadabilityReport = useDiagramStore(s => s.setReadabilityReport);
+  const setReadabilityHighlight = useDiagramStore(s => s.setReadabilityHighlight);
   const flowTokens = ICON_STYLES[iconStyle];
   const iconStyleOnCanvas = diagramMode === 'flow' || diagramMode === 'architecture';
   // DT-STYLE-02: Card draws a thick warm mat around a near-white warm panel.
   const cardFrame = iconStyleOnCanvas && iconStyle === 'card';
   const [renameDraft, setRenameDraft] = useState<string | null>(null);
-  const { getZoom, fitView, setViewport } = useReactFlow();
+  const { getZoom, fitView, setViewport, getViewport } = useReactFlow();
+  const canvasContainerRef = useRef<HTMLDivElement | null>(null);
+  const lastReadabilitySigRef = useRef<string>('');
   const [c4Level, setC4Level] = useState<C4Level | 'all'>('all');
   // When the user clicks a parent node, we filter to its direct children.
   // drillParent stores the parent id; null means no drill is active.
@@ -1352,7 +1364,38 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         };
       });
     }
-    if (!walkActive) return nodes;
+    if (!walkActive) {
+      if (readabilityHighlight && diagramMode === 'flow') {
+        const hotNodes = new Set(readabilityHighlight.nodeIds);
+        return nodes.map(n => {
+          const isHot = hotNodes.has(n.id);
+          const className = [n.className, isHot ? 'readability-highlight-node' : ''].filter(Boolean).join(' ');
+          return {
+            ...n,
+            className: className || undefined,
+            zIndex: isHot ? 20 : n.zIndex,
+            domAttributes: isHot
+              ? ({
+                  ...n.domAttributes,
+                  'data-readability-highlight': 'true',
+                } as Node['domAttributes'])
+              : n.domAttributes,
+            style: {
+              ...n.style,
+              opacity: isHot ? 1 : 0.35,
+              ...(isHot
+                ? {
+                    boxShadow: '0 0 0 3px #d97706, 0 0 0 6px rgba(217, 119, 6, 0.25)',
+                    borderRadius: iconStyle === 'clean' ? 10 : flowTokens.shape.radius,
+                    zIndex: 20,
+                  }
+                : {}),
+            },
+          };
+        });
+      }
+      return nodes;
+    }
     return nodes.map(n => {
       const isCurrent = n.id === walkCurrentId;
       const isTrail = walkTrailNodeIds.has(n.id);
@@ -1384,7 +1427,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         },
       };
     });
-  }, [nodes, walkActive, walkCurrentId, walkTrailNodeIds, flowTokens, archWalkActive, currentArchHop, iconStyle]);
+  }, [nodes, walkActive, walkCurrentId, walkTrailNodeIds, flowTokens, archWalkActive, currentArchHop, iconStyle, readabilityHighlight, diagramMode]);
 
   // View-only dimming: everything except the current step fades. Edges on the
   // path the human took are emphasized — the arrived-by edge of the current
@@ -1409,7 +1452,32 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         };
       });
     }
-    if (!walkActive) return edges;
+    if (!walkActive) {
+      if (readabilityHighlight && diagramMode === 'flow') {
+        const hotEdges = new Set(readabilityHighlight.edgeIds);
+        return edges.map(e => {
+          const isHot = hotEdges.has(e.id);
+          const className = [e.className, isHot ? 'readability-highlight-edge' : ''].filter(Boolean).join(' ');
+          if (isHot) {
+            return {
+              ...e,
+              className: className || undefined,
+              style: { ...e.style, stroke: '#d97706', strokeWidth: 3.2, opacity: 1 },
+              labelStyle: { ...e.labelStyle, fill: '#b45309', fontWeight: 800, opacity: 1 },
+              labelBgStyle: { ...e.labelBgStyle, opacity: 1 },
+              zIndex: 10,
+            };
+          }
+          return {
+            ...e,
+            style: { ...e.style, opacity: 0.22 },
+            labelStyle: { ...e.labelStyle, opacity: 0.22 },
+            labelBgStyle: { ...e.labelBgStyle, opacity: 0.22 },
+          };
+        });
+      }
+      return edges;
+    }
     return edges.map(e => {
       if (e.id === walkActiveEdgeId) {
         return {
@@ -1434,7 +1502,190 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         labelBgStyle: { ...e.labelBgStyle, opacity: 0.12 },
       };
     });
-  }, [edges, walkActive, walkActiveEdgeId, walkTrailEdgeIds, flowTokens, archWalkActive, currentArchHop]);
+  }, [edges, walkActive, walkActiveEdgeId, walkTrailEdgeIds, flowTokens, archWalkActive, currentArchHop, readabilityHighlight, diagramMode]);
+
+  // DT-AI-READABLE-08: measure rendered Flow boxes, SVG edge paths, and rendered
+  // edge labels from the live DOM (falling back to pure layout geometry in jsdom).
+  useEffect(() => {
+    if (diagramMode !== 'flow' || !parsedDiagram) {
+      if (lastReadabilitySigRef.current !== '') {
+        lastReadabilitySigRef.current = '';
+        setReadabilityReport(null);
+      }
+      return;
+    }
+
+    const publish = (report: FlowReadabilityReport) => {
+      const sig = `${report.summary}|${report.problems.map(p => `${p.id}:${p.message}`).join(';')}`;
+      if (sig === lastReadabilitySigRef.current) return;
+      lastReadabilitySigRef.current = sig;
+      setReadabilityReport(report);
+      const currentHighlight = useDiagramStore.getState().readabilityHighlight;
+      if (currentHighlight && !report.problems.some(p => p.id === currentHighlight.problemId)) {
+        setReadabilityHighlight(null);
+      }
+    };
+
+    const measure = () => {
+      if (draggingNodeIds.current.size > 0) return;
+      const container = canvasContainerRef.current;
+      const rfEl = container?.querySelector('.react-flow') ?? null;
+      const rfRect = rfEl?.getBoundingClientRect();
+      const vpEl = rfEl?.querySelector<HTMLElement>('.react-flow__viewport') ?? null;
+      let vp = getViewport();
+      if (vpEl && typeof DOMMatrixReadOnly !== 'undefined') {
+        const tf = window.getComputedStyle(vpEl).transform;
+        if (tf && tf !== 'none') {
+          try {
+            const m = new DOMMatrixReadOnly(tf);
+            if (Number.isFinite(m.a) && m.a > 0) {
+              vp = { x: m.e, y: m.f, zoom: m.a };
+            }
+          } catch {
+            // Fall back to React Flow's getViewport().
+          }
+        }
+      }
+
+      // In jsdom (or before initial paint), fall back to pure layout geometry.
+      if (!rfEl || !rfRect || rfRect.width <= 0 || rfRect.height <= 0 || !vp || vp.zoom <= 0) {
+        const fallback = buildFlowReadabilitySnapshotFromDiagram(parsedDiagram, iconStyle);
+        if (fallback) publish(analyzeFlowReadability(fallback));
+        return;
+      }
+
+      const toFlowRect = (rect: DOMRect): LayoutBox => ({
+        x: (rect.left - rfRect.left - vp.x) / vp.zoom,
+        y: (rect.top - rfRect.top - vp.y) / vp.zoom,
+        width: rect.width / vp.zoom,
+        height: rect.height / vp.zoom,
+      });
+
+      const hasOpaqueBackground = (el: Element): boolean => {
+        if (el instanceof SVGElement) return false;
+        const bg = window.getComputedStyle(el).backgroundColor?.trim().toLowerCase() ?? '';
+        if (!bg || bg === 'transparent') return false;
+        const rgba = bg.match(/^rgba\([^,]+,[^,]+,[^,]+,\s*([0-9.]+)\s*\)$/);
+        if (rgba && Number(rgba[1]) <= 0.05) return false;
+        return true;
+      };
+
+      const flowNodeMap = new Map<string, FlowNode>();
+      for (const node of parsedDiagram.nodes) {
+        if (node.type === 'flow') flowNodeMap.set(node.id, node);
+      }
+      const rfNodeTypeById = new Map(nodes.map(n => [n.id, n.type ?? 'flow']));
+      const diamondKinds = new Set(['decision', 'gatewayexclusive', 'gatewayparallel', 'gatewayinclusive']);
+
+      const measuredNodes: FlowReadabilityNodeGeometry[] = [];
+      const domNodes = rfEl.querySelectorAll<HTMLElement>('.react-flow__node[data-id]');
+      domNodes.forEach(el => {
+        const id = el.dataset.id;
+        if (!id || id.startsWith('__')) return;
+        const flowMeta = flowNodeMap.get(id);
+        if (!flowMeta) return;
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const kind = rfNodeTypeById.get(id) ?? flowMeta.properties.nodeType ?? 'flow';
+        const label = (flowMeta.properties.label || flowMeta.name || id).trim() || id;
+        measuredNodes.push({
+          id,
+          label,
+          box: toFlowRect(rect),
+          shape: diamondKinds.has(kind) ? 'diamond' : 'rect',
+        });
+      });
+
+      if (measuredNodes.length === 0) {
+        const fallback = buildFlowReadabilitySnapshotFromDiagram(parsedDiagram, iconStyle);
+        if (fallback) publish(analyzeFlowReadability(fallback));
+        return;
+      }
+
+      const labelByNodeId = new Map(measuredNodes.map(n => [n.id, n.label]));
+
+      // Collect rendered edge labels keyed by edge ID.
+      const labelBoxByEdgeId = new Map<string, { box: LayoutBox; opaqueBg: boolean }>();
+      const labelEls = rfEl.querySelectorAll<Element>(
+        '.react-flow__edgelabel-renderer [data-edge-id], [data-testid="loop-edge-vertical-label"][data-edge-id]',
+      );
+      labelEls.forEach(el => {
+        const edgeId = el.getAttribute('data-edge-id');
+        if (!edgeId) return;
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        labelBoxByEdgeId.set(edgeId, {
+          box: toFlowRect(rect),
+          opaqueBg: hasOpaqueBackground(el),
+        });
+      });
+
+      // Collect rendered edge SVG paths and sample points in Flow coordinates.
+      const edgeMetaById = new Map(parsedDiagram.edges.map(e => [e.id, e]));
+      const measuredEdges: FlowReadabilityEdgeGeometry[] = [];
+      const domEdges = rfEl.querySelectorAll<SVGGElement>('g.react-flow__edge[data-id]');
+      domEdges.forEach(g => {
+        const id = g.getAttribute('data-id');
+        if (!id) return;
+        const meta = edgeMetaById.get(id);
+        if (!meta) return;
+        const pathEl = g.querySelector<SVGPathElement>('path.react-flow__edge-path');
+        const points: Array<{ x: number; y: number }> = [];
+        if (pathEl && typeof pathEl.getTotalLength === 'function') {
+          try {
+            const totalLen = pathEl.getTotalLength();
+            if (Number.isFinite(totalLen) && totalLen > 0) {
+              const steps = Math.max(10, Math.min(72, Math.ceil(totalLen / 14)));
+              for (let s = 0; s <= steps; s++) {
+                const pt = pathEl.getPointAtLength((totalLen * s) / steps);
+                points.push({ x: pt.x, y: pt.y });
+              }
+            }
+          } catch {
+            // SVG path not laid out yet.
+          }
+        }
+        // Fallback label lookup for default React Flow SVG edge text wrappers.
+        let labelInfo = labelBoxByEdgeId.get(id);
+        if (!labelInfo) {
+          const textWrapper = g.querySelector<Element>('.react-flow__edge-textwrapper');
+          if (textWrapper) {
+            const rect = textWrapper.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+              const bgRect = textWrapper.querySelector<SVGElement>('.react-flow__edge-textbg');
+              const bgFill = bgRect ? window.getComputedStyle(bgRect).fill : '';
+              labelInfo = {
+                box: toFlowRect(rect),
+                opaqueBg: Boolean(bgRect && bgFill && bgFill !== 'none' && bgFill !== 'transparent'),
+              };
+            }
+          }
+        }
+        measuredEdges.push({
+          id,
+          from: meta.from,
+          to: meta.to,
+          fromLabel: labelByNodeId.get(meta.from) ?? meta.from,
+          toLabel: labelByNodeId.get(meta.to) ?? meta.to,
+          label: meta.label?.trim() || undefined,
+          points,
+          labelBox: labelInfo?.box,
+          labelOpaqueBg: labelInfo?.opaqueBg,
+        });
+      });
+
+      publish(analyzeFlowReadability({ nodes: measuredNodes, edges: measuredEdges }));
+    };
+
+    const rafId = window.requestAnimationFrame(measure);
+    const settleId = window.setTimeout(measure, 120);
+    const lateSettleId = window.setTimeout(measure, 320);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(settleId);
+      window.clearTimeout(lateSettleId);
+    };
+  }, [diagramMode, parsedDiagram, nodes, edges, iconStyle, getViewport, setReadabilityReport, setReadabilityHighlight]);
 
 
   const persistCanvasPositions = useCallback((
@@ -1849,6 +2100,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
   return (
     <LayoutDirectionContext.Provider value={layoutDirection}>
     <div
+      ref={canvasContainerRef}
       className={cardFrame
         ? 'relative overflow-hidden'
         : 'w-full h-full overflow-hidden bg-white relative'}
@@ -1907,6 +2159,11 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         onMoveEnd={handleMoveEnd}
         onSelectionChange={onSelectionChange}
         onNodeClick={onNodeClick}
+        onPaneClick={() => {
+          if (useDiagramStore.getState().readabilityHighlight) {
+            setReadabilityHighlight(null);
+          }
+        }}
         onNodeDoubleClick={onNodeDoubleClick}
         onNodeDragStart={onNodeDragStart}
         onNodeDragStop={onNodeDragStop}
