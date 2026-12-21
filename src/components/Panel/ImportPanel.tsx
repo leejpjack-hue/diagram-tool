@@ -143,7 +143,7 @@ export function ImportPanel({ onImport }: ImportPanelProps) {
         <button
           onClick={handleImport}
           disabled={rows.length === 0}
-          className={`w-full py-3 rounded-xl font-bold transition-all duration-200 ${
+          className={`w-full py-3 rounded-xl font-bold transition-[background-color,color,box-shadow,transform] duration-200 motion-reduce:transition-none ${
             rows.length > 0
               ? 'bg-gradient-to-br from-blue-500 to-purple-600 text-white hover:shadow-lg hover:-translate-y-0.5'
               : 'bg-gray-200 text-gray-400 cursor-not-allowed'

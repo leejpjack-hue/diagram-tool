@@ -191,7 +191,7 @@ export function ExportPanel({ onExport, onExportWalk }: ExportPanelProps) {
         {/* Export Button */}
         <button
           onClick={handleExport}
-          className="w-full py-3 bg-gradient-to-br from-blue-500 to-purple-600 text-white rounded-lg font-bold hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200"
+          className="w-full py-3 bg-gradient-to-br from-blue-500 to-purple-600 text-white rounded-lg font-bold hover:shadow-lg hover:-translate-y-0.5 transition-[transform,box-shadow] duration-200 motion-reduce:transition-none"
         >
           Download {selectedFormat.toUpperCase()}
         </button>

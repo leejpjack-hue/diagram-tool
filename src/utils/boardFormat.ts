@@ -6,6 +6,7 @@ import { isMermaidFlow } from '../parser/mermaidFlow';
 import {
   hasBlockedImportImage,
   hasBlockedImportMarkup,
+  isSafeCssHexColor,
   isSafeRasterDataUrl,
   sanitizeImportPlainText,
 } from './importSanitizer';
@@ -476,9 +477,19 @@ export function parsePortableImport(data: unknown): PortableImportPlan {
     throw new Error("That file isn't a valid board file.");
   }
 
-  const spaces = Array.isArray(object.spaces)
-    ? (object.spaces as Partial<Space>[]).filter((space): space is Partial<Space> & { name: string } => Boolean(space?.name))
-    : [];
+  const spaces: Array<Partial<Space> & { name: string }> = [];
+  if (Array.isArray(object.spaces)) {
+    for (const rawSpace of object.spaces as Partial<Space>[]) {
+      if (!rawSpace || typeof rawSpace.name !== 'string') continue;
+      const safeName = sanitizeImportPlainText(rawSpace.name);
+      if (!safeName) continue;
+      spaces.push({
+        ...rawSpace,
+        name: safeName,
+        color: isSafeCssHexColor(rawSpace.color) ? rawSpace.color.trim() : '#6366f1',
+      });
+    }
+  }
   const templates: PortableImportPlan['templates'] = [];
   if (Array.isArray(object.templates)) {
     for (const candidate of object.templates as Partial<PersonalTemplate>[]) {
@@ -486,7 +497,20 @@ export function parsePortableImport(data: unknown): PortableImportPlan {
         skipped.push({ kind: 'template', id: candidate?.id, reason: 'Personal template was missing name, mode, or source.' });
         continue;
       }
-      templates.push(candidate as PortableImportPlan['templates'][number]);
+      let safeThumb: string | undefined;
+      if (typeof candidate.thumbnail === 'string' && candidate.thumbnail) {
+        if (isAllowedPresentationContent('image', candidate.thumbnail)) {
+          safeThumb = candidate.thumbnail;
+        } else {
+          skipped.push({ kind: 'template-thumbnail', id: candidate.id, reason: 'Remote or scripted images are not imported.' });
+        }
+      }
+      templates.push({
+        ...candidate,
+        name: sanitizeImportPlainText(candidate.name, 'Imported template'),
+        description: typeof candidate.description === 'string' ? sanitizeImportPlainText(candidate.description) : '',
+        thumbnail: safeThumb,
+      } as PortableImportPlan['templates'][number]);
     }
   }
   const versions: PortableImportPlan['versions'] = [];
@@ -496,7 +520,10 @@ export function parsePortableImport(data: unknown): PortableImportPlan {
         skipped.push({ kind: 'version', id: candidate?.id, reason: 'Version checkpoint metadata was incomplete.' });
         continue;
       }
-      versions.push(candidate as PortableImportPlan['versions'][number]);
+      versions.push({
+        ...candidate,
+        name: sanitizeImportPlainText(candidate.name, 'Checkpoint'),
+      } as PortableImportPlan['versions'][number]);
     }
   }
 

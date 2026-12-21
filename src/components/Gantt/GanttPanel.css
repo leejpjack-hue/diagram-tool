@@ -35,7 +35,7 @@
   background: var(--bg-secondary);
   color: var(--text-secondary);
   cursor: pointer;
-  transition: all var(--transition-base);
+  transition: background-color var(--transition-base), border-color var(--transition-base), color var(--transition-base);
 }
 
 .task-list-ctrl-btn:hover {
@@ -64,7 +64,7 @@
   padding: var(--spacing-md);
   margin-bottom: var(--spacing-sm);
   cursor: pointer;
-  transition: all var(--transition-base);
+  transition: background-color var(--transition-base), border-color var(--transition-base), color var(--transition-base);
 }
 
 .task-item:hover {

@@ -1239,7 +1239,7 @@ function App() {
   };
 
   return (
-    <div className="h-screen flex flex-col bg-gray-50">
+    <div className="h-screen w-full max-w-full overflow-x-hidden flex flex-col bg-gray-50">
       <OfflineBanner />
       {isReadOnlyShared && (
         <div
@@ -1365,7 +1365,7 @@ function App() {
         </div>
         
         {/* Actions */}
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
           {/* Undo/Redo Controls */}
           <UndoRedoControls />
           
@@ -1463,16 +1463,41 @@ function App() {
         />
       )}
 
+      {/* Mobile Editor / Canvas toggle for non-Gantt diagram modes */}
+      {view === 'editor' && isMobile && activeTab !== 'gantt' && (
+        <div className="flex shrink-0 items-center justify-center border-b border-gray-200 bg-white px-3 py-1.5">
+          <div className="inline-flex rounded-md bg-gray-100 p-0.5" role="tablist" aria-label="Workspace view">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileView === 'editor'}
+              onClick={() => setMobileView('editor')}
+              className={`min-h-[36px] rounded px-3 text-xs font-semibold transition-colors ${
+                mobileView === 'editor' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+              }`}
+            >
+              Editor
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileView !== 'editor'}
+              onClick={() => setMobileView('timeline')}
+              className={`min-h-[36px] rounded px-3 text-xs font-semibold transition-colors ${
+                mobileView !== 'editor' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+              }`}
+            >
+              Canvas
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Content */}
       {view === 'editor' && (
       <div
         ref={containerRef}
-        className="flex-1 flex overflow-hidden"
-        style={{
-          height: 'calc(100vh - 64px)',
-          minHeight: 'calc(100vh - 64px)',
-          maxHeight: 'calc(100vh - 64px)'
-        }}
+        className="flex-1 min-h-0 flex overflow-hidden"
       >
         {/* Editor Panel - Resizable */}
         {showEditor && (!isMobile || mobileView === 'editor') && (
@@ -1485,8 +1510,8 @@ function App() {
               position: 'absolute',
               left: -10000,
               width: isMobile ? '100%' : Math.max(editorWidth, 300),
-              minWidth: 300,
-              maxWidth: 800,
+              minWidth: isMobile ? 0 : 300,
+              maxWidth: isMobile ? '100%' : 800,
               height: '100%',
               visibility: 'hidden',
               pointerEvents: 'none',
@@ -1494,8 +1519,8 @@ function App() {
               flexDirection: 'column',
             } : {
               width: isMobile ? '100%' : editorWidth,
-              minWidth: 300,
-              maxWidth: 800,
+              minWidth: isMobile ? 0 : 300,
+              maxWidth: isMobile ? '100%' : 800,
               height: '100%',
               minHeight: '100%',
               display: 'flex',
@@ -1521,7 +1546,7 @@ function App() {
         )}
         
         {/* Canvas */}
-        <div className="flex-1 flex flex-col overflow-hidden bg-white">
+        <div className={`flex-1 min-w-0 flex-col overflow-hidden bg-white ${isMobile && showEditor && mobileView === 'editor' && activeTab !== 'gantt' ? 'hidden' : 'flex'}`}>
           {activeTab === 'gantt' && (
             <>
               {/* Mobile View Toggle */}

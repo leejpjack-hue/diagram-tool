@@ -60,7 +60,7 @@
         <li>BPMN events: start, end, timer, message</li>
         <li>Subprocess collapsed / expanded markers</li>
       </ul>
-      <p>Optional captions include <code>label</code>, <code>system</code> (owning service), <code>duration</code>, <code>assignee</code>, and <code>lane</code>. Edges use <code>A -&gt; B</code> or <code>A -&gt;|yes| B</code>. Unlike architecture mode, flow connectors stay on the animated bezier style — orthogonal <code>edges:</code> is an architecture-only keyword.</p>
+      <p>Optional captions include <code>label</code>, <code>system</code> (owning service), <code>duration</code>, <code>assignee</code>, and <code>lane</code>. Edges use <code>A -&gt; B</code> or <code>A -&gt;|yes| B</code>. Flow boards route connectors orthogonally around nodes by default with collision-free labels and a local Readability check.</p>
       <pre><code>diagram: flow
 title: Refund decision
 

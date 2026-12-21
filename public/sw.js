@@ -29,8 +29,10 @@ self.addEventListener('fetch', event => {
     event.respondWith(
       fetch(event.request)
         .then(response => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(dest, copy));
+          if (response.ok && response.type === 'basic') {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then(cache => cache.put(dest, copy));
+          }
           return response;
         })
         .catch(() => caches.match(dest, { ignoreSearch: true, ignoreVary: true })),

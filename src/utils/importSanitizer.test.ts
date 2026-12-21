@@ -3,20 +3,40 @@ import {
   MAX_IMPORT_BYTES,
   assertDrawioXmlSafe,
   assertImportSize,
+  escapeCsvCell,
   hasBlockedImportImage,
   hasBlockedImportMarkup,
   hasEmbeddedBlockedImage,
+  isSafeCssHexColor,
   isSafeRasterDataUrl,
   sanitizeImportPlainText,
 } from './importSanitizer';
 
 describe('import sanitizer', () => {
-  it('strips script and HTML to plain text', () => {
+  it('strips script and HTML to plain text including entity-encoded and nested schemes', () => {
     expect(sanitizeImportPlainText('<div>Intake</div>')).toBe('Intake');
     expect(sanitizeImportPlainText('<script>alert(1)</script>Review')).toBe('Review');
+    expect(sanitizeImportPlainText('&lt;script&gt;alert(1)&lt;/script&gt;Safe')).toBe('Safe');
     expect(sanitizeImportPlainText('<span onclick="alert(1)">Done</span>')).toBe('Done');
     expect(sanitizeImportPlainText('javascript:alert(1)')).toBe('alert(1)');
+    expect(sanitizeImportPlainText('javascrijavascript:pt:alert(1)')).toBe('alert(1)');
     expect(sanitizeImportPlainText('')).toBe('');
+  });
+
+  it('neutralizes CSV formula injection (CWE-1236) while keeping normal cells intact', () => {
+    expect(escapeCsvCell('Normal label')).toBe('Normal label');
+    expect(escapeCsvCell('=HYPERLINK("https://evil.example","Click")')).toBe('"\'=HYPERLINK(""https://evil.example"",""Click"")"');
+    expect(escapeCsvCell('+SUM(A1:A2)')).toBe("'+SUM(A1:A2)");
+    expect(escapeCsvCell('-1+2')).toBe("'-1+2");
+    expect(escapeCsvCell('@SUM(1,2)')).toBe('"\'@SUM(1,2)"');
+    expect(escapeCsvCell('\t=1+1')).toBe("'\t=1+1");
+  });
+
+  it('validates safe CSS hex colors only', () => {
+    expect(isSafeCssHexColor('#4f46e5')).toBe(true);
+    expect(isSafeCssHexColor('#fff')).toBe(true);
+    expect(isSafeCssHexColor('url(https://evil.example/x.png)')).toBe(false);
+    expect(isSafeCssHexColor('red; background:url(x)')).toBe(false);
   });
 
   it('blocks remote http(s) images and svg-xml data URLs', () => {

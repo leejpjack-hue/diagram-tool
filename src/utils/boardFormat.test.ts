@@ -588,4 +588,56 @@ edge App -> User { label: "back" }
     expect(containsWatermark('<svg xmlns="http://www.w3.org/2000/svg"></svg>')).toBe(false);
     expect(containsWatermark('DiagramTool watermark preview')).toBe(true);
   });
+
+  it('blocks remote or svg-xml template thumbnails and sanitizes spaces on workspace import', () => {
+    const plan = parsePortableImport({
+      version: '3.0',
+      kind: 'workspace',
+      boards: [
+        {
+          title: 'Board',
+          mode: 'flow',
+          source: { kind: 'dsl', text: FLOW_DSL },
+        },
+      ],
+      spaces: [
+        { id: 'sp-1', name: '<script>alert(1)</script>Core', color: 'url(https://evil.example/bg.png)' },
+        { id: 'sp-2', name: 'Valid', color: '#0ea5e9' },
+      ],
+      templates: [
+        {
+          id: 'tpl-remote',
+          name: '<b>Remote</b>',
+          description: '<script>x()</script>Desc',
+          mode: 'flow',
+          dslText: FLOW_DSL,
+          thumbnail: 'https://evil.example/pixel.png',
+        },
+        {
+          id: 'tpl-svg',
+          name: 'SvgThumb',
+          mode: 'flow',
+          dslText: FLOW_DSL,
+          thumbnail: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+        },
+        {
+          id: 'tpl-ok',
+          name: 'PngThumb',
+          mode: 'flow',
+          dslText: FLOW_DSL,
+          thumbnail: 'data:image/png;base64,iVBORw0KGgo=',
+        },
+      ],
+    });
+
+    expect(plan.spaces).toEqual([
+      expect.objectContaining({ id: 'sp-1', name: 'Core', color: '#6366f1' }),
+      expect.objectContaining({ id: 'sp-2', name: 'Valid', color: '#0ea5e9' }),
+    ]);
+    expect(plan.templates).toHaveLength(3);
+    expect(plan.templates[0]).toMatchObject({ name: 'Remote', description: 'Desc', thumbnail: undefined });
+    expect(plan.templates[1]).toMatchObject({ name: 'SvgThumb', thumbnail: undefined });
+    expect(plan.templates[2]).toMatchObject({ name: 'PngThumb', thumbnail: 'data:image/png;base64,iVBORw0KGgo=' });
+    expect(plan.skipped.filter(s => s.kind === 'template-thumbnail')).toHaveLength(2);
+  });
 });

@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
-
 /* ===== PROFESSIONAL DESIGN SYSTEM =====
    Modern, Clean, Production-Ready
    Inspired by Linear, Vercel, and Stripe
@@ -100,15 +98,42 @@ body {
 .professional-header {
   background: var(--bg-primary);
   border-bottom: 1px solid var(--border-primary);
-  height: 64px;
+  min-height: 56px;
+  height: auto;
+  width: 100%;
+  max-width: 100%;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  padding: 0 var(--spacing-xl);
-  gap: var(--spacing-lg);
+  padding: 6px 12px;
+  gap: 6px 8px;
   position: sticky;
   top: 0;
   z-index: 100;
   box-shadow: var(--shadow-sm);
+}
+
+.professional-header .btn {
+  padding: 5px 9px;
+  font-size: 12px;
+  gap: 5px;
+}
+
+.professional-header .tab-button {
+  padding: 5px 9px;
+  font-size: 12px;
+  gap: 5px;
+}
+
+.professional-header .status-badge {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+@media (max-width: 1535px) {
+  .header-logo-tagline {
+    display: none;
+  }
 }
 
 .header-logo {
@@ -159,6 +184,8 @@ body {
 
 .tab-group {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: var(--spacing-xs);
   background: var(--bg-tertiary);
   padding: var(--spacing-xs);
@@ -174,7 +201,7 @@ body {
   background: transparent;
   border: none;
   cursor: pointer;
-  transition: all var(--transition-base);
+  transition: color var(--transition-base), background-color var(--transition-base), box-shadow var(--transition-base);
   display: flex;
   align-items: center;
   gap: var(--spacing-sm);
@@ -208,9 +235,15 @@ body {
   font-weight: 600;
   font-size: 13px;
   cursor: pointer;
-  transition: all var(--transition-base);
+  transition: color var(--transition-base), background-color var(--transition-base), border-color var(--transition-base), box-shadow var(--transition-base), transform var(--transition-base);
   border: 1px solid transparent;
   white-space: nowrap;
+}
+
+.btn:focus-visible,
+.tab-button:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
 }
 
 .btn-primary {
@@ -324,60 +357,65 @@ body {
 .badge-danger {
   background: #FEE2E2;
   color: var(--danger-600);
+}
+
+/* ===== APP FOOTER ===== */
+
+.app-footer {
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  background: var(--bg-primary);
+  border-top: 1px solid var(--border-primary);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
 /* ===== EDITOR PANEL ===== */
 
 .editor-panel {
   background: var(--bg-primary);
   border-right: 1px solid var(--border-primary);
-  display: flex !important;
-  flex-direction: column !important;
-  height: 100% !important;
-  min-height: 100% !important;
-  overflow-x: hidden !important;
-  overflow-y: auto !important;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .editor-header {
   flex-shrink: 0;
-  padding: var(--spacing-lg);
+  padding: 12px 14px;
   border-bottom: 1px solid var(--border-primary);
   background: var(--bg-secondary);
 }
 
 .editor-title {
-  font-size: 11px;
+  margin: 0;
+  font-size: 12px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--text-secondary);
+  letter-spacing: 0.02em;
+  color: var(--text-primary);
 }
 
 .editor-subtitle {
   font-size: 12px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
 }
 
 .editor-content {
-  flex: 1 1 auto !important;
-  min-height: 400px !important;
-  height: 100% !important;
-  overflow: hidden !important;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  line-height: 1.6;
-  display: flex !important;
-  flex-direction: column !important;
-}
-  color: var(--text-tertiary);
-}
-
-.editor-content {
-  flex: 1;
-  min-height: 0;
+  flex: 1 1 auto;
+  min-height: 360px;
+  height: 100%;
   overflow: hidden;
   font-family: var(--font-mono);
   font-size: 13px;
   line-height: 1.6;
+  display: flex;
+  flex-direction: column;
 }
 
 /* ===== CANVAS AREA ===== */
@@ -435,7 +473,7 @@ body {
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-lg);
   padding: var(--spacing-lg);
-  transition: all var(--transition-base);
+  transition: box-shadow var(--transition-base), border-color var(--transition-base);
 }
 
 .card:hover {
@@ -473,7 +511,7 @@ body {
   font-family: var(--font-sans);
   color: var(--text-primary);
   background: var(--bg-primary);
-  transition: all var(--transition-base);
+  transition: border-color var(--transition-base), box-shadow var(--transition-base);
 }
 
 .input:focus {
@@ -529,8 +567,13 @@ body {
 .skeleton {
   background: linear-gradient(90deg, var(--bg-tertiary) 25%, var(--bg-secondary) 50%, var(--bg-tertiary) 75%);
   background-size: 200% 100%;
-  animation: skeleton-loading 1.5s ease-in-out infinite;
   border-radius: var(--radius-sm);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton {
+    animation: skeleton-loading 1.5s ease-in-out infinite;
+  }
 }
 
 @keyframes skeleton-loading {
@@ -544,7 +587,12 @@ body {
   border: 2px solid var(--bg-tertiary);
   border-top-color: var(--primary-600);
   border-radius: 50%;
-  animation: spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: spin 0.8s linear infinite;
+  }
 }
 
 @keyframes spin {
@@ -573,7 +621,12 @@ body {
   align-items: center;
   gap: var(--spacing-md);
   min-width: 300px;
-  animation: slide-in 0.3s ease-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toast {
+    animation: slide-in 0.3s ease-out;
+  }
 }
 
 @keyframes slide-in {
@@ -649,7 +702,7 @@ body {
   font-family: var(--font-sans);
   color: var(--text-primary);
   background: var(--bg-primary);
-  transition: all var(--transition-base);
+  transition: border-color var(--transition-base), box-shadow var(--transition-base);
 }
 
 .filter-input:focus {
@@ -743,7 +796,7 @@ body {
   padding: var(--spacing-md);
   margin-bottom: var(--spacing-sm);
   cursor: pointer;
-  transition: all var(--transition-base);
+  transition: background-color var(--transition-base), border-color var(--transition-base), box-shadow var(--transition-base), transform var(--transition-base);
 }
 
 .task-item:hover {
@@ -837,17 +890,23 @@ body {
 
 /* ===== ANIMATIONS ===== */
 
-.fade-in {
-  animation: fade-in 0.3s ease-out;
+@media (prefers-reduced-motion: no-preference) {
+  .fade-in {
+    animation: fade-in 0.3s ease-out;
+  }
+
+  .slide-up {
+    animation: slide-up 0.3s ease-out;
+  }
+
+  .scale-in {
+    animation: scale-in 0.2s ease-out;
+  }
 }
 
 @keyframes fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
-}
-
-.slide-up {
-  animation: slide-up 0.3s ease-out;
 }
 
 @keyframes slide-up {
@@ -859,10 +918,6 @@ body {
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-.scale-in {
-  animation: scale-in 0.2s ease-out;
 }
 
 @keyframes scale-in {
