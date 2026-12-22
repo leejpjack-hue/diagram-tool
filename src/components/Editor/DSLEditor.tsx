@@ -91,6 +91,12 @@ export function DSLEditor() {
   const [messagesError, setMessagesError] = useState<string | null>(null);
   // DT-SEQ-CHECK-09: messages snapshot compared against the live Sequence board.
   const [designCheckMessages, setDesignCheckMessages] = useState<string | null>(null);
+  useEffect(() => useDiagramStore.subscribe((state, prev) => {
+    if (prev.diagramMode === 'sequence' && state.diagramMode !== 'sequence') {
+      setShowMessages(false);
+      setDesignCheckMessages(null);
+    }
+  }), []);
   const messagesInputRef = useRef<HTMLTextAreaElement | null>(null);
   // DT-GANTT-02: "Type tasks" is the Gantt twin of Type steps.
   const [showTasks, setShowTasks] = useState(false);

@@ -45,9 +45,13 @@ describe('Sequence Design check panel (DT-SEQ-CHECK-09)', () => {
     expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('if no flights:');
     expect(input.value).toBe(MESSAGES);
     expect(useDiagramStore.getState().dslText).toBe(drifted);
+
+    // Editing typed messages updates Design check live; clearing hides it.
+    fireEvent.change(input, { target: { value: '' } });
+    expect(screen.queryByTestId('design-check')).not.toBeInTheDocument();
   });
 
-  it('opens on a saved Type-messages board and toggles list visibility', () => {
+  it('opens on a saved Type-messages board, toggles list visibility, and resets when leaving sequence mode', () => {
     renderSequence(`${plainSequenceToMermaid(MESSAGES, { title: 'Trip' })}\nAgent->>User: extra tip\n`);
     fireEvent.click(screen.getByTestId('toggle-type-messages'));
     expect(screen.getByTestId('design-check-status')).toHaveTextContent('1 difference');
@@ -55,5 +59,10 @@ describe('Sequence Design check panel (DT-SEQ-CHECK-09)', () => {
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByTestId('design-check-list')).not.toBeInTheDocument();
+
+    act(() => { useDiagramStore.setState({ diagramMode: 'flow', dslText: 'diagram: flow\ntitle: X\n' }); });
+    expect(screen.queryByTestId('design-check')).not.toBeInTheDocument();
+    act(() => { useDiagramStore.setState({ diagramMode: 'sequence', dslText: HANDWRITTEN }); });
+    expect(screen.queryByTestId('type-messages-box')).not.toBeInTheDocument();
   });
 });

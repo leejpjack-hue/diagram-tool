@@ -17,7 +17,7 @@ const SAMPLE = [
 const check = (board: string, text = SAMPLE) => compareMessagesToBoard(text, board)!;
 
 describe('compareMessagesToBoard (DT-SEQ-CHECK-09)', () => {
-  it('returns null for empty/unparseable input and matches exact or aliased boards', () => {
+  it('returns null for empty/unparseable input and matches exact, aliased, or non-alt frames', () => {
     const built = plainSequenceToMermaid(SAMPLE);
     expect(compareMessagesToBoard('', built)).toBeNull();
     expect(compareMessagesToBoard('not a message', built)).toBeNull();
@@ -26,6 +26,36 @@ describe('compareMessagesToBoard (DT-SEQ-CHECK-09)', () => {
     const typed = '\nHuman: User asks AI: Agent: plan my trip\nignored\nTool: Search tool notifies Agent: ready\nnote on User: bring ID';
     const aliased = 'sequenceDiagram\nparticipant U as User\nparticipant A as Agent\nparticipant S as Search tool\nU->>A: plan my trip\nS-)A: ready\nNote over U: bring ID';
     expect(check(aliased, typed).matches).toBe(true);
+
+    const otherFrames = 'repeat retry:\nUser asks Agent: ping\nend\nat the same time:\nAgent calls ToolA: a\nand:\nAgent calls ToolB: b\nend';
+    const otherBuilt = plainSequenceToMermaid(otherFrames);
+    expect(check(otherBuilt, otherFrames).matches).toBe(true);
+    expect(check(otherBuilt.replace('\nloop retry\n', '\nloop poll\n'), otherFrames).rows[0]).toMatchObject({ kind: 'changed-branch', lineIndex: 0, tag: 'Line 1' });
+  });
+
+  it('keeps exact line numbers across arrow notes, empty notes, list markers, and unclosed frames', () => {
+    const typed = [
+      '',
+      'note on User:',
+      'note on User: A → B',
+      '1. if no flights:',
+      '- Agent tells User: try other dates',
+      'else:',
+      '- Agent tells User: book it',
+    ].join('\n');
+    const built = plainSequenceToMermaid(typed);
+    expect(check(built, typed).matches).toBe(true);
+
+    const drifted = built
+      .replace('\nalt no flights\n', '\nalt sold out\n')
+      .replace('\nelse\n', '\nelse fallback\n')
+      .replace('Agent->>User: book it', 'Agent->>User: reserve it');
+    const result = check(drifted, typed);
+    expect(result.rows.map(r => [r.kind, r.lineIndex, r.tag])).toEqual([
+      ['changed-branch', 3, 'Line 4'],
+      ['changed-branch', 5, 'Line 6'],
+      ['changed-message', 6, 'Line 7'],
+    ]);
   });
 
   it('flags missing, changed text, toggled arrow, reversed direction, duplicate, and extra messages', () => {
@@ -44,6 +74,9 @@ describe('compareMessagesToBoard (DT-SEQ-CHECK-09)', () => {
     expect(check(dupBuilt, dup).matches).toBe(true);
     expect(check(dupBuilt.replace('User->>Agent: ping\n', ''), dup).rows[0]).toMatchObject({ kind: 'missing-message', lineIndex: 1 });
     expect(check(`${dupBuilt}\nUser->>Agent: ping\n`, dup).rows[0]).toMatchObject({ kind: 'extra-message', tag: 'On board' });
+
+    // Empty board never throws and flags typed content as missing.
+    expect(check('').matches).toBe(false);
   });
 
   it('flags renamed, dropped, and extra participants', () => {

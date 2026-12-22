@@ -1,8 +1,9 @@
 import { parseSequenceDiagram, type SequenceItem } from '../components/Sequence/sequenceParser';
 import { plainSequenceToMermaid, type PlainSequenceLine } from './plainSequence';
+import { stripListMarker } from './plainSteps';
 
-// DT-SEQ-CHECK-09: local, read-only comparison between Type messages and the
-// live Sequence board Mermaid source. Never mutates inputs or calls network.
+// DT-SEQ-CHECK-09: local, read-only comparison between Type messages text and
+// the live Sequence board Mermaid source. Never mutates inputs or calls network.
 
 export type SequenceDesignCheckRowKind =
   | 'missing-participant' | 'changed-participant' | 'extra-participant'
@@ -25,127 +26,145 @@ export interface SequenceDesignCheckResult {
 }
 
 type ArrowKind = 'call' | 'reply' | 'async' | 'dashed-async' | 'lost';
-type BranchRef = { fi: number; si: number };
-type Section = { si: number; kw: string; label: string; line: number };
-type Frame = { fi: number; type: string; label: string; line: number; sections: Section[] };
-type Msg = { i: number; from: string; to: string; text: string; kind: ArrowKind; line: number; stack: BranchRef[] };
+type BranchRef = { frameIndex: number; sectionIndex: number };
+type Section = { sectionIndex: number; keyword: string; label: string; lineIndex: number };
+type Frame = { frameIndex: number; frameType: string; label: string; lineIndex: number; sections: Section[] };
+type Message = { index: number; from: string; to: string; text: string; kind: ArrowKind; lineIndex: number; branchStack: BranchRef[] };
+type LineQueues = {
+  starts: number[];
+  elses: Array<{ lineIndex: number; keyword: 'else' | 'and' }>;
+  messages: number[];
+  notes: Array<{ lineIndex: number; text: string }>;
+};
 
+const FRAME_START_RE = /^(if|repeat|maybe|at the same time)\b/i;
 const arrowOf = (m: Extract<SequenceItem, { kind: 'message' }>): ArrowKind =>
   m.arrow === 'lost' ? 'lost' : m.arrow === 'async' ? (m.dashed ? 'dashed-async' : 'async') : m.dashed ? 'reply' : 'call';
-const q = (t: string) => (t ? ` "${t}"` : '');
+const quote = (t: string) => (t ? ` "${t}"` : '');
 const arrowLabel = (k: ArrowKind) => (k === 'dashed-async' ? 'dashed async' : k);
 
-function branchName(stack: readonly BranchRef[], frames: readonly Frame[]) {
+function branchDisplayName(stack: readonly BranchRef[], frames: readonly Frame[]): string {
   const top = stack[stack.length - 1];
-  const sec = top ? frames[top.fi]?.sections[top.si] : undefined;
-  return !sec ? 'top level' : sec.label ? `${sec.kw} "${sec.label}"` : `${sec.kw} branch`;
+  const sec = top ? frames[top.frameIndex]?.sections[top.sectionIndex] : undefined;
+  return !sec ? 'top level' : sec.label ? `${sec.keyword} "${sec.label}"` : `${sec.keyword} branch`;
 }
 
-function branchChangeMsg(kw: string, from: string, to: string) {
-  const head = from ? `${kw} branch "${from}"` : `${kw} branch`;
-  return from && !to ? `${head} lost its label on the board` : `${head} changed to ${to ? `"${to}"` : 'unlabeled'} on the board`;
+function branchChangeMessage(keyword: string, fromLabel: string, toLabel: string): string {
+  const head = fromLabel ? `${keyword} branch "${fromLabel}"` : `${keyword} branch`;
+  return fromLabel && !toLabel
+    ? `${head} lost its label on the board`
+    : `${head} changed to ${toLabel ? `"${toLabel}"` : 'unlabeled'} on the board`;
 }
 
-function parseStructure(source: string, understood?: readonly PlainSequenceLine[]) {
+function classifyTypedLines(messagesText: string, understood: readonly PlainSequenceLine[]): LineQueues {
+  const rawLines = messagesText.split('\n');
+  const queues: LineQueues = { starts: [], elses: [], messages: [], notes: [] };
+  for (const { lineIndex, warning } of understood) {
+    if (warning) continue;
+    const raw = stripListMarker((rawLines[lineIndex] ?? '').trim()).trim();
+    if (/^end\b/i.test(raw)) continue;
+    if (/^else\b/i.test(raw)) queues.elses.push({ lineIndex, keyword: 'else' });
+    else if (/^and\b/i.test(raw)) queues.elses.push({ lineIndex, keyword: 'and' });
+    else if (FRAME_START_RE.test(raw)) queues.starts.push(lineIndex);
+    else if (/^note\s+on\b/i.test(raw)) queues.notes.push({ lineIndex, text: raw });
+    else queues.messages.push(lineIndex);
+  }
+  return queues;
+}
+
+function parseStructure(source: string, queues?: LineQueues) {
   const model = parseSequenceDiagram(source);
-  const valid = understood?.filter(u => !u.warning);
   const nameById = new Map(model.participants.map(p => [p.id, p.name]));
   const firstLine = new Map<string, number>();
   const frames: Frame[] = [];
-  const messages: Msg[] = [];
-  const stack: BranchRef[] = [];
-  let cursor = 0;
-
+  const messages: Message[] = [];
+  const openStack: BranchRef[] = [];
+  let startIdx = 0, elseIdx = 0, msgIdx = 0, noteIdx = 0;
   const mark = (id: string, line?: number) => { if (line !== undefined && !firstLine.has(id)) firstLine.set(id, line); };
-  const take = (pred: (u: PlainSequenceLine) => boolean) => {
-    while (valid && cursor < valid.length) {
-      const u = valid[cursor++];
-      if (pred(u)) return u;
-    }
-    return undefined;
-  };
 
   for (const item of model.items) {
     if (item.kind === 'frameStart') {
-      const u = take(l => !l.summary.includes(' → ') && /^(alt|loop|opt|par)\b/i.test(l.summary));
-      const fi = frames.length;
-      const label = item.label.trim();
-      const line = u?.lineIndex ?? 0;
-      frames.push({ fi, type: item.frameType, label, line, sections: [{ si: 0, kw: item.frameType, label, line }] });
-      stack.push({ fi, si: 0 });
+      const frameIndex = frames.length, label = item.label.trim(), lineIndex = queues ? (queues.starts[startIdx++] ?? 0) : 0;
+      frames.push({ frameIndex, frameType: item.frameType, label, lineIndex, sections: [{ sectionIndex: 0, keyword: item.frameType, label, lineIndex }] });
+      openStack.push({ frameIndex, sectionIndex: 0 });
     } else if (item.kind === 'frameElse') {
-      const u = take(l => !l.summary.includes(' → ') && /^(else|and)\b/i.test(l.summary));
-      const top = stack[stack.length - 1];
+      const info = queues ? queues.elses[elseIdx++] : undefined;
+      const top = openStack[openStack.length - 1];
       if (top) {
-        const f = frames[top.fi];
-        const kw = u?.summary.toLowerCase().startsWith('and') || f.type === 'par' ? 'and' : 'else';
-        const si = f.sections.length;
-        f.sections.push({ si, kw, label: item.label.trim(), line: u?.lineIndex ?? 0 });
-        top.si = si;
+        const frame = frames[top.frameIndex];
+        const sectionIndex = frame.sections.length;
+        frame.sections.push({ sectionIndex, keyword: info?.keyword ?? (frame.frameType === 'par' ? 'and' : 'else'), label: item.label.trim(), lineIndex: info?.lineIndex ?? 0 });
+        top.sectionIndex = sectionIndex;
       }
     } else if (item.kind === 'frameEnd') {
-      if (valid && cursor < valid.length && valid[cursor].summary === 'end') cursor++;
-      stack.pop();
+      openStack.pop();
     } else if (item.kind === 'note') {
-      const u = take(l => !l.summary.includes(' → ') && l.summary.startsWith('Note over '));
-      for (const id of item.targets) mark(id, u?.lineIndex);
+      let note = queues ? queues.notes[noteIdx++] : undefined;
+      while (note && queues && note.text.endsWith(':')) note = queues.notes[noteIdx++];
+      for (const id of item.targets) mark(id, note?.lineIndex);
     } else if (item.kind === 'message') {
-      const u = take(l => l.summary.includes(' → '));
-      mark(item.from, u?.lineIndex);
-      mark(item.to, u?.lineIndex);
-      messages.push({
-        i: messages.length,
-        from: nameById.get(item.from) ?? item.from,
-        to: nameById.get(item.to) ?? item.to,
-        text: item.text.trim(),
-        kind: arrowOf(item),
-        line: u?.lineIndex ?? 0,
-        stack: stack.map(r => ({ ...r })),
-      });
+      const lineIndex = queues ? (queues.messages[msgIdx++] ?? 0) : 0;
+      mark(item.from, lineIndex);
+      mark(item.to, lineIndex);
+      messages.push({ index: messages.length, from: nameById.get(item.from) ?? item.from, to: nameById.get(item.to) ?? item.to, text: item.text.trim(), kind: arrowOf(item), lineIndex, branchStack: openStack.map(r => ({ ...r })) });
     }
   }
-  return { participants: model.participants.map(p => ({ id: p.id, name: p.name, line: firstLine.get(p.id) ?? 0 })), frames, messages };
+
+  if (queues && queues.notes.length > 0) {
+    for (const p of model.participants) {
+      if (firstLine.has(p.id)) continue;
+      const hit = queues.notes.find(n => n.text.toLowerCase().includes(p.name.toLowerCase()));
+      if (hit) firstLine.set(p.id, hit.lineIndex);
+    }
+  }
+
+  return {
+    participants: model.participants.map(p => ({ id: p.id, name: p.name, lineIndex: firstLine.get(p.id) ?? 0 })),
+    frames,
+    messages,
+  };
 }
 
-function overlap(a: readonly string[], b: readonly string[]) {
+function multisetOverlap(a: readonly string[], b: readonly string[]): number {
   const counts = new Map<string, number>();
-  for (const t of b) if (t) counts.set(t, (counts.get(t) ?? 0) + 1);
+  for (const text of b) if (text) counts.set(text, (counts.get(text) ?? 0) + 1);
   let score = 0;
-  for (const t of a) {
-    const n = t ? counts.get(t) ?? 0 : 0;
-    if (n > 0) { score++; counts.set(t, n - 1); }
+  for (const text of a) {
+    const left = text ? counts.get(text) ?? 0 : 0;
+    if (left > 0) { score += 1; counts.set(text, left - 1); }
   }
   return score;
 }
 
-function matchSections<E extends { label: string }, A extends { label: string }>(
+function pairByOverlap<E extends { label: string }, A extends { label: string }>(
   expected: readonly E[], actual: readonly A[],
-  expTexts: (e: E) => string[], actTexts: (a: A) => string[],
+  expTexts: (item: E) => string[], actTexts: (item: A) => string[],
   canPair: (e: E, a: A) => boolean,
   onPair: (e: E, a: A, sameLabel: boolean) => void,
-  allowSole: boolean,
+  allowSoleFallback: boolean,
 ) {
-  const matchedE = new Set<E>();
-  const usedA = new Set<A>();
+  const matched = new Set<E>();
+  const used = new Set<A>();
   for (const sameLabel of [true, false]) {
-    const pending = expected.filter(e => !matchedE.has(e));
+    const pending = expected.filter(e => !matched.has(e));
     for (const e of pending) {
-      const cands = actual.filter(a => !usedA.has(a) && canPair(e, a) && (!sameLabel || a.label === e.label));
-      const et = expTexts(e);
+      const cands = actual.filter(a => !used.has(a) && canPair(e, a) && (!sameLabel || a.label === e.label));
+      const target = expTexts(e);
       let best: A | undefined;
       let top = sameLabel ? -1 : 0;
-      for (const c of cands) { const s = overlap(et, actTexts(c)); if (s > top) { top = s; best = c; } }
+      for (const c of cands) { const s = multisetOverlap(target, actTexts(c)); if (s > top) { top = s; best = c; } }
       if (!best && !sameLabel) {
-        best = allowSole && pending.length === 1 && cands.length === 1 ? cands[0] : (!allowSole && et.length === 0 ? cands.find(c => actTexts(c).length === 0) : undefined);
+        if (allowSoleFallback && pending.length === 1 && cands.length === 1) best = cands[0];
+        else if (!allowSoleFallback && target.length === 0) best = cands.find(c => actTexts(c).length === 0);
       }
-      if (best) { matchedE.add(e); usedA.add(best); onPair(e, best, sameLabel); }
+      if (best) { matched.add(e); used.add(best); onPair(e, best, sameLabel); }
     }
   }
-  return { matchedE, usedA };
+  return { matched, used };
 }
 
-const textsIn = (msgs: readonly Msg[], fi: number, si?: number) =>
-  msgs.filter(m => m.stack.some(r => r.fi === fi && (si === undefined || r.si === si))).map(m => m.text);
+const textsInBranch = (msgs: readonly Message[], frameIndex: number, sectionIndex?: number) =>
+  msgs.filter(m => m.branchStack.some(r => r.frameIndex === frameIndex && (sectionIndex === undefined || r.sectionIndex === sectionIndex))).map(m => m.text);
 
 export function compareMessagesToBoard(messagesText: string, boardSource: string): SequenceDesignCheckResult | null {
   if (!messagesText.trim()) return null;
@@ -153,20 +172,20 @@ export function compareMessagesToBoard(messagesText: string, boardSource: string
   let expectedMermaid: string;
   try { expectedMermaid = plainSequenceToMermaid(messagesText, { understood }); } catch { return null; }
 
-  const exp = parseStructure(expectedMermaid, understood);
+  const exp = parseStructure(expectedMermaid, classifyTypedLines(messagesText, understood));
   const act = parseStructure(boardSource);
   const rows: SequenceDesignCheckRow[] = [];
-  const addLine = (id: string, kind: SequenceDesignCheckRowKind, lineIndex: number, message: string) =>
-    rows.push({ id, kind, lineIndex, lineNumber: lineIndex + 1, tag: `Line ${lineIndex + 1}`, message });
-  const addBoard = (id: string, kind: SequenceDesignCheckRowKind, message: string) =>
-    rows.push({ id, kind, tag: 'On board', message });
+  const addLine = (kind: SequenceDesignCheckRowKind, key: string | number, lineIndex: number, message: string) =>
+    rows.push({ id: `${kind}:${key}:${lineIndex}`, kind, lineIndex, lineNumber: lineIndex + 1, tag: `Line ${lineIndex + 1}`, message });
+  const addBoard = (kind: SequenceDesignCheckRowKind, key: string | number, message: string) =>
+    rows.push({ id: `${kind}:${key}`, kind, tag: 'On board', message });
 
-  // 1. Participants
+  // 1. Participants: exact display name -> rename -> missing / extra
   const expToAct = new Map<string, string>();
   const usedP = new Set<string>();
   for (const ep of exp.participants) {
-    const hit = act.participants.find(ap => !usedP.has(ap.id) && ap.name === ep.name);
-    if (hit) { usedP.add(hit.id); expToAct.set(ep.name, hit.name); }
+    const exact = act.participants.find(ap => !usedP.has(ap.id) && ap.name === ep.name);
+    if (exact) { usedP.add(exact.id); expToAct.set(ep.name, exact.name); }
   }
   for (const ep of exp.participants) {
     if (expToAct.has(ep.name)) continue;
@@ -175,11 +194,11 @@ export function compareMessagesToBoard(messagesText: string, boardSource: string
       let top = 0;
       for (const ap of act.participants) {
         if (usedP.has(ap.id)) continue;
-        const score = exp.messages.reduce((n, em) => {
-          if (!em.text) return n;
-          const f = em.from === ep.name && act.messages.some(am => am.text === em.text && am.from === ap.name && (!expToAct.get(em.to) || am.to === expToAct.get(em.to)));
-          const t = em.to === ep.name && act.messages.some(am => am.text === em.text && am.to === ap.name && (!expToAct.get(em.from) || am.from === expToAct.get(em.from)));
-          return n + (f ? 1 : 0) + (t ? 1 : 0);
+        const score = exp.messages.reduce((acc, m) => {
+          if (!m.text) return acc;
+          const asSender = m.from === ep.name && act.messages.some(am => am.text === m.text && am.from === ap.name && (!expToAct.get(m.to) || am.to === expToAct.get(m.to)));
+          const asReceiver = m.to === ep.name && act.messages.some(am => am.text === m.text && am.to === ap.name && (!expToAct.get(m.from) || am.from === expToAct.get(m.from)));
+          return acc + (asSender ? 1 : 0) + (asReceiver ? 1 : 0);
         }, 0);
         if (score > top) { top = score; renamed = ap; }
       }
@@ -187,87 +206,110 @@ export function compareMessagesToBoard(messagesText: string, boardSource: string
     if (renamed) {
       usedP.add(renamed.id);
       expToAct.set(ep.name, renamed.name);
-      addLine(`cp:${ep.id}:${ep.line}`, 'changed-participant', ep.line, `Participant "${ep.name}" renamed to "${renamed.name}" on the board`);
+      addLine('changed-participant', ep.id, ep.lineIndex, `Participant "${ep.name}" renamed to "${renamed.name}" on the board`);
     } else {
-      addLine(`mp:${ep.id}:${ep.line}`, 'missing-participant', ep.line, `Participant "${ep.name}" is not on the board`);
+      addLine('missing-participant', ep.id, ep.lineIndex, `Participant "${ep.name}" is not on the board`);
     }
   }
-  for (const ap of act.participants) if (!usedP.has(ap.id)) addBoard(`ep:${ap.id}`, 'extra-participant', `Participant "${ap.name}" — on the board, not in your messages`);
+  for (const ap of act.participants) {
+    if (!usedP.has(ap.id)) addBoard('extra-participant', ap.id, `Participant "${ap.name}" — on the board, not in your messages`);
+  }
 
   // 2. Frames & alt/else branches
   const matchedFrame = new Map<number, number>();
-  const matchedSec = new Map<string, string>();
-  const { usedA: usedFrames } = matchSections(
-    exp.frames, act.frames, ef => textsIn(exp.messages, ef.fi), af => textsIn(act.messages, af.fi), (ef, af) => ef.type === af.type,
-    (ef, af, same) => { matchedFrame.set(ef.fi, af.fi); if (!same) addLine(`cb:${ef.fi}:0:${ef.line}`, 'changed-branch', ef.line, branchChangeMsg(ef.type, ef.label, af.label)); },
+  const matchedSection = new Map<string, string>();
+  const { used: usedFrames } = pairByOverlap(
+    exp.frames, act.frames,
+    f => textsInBranch(exp.messages, f.frameIndex), f => textsInBranch(act.messages, f.frameIndex),
+    (ef, af) => ef.frameType === af.frameType,
+    (ef, af, same) => {
+      matchedFrame.set(ef.frameIndex, af.frameIndex);
+      if (!same) addLine('changed-branch', `${ef.frameIndex}:0`, ef.lineIndex, branchChangeMessage(ef.frameType, ef.label, af.label));
+    },
     false,
   );
   for (const ef of exp.frames) {
-    const afIdx = matchedFrame.get(ef.fi);
+    const afIdx = matchedFrame.get(ef.frameIndex);
     if (afIdx === undefined) {
-      for (const s of ef.sections) addLine(`mb:${ef.fi}:${s.si}:${s.line}`, 'missing-branch', s.line, `${s.kw} branch${q(s.label)} is not on the board`);
+      for (const s of ef.sections) addLine('missing-branch', `${ef.frameIndex}:${s.sectionIndex}`, s.lineIndex, `${s.keyword} branch${quote(s.label)} is not on the board`);
       continue;
     }
     const af = act.frames[afIdx];
-    matchedSec.set(`${ef.fi}:0`, `${af.fi}:0`);
+    matchedSection.set(`${ef.frameIndex}:0`, `${af.frameIndex}:0`);
     const expElses = ef.sections.slice(1);
     const actElses = af.sections.slice(1);
-    const { matchedE, usedA } = matchSections(
-      expElses, actElses, es => textsIn(exp.messages, ef.fi, es.si), as => textsIn(act.messages, af.fi, as.si), () => true,
-      (es, as, same) => { matchedSec.set(`${ef.fi}:${es.si}`, `${af.fi}:${as.si}`); if (!same) addLine(`cb:${ef.fi}:${es.si}:${es.line}`, 'changed-branch', es.line, branchChangeMsg(es.kw, es.label, as.label)); },
+    const { matched: matchedElses, used: usedElses } = pairByOverlap(
+      expElses, actElses,
+      s => textsInBranch(exp.messages, ef.frameIndex, s.sectionIndex),
+      s => textsInBranch(act.messages, af.frameIndex, s.sectionIndex),
+      () => true,
+      (es, as, same) => {
+        matchedSection.set(`${ef.frameIndex}:${es.sectionIndex}`, `${af.frameIndex}:${as.sectionIndex}`);
+        if (!same) addLine('changed-branch', `${ef.frameIndex}:${es.sectionIndex}`, es.lineIndex, branchChangeMessage(es.keyword, es.label, as.label));
+      },
       true,
     );
-    for (const es of expElses) if (!matchedE.has(es)) addLine(`mb:${ef.fi}:${es.si}:${es.line}`, 'missing-branch', es.line, `${es.kw} branch${q(es.label)} is not on the board`);
-    for (const as of actElses) if (!usedA.has(as)) addBoard(`eb:${af.fi}:${as.si}`, 'extra-branch', `${as.kw} branch${q(as.label)} — on the board, not in your messages`);
+    for (const s of expElses) if (!matchedElses.has(s)) addLine('missing-branch', `${ef.frameIndex}:${s.sectionIndex}`, s.lineIndex, `${s.keyword} branch${quote(s.label)} is not on the board`);
+    for (const s of actElses) if (!usedElses.has(s)) addBoard('extra-branch', `${af.frameIndex}:${s.sectionIndex}`, `${s.keyword} branch${quote(s.label)} — on the board, not in your messages`);
   }
-  for (const af of act.frames) if (!usedFrames.has(af)) addBoard(`eb:${af.fi}:0`, 'extra-branch', `${af.type} branch${q(af.label)} — on the board, not in your messages`);
+  for (const af of act.frames) {
+    if (!usedFrames.has(af)) addBoard('extra-branch', `${af.frameIndex}:0`, `${af.frameType} branch${quote(af.label)} — on the board, not in your messages`);
+  }
 
-  // 3. Messages
-  const actSig = (s: readonly BranchRef[]) => s.map(r => `${r.fi}:${r.si}`).join('/');
-  const expSig = (s: readonly BranchRef[]) => {
-    const out = s.map(r => matchedSec.get(`${r.fi}:${r.si}`));
-    return out.some(v => !v) ? { sig: '', dropped: true } : { sig: out.join('/'), dropped: false };
+  // 3. Messages: exact -> arrow/branch -> text edit -> endpoint change -> missing / extra
+  const actSig = (stack: readonly BranchRef[]) => stack.map(r => `${r.frameIndex}:${r.sectionIndex}`).join('/');
+  const expSig = (stack: readonly BranchRef[]) => {
+    const mapped = stack.map(r => matchedSection.get(`${r.frameIndex}:${r.sectionIndex}`));
+    return mapped.some(v => !v) ? { sig: '', dropped: true } : { sig: mapped.join('/'), dropped: false };
   };
-  const sameEnds = (em: Msg, am: Msg) => expToAct.get(em.from) === am.from && expToAct.get(em.to) === am.to;
+  const sameEnds = (em: Message, am: Message) => expToAct.get(em.from) === am.from && expToAct.get(em.to) === am.to;
   const usedM = new Set<number>();
   const matchedM = new Set<number>();
-  const pair = (pick: (em: Msg, eb: { sig: string; dropped: boolean }) => Msg | undefined, onHit?: (em: Msg, am: Msg, eb: { sig: string; dropped: boolean }) => void) => {
+  const pairMessages = (
+    pick: (em: Message, eb: { sig: string; dropped: boolean }) => Message | undefined,
+    onMatch?: (em: Message, am: Message, eb: { sig: string; dropped: boolean }) => void,
+  ) => {
     for (const em of exp.messages) {
-      if (matchedM.has(em.i)) continue;
-      const eb = expSig(em.stack);
+      if (matchedM.has(em.index)) continue;
+      const eb = expSig(em.branchStack);
       const hit = pick(em, eb);
       if (!hit) continue;
-      usedM.add(hit.i);
-      matchedM.add(em.i);
-      onHit?.(em, hit, eb);
+      usedM.add(hit.index);
+      matchedM.add(em.index);
+      onMatch?.(em, hit, eb);
     }
   };
 
-  pair((em, eb) => act.messages.find(am => !usedM.has(am.i) && sameEnds(em, am) && am.text === em.text && am.kind === em.kind && (eb.dropped || actSig(am.stack) === eb.sig)));
-  pair(
-    em => act.messages.find(am => !usedM.has(am.i) && sameEnds(em, am) && am.text === em.text),
+  pairMessages((em, eb) => act.messages.find(am => !usedM.has(am.index) && sameEnds(em, am) && am.text === em.text && am.kind === em.kind && (eb.dropped || actSig(am.branchStack) === eb.sig)));
+  pairMessages(
+    em => act.messages.find(am => !usedM.has(am.index) && sameEnds(em, am) && am.text === em.text),
     (em, am, eb) => {
       const notes = [
         am.kind !== em.kind ? `changed from ${em.kind} to ${arrowLabel(am.kind)}` : '',
-        !eb.dropped && actSig(am.stack) !== eb.sig ? `moved from ${branchName(em.stack, exp.frames)} to ${branchName(am.stack, act.frames)}` : '',
+        !eb.dropped && actSig(am.branchStack) !== eb.sig ? `moved from ${branchDisplayName(em.branchStack, exp.frames)} to ${branchDisplayName(am.branchStack, act.frames)}` : '',
       ].filter(Boolean);
-      addLine(`cm:${em.i}:${em.line}`, 'changed-message', em.line, `${em.from} → ${em.to}${q(em.text)} ${notes.join(' and ') || 'changed on the board'}`);
+      addLine('changed-message', em.index, em.lineIndex, `${em.from} → ${em.to}${quote(em.text)} ${notes.join(' and ') || 'changed on the board'}`);
     },
   );
-  pair(
-    (em, eb) => act.messages.find(am => !usedM.has(am.i) && sameEnds(em, am) && (eb.dropped || actSig(am.stack) === eb.sig)),
-    (em, am) => addLine(`cm:${em.i}:${em.line}`, 'changed-message', em.line, `${em.from} → ${em.to} changed from "${em.text}" to "${am.text}"${am.kind !== em.kind ? ` (${em.kind} → ${arrowLabel(am.kind)})` : ''}`),
+  pairMessages(
+    (em, eb) => act.messages.find(am => !usedM.has(am.index) && sameEnds(em, am) && (eb.dropped || actSig(am.branchStack) === eb.sig)),
+    (em, am) => {
+      const arrowNote = am.kind !== em.kind ? ` (${em.kind} → ${arrowLabel(am.kind)})` : '';
+      addLine('changed-message', em.index, em.lineIndex, `${em.from} → ${em.to} changed from ${em.text ? `"${em.text}"` : '(empty)'} to ${am.text ? `"${am.text}"` : '(empty)'}${arrowNote}`);
+    },
   );
-  pair(
+  pairMessages(
     (em, eb) => {
       if (!em.text) return undefined;
-      const cands = act.messages.filter(am => !usedM.has(am.i) && am.text === em.text);
-      return cands.find(am => eb.dropped || actSig(am.stack) === eb.sig) ?? cands[0];
+      const cands = act.messages.filter(am => !usedM.has(am.index) && am.text === em.text);
+      return cands.find(am => am.kind === em.kind && (eb.dropped || actSig(am.branchStack) === eb.sig))
+        ?? cands.find(am => eb.dropped || actSig(am.branchStack) === eb.sig)
+        ?? cands[0];
     },
-    (em, am) => addLine(`cm:${em.i}:${em.line}`, 'changed-message', em.line, `Message "${em.text}" changed from ${em.from} → ${em.to} to ${am.from} → ${am.to}`),
+    (em, am) => addLine('changed-message', em.index, em.lineIndex, `Message "${em.text}" changed from ${em.from} → ${em.to} to ${am.from} → ${am.to}${am.kind !== em.kind ? ` (${em.kind} → ${arrowLabel(am.kind)})` : ''}`),
   );
-  for (const em of exp.messages) if (!matchedM.has(em.i)) addLine(`mm:${em.i}:${em.line}`, 'missing-message', em.line, `${em.from} → ${em.to}${q(em.text)} is not on the board`);
-  for (const am of act.messages) if (!usedM.has(am.i)) addBoard(`em:${am.i}`, 'extra-message', `${am.from} → ${am.to}${q(am.text)} — on the board, not in your messages`);
+  for (const em of exp.messages) if (!matchedM.has(em.index)) addLine('missing-message', em.index, em.lineIndex, `${em.from} → ${em.to}${quote(em.text)} is not on the board`);
+  for (const am of act.messages) if (!usedM.has(am.index)) addBoard('extra-message', am.index, `${am.from} → ${am.to}${quote(am.text)} — on the board, not in your messages`);
 
   rows.sort((a, b) => (a.lineIndex ?? Infinity) - (b.lineIndex ?? Infinity));
   return rows.length === 0
