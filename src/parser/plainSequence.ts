@@ -63,6 +63,53 @@ export interface PlainSequenceLine {
   warning?: string;
 }
 
+export interface PlainSequenceParticipantTrace {
+  id: string;
+  name: string;
+  role?: SequenceRole;
+  /** 0-based line index of first mention in the typed text. */
+  lineIndex: number;
+}
+
+export interface PlainSequenceBranchSectionTrace {
+  sectionIndex: number;
+  kind: 'start' | 'else';
+  keyword: string;
+  label: string;
+  lineIndex: number;
+}
+
+export interface PlainSequenceFrameTrace {
+  frameIndex: number;
+  frameType: string;
+  label: string;
+  lineIndex: number;
+  sections: PlainSequenceBranchSectionTrace[];
+}
+
+export interface PlainSequenceBranchRef {
+  frameIndex: number;
+  sectionIndex: number;
+}
+
+export interface PlainSequenceMessageTrace {
+  index: number;
+  fromId: string;
+  fromName: string;
+  toId: string;
+  toName: string;
+  kind: SequenceArrowKind;
+  text: string;
+  lineIndex: number;
+  branchStack: PlainSequenceBranchRef[];
+}
+
+export interface PlainSequenceTrace {
+  participants: PlainSequenceParticipantTrace[];
+  frames: PlainSequenceFrameTrace[];
+  messages: PlainSequenceMessageTrace[];
+}
+
 interface Actor {
   name: string;
   id: string;
@@ -213,15 +260,23 @@ export function plainSequenceToMermaid(
     title?: string;
     understood?: PlainSequenceLine[];
     stats?: { participants: number; messages: number };
+    trace?: PlainSequenceTrace;
   } = {},
 ): string {
   const understood = opts.understood;
   if (understood) understood.length = 0;
+  const trace = opts.trace;
+  if (trace) {
+    trace.participants.length = 0;
+    trace.frames.length = 0;
+    trace.messages.length = 0;
+  }
 
   const actors: Actor[] = [];
   const byName = new Map<string, Actor>();
   const usedIds = new Set<string>();
   const statements: string[] = [];
+  const openFrameStack: PlainSequenceBranchRef[] = [];
   let depth = 0;
   let messages = 0;
 
@@ -229,12 +284,13 @@ export function plainSequenceToMermaid(
     statements.push(`${'  '.repeat(Math.max(0, at))}${line}`);
   };
 
-  const mention = (name: string, role?: SequenceRole): { id: string; applied?: SequenceRole } => {
+  const mention = (name: string, role: SequenceRole | undefined, lineIndex: number): { id: string; applied?: SequenceRole } => {
     const existing = byName.get(name);
     if (existing) return { id: existing.id };
     const actor: Actor = { name, id: allocateId(name, usedIds), role };
     byName.set(name, actor);
     actors.push(actor);
+    trace?.participants.push({ id: actor.id, name: actor.name, role: actor.role, lineIndex });
     return { id: actor.id, applied: role };
   };
 
@@ -259,6 +315,7 @@ export function plainSequenceToMermaid(
         continue;
       }
       depth -= 1;
+      openFrameStack.pop();
       push('end');
       understood?.push({ lineIndex, summary: 'end' });
       continue;
@@ -274,8 +331,22 @@ export function plainSequenceToMermaid(
         fail(NO_FRAME);
         continue;
       }
-      const line = keywordLine('else', match[1]);
+      const label = match[1].trim();
+      const line = keywordLine('else', label);
       push(line, depth - 1);
+      if (trace && openFrameStack.length > 0) {
+        const top = openFrameStack[openFrameStack.length - 1];
+        const owner = trace.frames[top.frameIndex];
+        const nextSection = owner.sections.length;
+        owner.sections.push({
+          sectionIndex: nextSection,
+          kind: 'else',
+          keyword: 'else',
+          label,
+          lineIndex,
+        });
+        top.sectionIndex = nextSection;
+      }
       understood?.push({ lineIndex, summary: line });
       continue;
     }
@@ -290,8 +361,22 @@ export function plainSequenceToMermaid(
         fail(NO_FRAME);
         continue;
       }
-      const line = keywordLine('and', match[1]);
+      const label = match[1].trim();
+      const line = keywordLine('and', label);
       push(line, depth - 1);
+      if (trace && openFrameStack.length > 0) {
+        const top = openFrameStack[openFrameStack.length - 1];
+        const owner = trace.frames[top.frameIndex];
+        const nextSection = owner.sections.length;
+        owner.sections.push({
+          sectionIndex: nextSection,
+          kind: 'else',
+          keyword: 'and',
+          label,
+          lineIndex,
+        });
+        top.sectionIndex = nextSection;
+      }
       understood?.push({ lineIndex, summary: line });
       continue;
     }
@@ -309,8 +394,20 @@ export function plainSequenceToMermaid(
           : /^maybe\b/i.test(unmarked)
             ? 'opt'
             : 'par';
-      const line = keywordLine(keyword, frame[1] ?? '');
+      const label = (frame[1] ?? '').trim();
+      const line = keywordLine(keyword, label);
       push(line);
+      if (trace) {
+        const frameIndex = trace.frames.length;
+        trace.frames.push({
+          frameIndex,
+          frameType: keyword,
+          label,
+          lineIndex,
+          sections: [{ sectionIndex: 0, kind: 'start', keyword, label, lineIndex }],
+        });
+        openFrameStack.push({ frameIndex, sectionIndex: 0 });
+      }
       depth += 1;
       understood?.push({ lineIndex, summary: line });
       continue;
@@ -323,7 +420,7 @@ export function plainSequenceToMermaid(
         fail();
         continue;
       }
-      const target = mention(endpoint.name, endpoint.role);
+      const target = mention(endpoint.name, endpoint.role, lineIndex);
       push(`Note over ${target.id}: ${endpoint.text}`);
       understood?.push({
         lineIndex,
@@ -349,9 +446,20 @@ export function plainSequenceToMermaid(
       continue;
     }
 
-    const from = mention(fromName, fromRole);
-    const target = mention(to.name, to.role);
+    const from = mention(fromName, fromRole, lineIndex);
+    const target = mention(to.name, to.role, lineIndex);
     push(`${from.id}${arrowToken(kind)}${target.id}: ${to.text}`);
+    trace?.messages.push({
+      index: trace.messages.length,
+      fromId: from.id,
+      fromName,
+      toId: target.id,
+      toName: to.name,
+      kind,
+      text: to.text,
+      lineIndex,
+      branchStack: openFrameStack.map(entry => ({ ...entry })),
+    });
     messages += 1;
     understood?.push({
       lineIndex,
