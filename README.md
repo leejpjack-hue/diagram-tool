@@ -1,8 +1,10 @@
 # DiagramTool
 
-Local-first text-to-diagram workspace for **architecture**, **flow**, **sequence**, and **Gantt**. Write a small native DSL, paste Mermaid, or open a draw.io file — the canvas updates in the browser. Boards stay on this device (IndexedDB workspace, optional File → Open / Save).
+DiagramTool is a local-first text-to-diagram workspace for architecture, flow, sequence, and Gantt.
 
-**Live demo:** [https://diagram-tool.teqcon.uk/](https://diagram-tool.teqcon.uk/) (marketing) · [workspace](https://diagram-tool.teqcon.uk/app/)
+It is for people who want to write or paste a small diagram source and see the canvas update, including AI-written workflows that a person needs to read.
+
+**Try it:** open the live demo at [https://diagram-tool.teqcon.uk/](https://diagram-tool.teqcon.uk/) or the [workspace](https://diagram-tool.teqcon.uk/app/), or run `npm install` and `npm run dev`.
 
 This is a Vite + React + TypeScript app.
 
