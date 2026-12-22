@@ -1,9 +1,7 @@
 import { useMemo, useState } from 'react';
 import { compareMessagesToBoard } from '../../parser/sequenceDesignCheck';
 
-// DT-SEQ-CHECK-09: local, read-only comparison between Type messages and the
-// live Sequence board. Clicking a line-linked row focuses that typed line
-// without changing the typed messages or the board source.
+// DT-SEQ-CHECK-09: local, read-only Design check for Sequence Type messages.
 export function SequenceDesignCheck({
   messagesText,
   boardSource,
@@ -14,19 +12,13 @@ export function SequenceDesignCheck({
   onFocusLine: (lineIndex: number) => void;
 }) {
   const [open, setOpen] = useState(true);
-  const result = useMemo(
-    () => compareMessagesToBoard(messagesText, boardSource),
-    [messagesText, boardSource],
-  );
-
+  const result = useMemo(() => compareMessagesToBoard(messagesText, boardSource), [messagesText, boardSource]);
   if (!result) return null;
 
+  const rowClass = 'flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded px-1.5 py-1 text-left text-[11px]';
+
   return (
-    <div
-      data-testid="design-check"
-      data-check-mode="sequence"
-      className="mt-2 min-w-0 rounded border border-slate-200 bg-white/80 px-2 py-1.5"
-    >
+    <div data-testid="design-check" data-check-mode="sequence" className="mt-2 min-w-0 rounded border border-slate-200 bg-white/80 px-2 py-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {result.rows.length > 0 ? (
           <button
@@ -34,7 +26,7 @@ export function SequenceDesignCheck({
             data-testid="design-check-toggle"
             aria-expanded={open}
             aria-controls="sequence-design-check-list"
-            onClick={() => setOpen(prev => !prev)}
+            onClick={() => setOpen(v => !v)}
             className="text-[11px] font-semibold text-indigo-700"
           >
             {open ? '▾' : '▸'} Design check
@@ -42,27 +34,25 @@ export function SequenceDesignCheck({
         ) : (
           <span className="text-[11px] font-semibold text-slate-700">Design check</span>
         )}
-        <p
-          data-testid="design-check-status"
-          aria-live="polite"
-          className={`text-[11px] font-medium ${result.matches ? 'text-emerald-700' : 'text-amber-800'}`}
-        >
+        <p data-testid="design-check-status" aria-live="polite" className={`text-[11px] font-medium ${result.matches ? 'text-emerald-700' : 'text-amber-800'}`}>
           {result.summary}
         </p>
       </div>
       {open && result.rows.length > 0 && (
-        <ul
-          id="sequence-design-check-list"
-          data-testid="design-check-list"
-          aria-label="Design check"
-          className="mt-1 space-y-1"
-        >
+        <ul id="sequence-design-check-list" data-testid="design-check-list" aria-label="Design check" className="mt-1 space-y-1">
           {result.rows.map(row => {
-            const rowClass =
-              'flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded px-1.5 py-1 text-left text-[11px]';
-            if (row.lineIndex !== undefined) {
-              return (
-                <li key={row.id} className="flex min-w-0 items-start gap-1">
+            const linked = row.lineIndex !== undefined;
+            const body = (
+              <>
+                <span className={`shrink-0 rounded border px-1.5 py-0.5 font-semibold ${linked ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-slate-200 bg-slate-50 text-slate-600'}`}>
+                  {row.tag}
+                </span>
+                <span className="min-w-0 break-words">{row.message}</span>
+              </>
+            );
+            return (
+              <li key={row.id} className="flex min-w-0 items-start gap-1">
+                {linked ? (
                   <button
                     type="button"
                     data-testid="design-check-row"
@@ -71,26 +61,13 @@ export function SequenceDesignCheck({
                     onClick={() => onFocusLine(row.lineIndex!)}
                     className={`${rowClass} text-amber-900 hover:bg-amber-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600`}
                   >
-                    <span className="shrink-0 rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800">
-                      {row.tag}
-                    </span>
-                    <span className="min-w-0 break-words">{row.message}</span>
+                    {body}
                   </button>
-                </li>
-              );
-            }
-            return (
-              <li key={row.id} className="flex min-w-0 items-start gap-1">
-                <div
-                  data-testid="design-check-row"
-                  data-check-kind={row.kind}
-                  className={`${rowClass} text-slate-700`}
-                >
-                  <span className="shrink-0 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-semibold text-slate-600">
-                    {row.tag}
-                  </span>
-                  <span className="min-w-0 break-words">{row.message}</span>
-                </div>
+                ) : (
+                  <div data-testid="design-check-row" data-check-kind={row.kind} className={`${rowClass} text-slate-700`}>
+                    {body}
+                  </div>
+                )}
               </li>
             );
           })}
