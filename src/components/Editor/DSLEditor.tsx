@@ -16,6 +16,7 @@ import { ReadabilityCheck } from './ReadabilityCheck';
 import type { FlowReadabilityProblem } from '../../utils/flowReadability';
 import { TypePartsPreview } from './TypePartsPreview';
 import { TypeMessagesPreview } from './TypeMessagesPreview';
+import { SequenceDesignCheck } from './SequenceDesignCheck';
 import { TypeTasksPreview } from './TypeTasksPreview';
 import { flowStepList, type FlowStep } from '../../parser/flowToPlainSteps';
 import { architectureWalkSequence } from '../../parser/architectureWalk';
@@ -88,6 +89,14 @@ export function DSLEditor() {
   const [messagesText, setMessagesText] = useState('');
   const [messagesHandwritten, setMessagesHandwritten] = useState(false);
   const [messagesError, setMessagesError] = useState<string | null>(null);
+  // DT-SEQ-CHECK-09: messages snapshot compared against the live Sequence board.
+  const [designCheckMessages, setDesignCheckMessages] = useState<string | null>(null);
+  useEffect(() => useDiagramStore.subscribe((state, prev) => {
+    if (prev.diagramMode === 'sequence' && state.diagramMode !== 'sequence') {
+      setShowMessages(false);
+      setDesignCheckMessages(null);
+    }
+  }), []);
   const messagesInputRef = useRef<HTMLTextAreaElement | null>(null);
   // DT-GANTT-02: "Type tasks" is the Gantt twin of Type steps.
   const [showTasks, setShowTasks] = useState(false);
@@ -595,9 +604,11 @@ end`;
       if (loaded == null) {
         setMessagesText('');
         setMessagesHandwritten(true);
+        setDesignCheckMessages(null);
       } else {
         setMessagesText(loaded);
         setMessagesHandwritten(false);
+        setDesignCheckMessages(loaded);
       }
       return next;
     });
@@ -620,6 +631,7 @@ end`;
       setMessagesError(null);
       setShowMessages(true);
       setMessagesHandwritten(false);
+      setDesignCheckMessages(messagesText);
       applySource(mermaid);
       toast.success(typeMessagesSuccessMessage(stats.participants, stats.messages));
     } catch (err) {
@@ -1378,9 +1390,11 @@ Go live — milestone after Review`;
             data-testid="type-messages-input"
             value={messagesText}
             onChange={e => {
-              setMessagesText(e.target.value);
+              const next = e.target.value;
+              setMessagesText(next);
               setMessagesError(null);
-              if (e.target.value.trim()) setMessagesHandwritten(false);
+              if (next.trim()) setMessagesHandwritten(false);
+              setDesignCheckMessages(prev => (prev !== null ? (next.trim() ? next : null) : null));
             }}
             placeholder={MESSAGES_PLACEHOLDER}
             rows={4}
@@ -1401,7 +1415,7 @@ Go live — milestone after Review`;
             </p>
           )}
           <TypeMessagesPreview text={messagesText} onFocusLine={focusMessagesLine} />
-          <div className="mt-2 flex items-center gap-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <button
               type="button"
               data-testid="build-messages"
@@ -1412,6 +1426,14 @@ Go live — milestone after Review`;
             </button>
             <span className="text-[11px] text-slate-500">Parsed locally — nothing leaves this device.</span>
           </div>
+          {/* DT-SEQ-CHECK-09: local read-only comparison between Type messages and the board. */}
+          {designCheckMessages !== null && (
+            <SequenceDesignCheck
+              messagesText={designCheckMessages}
+              boardSource={dslText}
+              onFocusLine={focusMessagesLine}
+            />
+          )}
         </div>
       )}
 
