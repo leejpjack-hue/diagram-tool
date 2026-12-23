@@ -24,6 +24,8 @@ import { sequenceSourceCanWalk } from '../Sequence/sequenceWalk';
 import { plainStepsFromBoardSource, applyLoadedPlainSteps, flowSourceForPlainLabelEdits, flowSourceFromTypedSteps, sourceMatchesRoleLanes, stepsMatchingBoard, typedFlowTitle } from '../../parser/boardToPlainSteps';
 import { applyTypedLineCorrection, formatCorrectionChange, suggestCorrectionLine, type CorrectionChange } from '../../parser/typedCorrection';
 import type { DesignCheckRow } from '../../parser/designCheck';
+import type { SequenceDesignCheckRow, SequenceDesignCheckRowKind } from '../../parser/sequenceDesignCheck';
+import { applySequenceLineCorrection, suggestSequenceCorrectionLine, type SequenceCorrectionChange } from '../../parser/sequenceCorrection';
 import { insertRolePrefix, type RolePrefixRole } from '../../parser/insertRolePrefix';
 import { nextShowStepsAfterBuild, statsFromPlainStepsDsl, buildFromStepsSuccessMessage } from './buildFromStepsPanel';
 import { AI_PROMPT_TEXT } from './aiPrompt';
@@ -89,12 +91,23 @@ export function DSLEditor() {
   const [messagesText, setMessagesText] = useState('');
   const [messagesHandwritten, setMessagesHandwritten] = useState(false);
   const [messagesError, setMessagesError] = useState<string | null>(null);
-  // DT-SEQ-CHECK-09: messages snapshot compared against the live Sequence board.
+  // DT-SEQ-CHECK-09 + DT-SEQ-FIX-10: Sequence Design check + Fix as text state.
   const [designCheckMessages, setDesignCheckMessages] = useState<string | null>(null);
-  useEffect(() => useDiagramStore.subscribe((state, prev) => {
-    if (prev.diagramMode === 'sequence' && state.diagramMode !== 'sequence') {
-      setShowMessages(false);
-      setDesignCheckMessages(null);
+  const [seqCorrectionDraft, setSeqCorrectionDraft] = useState<{ lineIndex: number; text: string; rowKind: SequenceDesignCheckRowKind } | null>(null);
+  const [seqCorrectionChanges, setSeqCorrectionChanges] = useState<SequenceCorrectionChange[] | null>(null);
+  const seqAppliedDsl = useRef<string | null>(null);
+  const seqMsgsByDsl = useRef<Map<string, string>>(new Map());
+  useEffect(() => useDiagramStore.subscribe((s, p) => {
+    if (p.diagramMode === 'sequence' && s.diagramMode !== 'sequence') {
+      setShowMessages(false); setDesignCheckMessages(null); setSeqCorrectionDraft(null); setSeqCorrectionChanges(null); seqAppliedDsl.current = null; return;
+    }
+    if (s.diagramMode !== 'sequence') return;
+    if (s.historyRestoreNonce !== p.historyRestoreNonce) {
+      seqAppliedDsl.current = null; setSeqCorrectionDraft(null); setSeqCorrectionChanges(null);
+      const restored = seqMsgsByDsl.current.get(s.dslText) ?? plainMessagesFromBoardSource(s.dslText);
+      if (restored !== null) { setMessagesText(restored); setDesignCheckMessages(c => (c !== null ? restored : c)); }
+    } else if (s.dslText !== p.dslText && s.dslText !== seqAppliedDsl.current) {
+      seqAppliedDsl.current = null; setSeqCorrectionChanges(null);
     }
   }), []);
   const messagesInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -599,6 +612,8 @@ end`;
     setShowMessages(open => {
       const next = !open;
       setMessagesError(null);
+      setSeqCorrectionDraft(null);
+      setSeqCorrectionChanges(null);
       if (!next) return next;
       const loaded = plainMessagesFromBoardSource(useDiagramStore.getState().dslText);
       if (loaded == null) {
@@ -631,6 +646,8 @@ end`;
       setMessagesError(null);
       setShowMessages(true);
       setMessagesHandwritten(false);
+      setSeqCorrectionDraft(null);
+      setSeqCorrectionChanges(null);
       setDesignCheckMessages(messagesText);
       applySource(mermaid);
       toast.success(typeMessagesSuccessMessage(stats.participants, stats.messages));
@@ -699,6 +716,41 @@ Go live — milestone after Review`;
     input.focus();
     input.setSelectionRange(range.start, range.end);
   }, [messagesText]);
+
+  // DT-SEQ-FIX-10: select flagged Sequence line and prefill Suggested line (writes only on Apply).
+  const beginSeqFixAsText = useCallback((row: SequenceDesignCheckRow) => {
+    if (row.lineIndex === undefined) return;
+    const suggestion = suggestSequenceCorrectionLine(designCheckMessages ?? messagesText, row.lineIndex);
+    if (suggestion === null) return;
+    focusMessagesLine(row.lineIndex);
+    setSeqCorrectionDraft({ lineIndex: row.lineIndex, text: suggestion, rowKind: row.kind });
+  }, [designCheckMessages, messagesText, focusMessagesLine]);
+
+  const applySeqFixAsText = useCallback(() => {
+    if (!seqCorrectionDraft || isReadOnlyShared) return;
+    const baseline = designCheckMessages ?? messagesText;
+    const current = useDiagramStore.getState().dslText;
+    const result = applySequenceLineCorrection({
+      dsl: current, messagesText: baseline,
+      lineIndex: seqCorrectionDraft.lineIndex, nextLine: seqCorrectionDraft.text, rowKind: seqCorrectionDraft.rowKind,
+    });
+    const applied = result ? applyBoardSource(result.dsl, 'sequence') : null;
+    if (!result || !applied?.ok) {
+      toast.error('That line could not be applied on its own. The board was left unchanged.');
+      return;
+    }
+    if (seqMsgsByDsl.current.size > 40) seqMsgsByDsl.current.clear();
+    seqMsgsByDsl.current.set(current, baseline);
+    seqMsgsByDsl.current.set(result.dsl, result.messagesText);
+    seqAppliedDsl.current = result.dsl;
+    setMessagesText(result.messagesText);
+    setDesignCheckMessages(result.messagesText);
+    setSeqCorrectionChanges(result.changes);
+    setSeqCorrectionDraft(null);
+    setDslText(result.dsl);
+    setError(null);
+    setSourceWarning(applied.warnings.length > 0 ? applied.warnings.join('\n') : null);
+  }, [seqCorrectionDraft, isReadOnlyShared, designCheckMessages, messagesText, toast, setDslText, setError, setSourceWarning]);
 
   // DT-AI-07: fill Type steps from the live board (same serializer as Copy; no clipboard).
   const loadSteps = useCallback(() => {
@@ -1393,6 +1445,8 @@ Go live — milestone after Review`;
               const next = e.target.value;
               setMessagesText(next);
               setMessagesError(null);
+              setSeqCorrectionDraft(null);
+              setSeqCorrectionChanges(null);
               if (next.trim()) setMessagesHandwritten(false);
               setDesignCheckMessages(prev => (prev !== null ? (next.trim() ? next : null) : null));
             }}
@@ -1426,12 +1480,18 @@ Go live — milestone after Review`;
             </button>
             <span className="text-[11px] text-slate-500">Parsed locally — nothing leaves this device.</span>
           </div>
-          {/* DT-SEQ-CHECK-09: local read-only comparison between Type messages and the board. */}
+          {/* DT-SEQ-CHECK-09 + DT-SEQ-FIX-10: local Sequence Design check, Fix as text, Changes, Copy fix request. */}
           {designCheckMessages !== null && (
             <SequenceDesignCheck
               messagesText={designCheckMessages}
               boardSource={dslText}
               onFocusLine={focusMessagesLine}
+              onFixAsText={beginSeqFixAsText}
+              correctionDraft={seqCorrectionDraft}
+              onCorrectionDraftChange={text => setSeqCorrectionDraft(prev => (prev ? { ...prev, text } : prev))}
+              onApplyCorrection={applySeqFixAsText}
+              correctionChanges={seqCorrectionChanges}
+              isReadOnlyShared={isReadOnlyShared}
             />
           )}
         </div>

@@ -26,6 +26,7 @@ export interface SequenceDesignCheckResult {
 }
 
 type ArrowKind = 'call' | 'reply' | 'async' | 'dashed-async' | 'lost';
+export type SequenceArrowStyle = ArrowKind;
 type BranchRef = { frameIndex: number; sectionIndex: number };
 type Section = { sectionIndex: number; keyword: string; label: string; lineIndex: number };
 type Frame = { frameIndex: number; frameType: string; label: string; lineIndex: number; sections: Section[] };
@@ -166,7 +167,7 @@ function pairByOverlap<E extends { label: string }, A extends { label: string }>
 const textsInBranch = (msgs: readonly Message[], frameIndex: number, sectionIndex?: number) =>
   msgs.filter(m => m.branchStack.some(r => r.frameIndex === frameIndex && (sectionIndex === undefined || r.sectionIndex === sectionIndex))).map(m => m.text);
 
-export function compareMessagesToBoard(messagesText: string, boardSource: string): SequenceDesignCheckResult | null {
+export function analyzeMessagesToBoard(messagesText: string, boardSource: string) {
   if (!messagesText.trim()) return null;
   const understood: PlainSequenceLine[] = [];
   let expectedMermaid: string;
@@ -181,11 +182,12 @@ export function compareMessagesToBoard(messagesText: string, boardSource: string
     rows.push({ id: `${kind}:${key}`, kind, tag: 'On board', message });
 
   // 1. Participants: exact display name -> rename -> missing / extra
+  const matchedParticipants = new Map<string, { id: string; name: string }>();
   const expToAct = new Map<string, string>();
   const usedP = new Set<string>();
   for (const ep of exp.participants) {
     const exact = act.participants.find(ap => !usedP.has(ap.id) && ap.name === ep.name);
-    if (exact) { usedP.add(exact.id); expToAct.set(ep.name, exact.name); }
+    if (exact) { usedP.add(exact.id); expToAct.set(ep.name, exact.name); matchedParticipants.set(ep.name, exact); }
   }
   for (const ep of exp.participants) {
     if (expToAct.has(ep.name)) continue;
@@ -206,6 +208,7 @@ export function compareMessagesToBoard(messagesText: string, boardSource: string
     if (renamed) {
       usedP.add(renamed.id);
       expToAct.set(ep.name, renamed.name);
+      matchedParticipants.set(ep.name, renamed);
       addLine('changed-participant', ep.id, ep.lineIndex, `Participant "${ep.name}" renamed to "${renamed.name}" on the board`);
     } else {
       addLine('missing-participant', ep.id, ep.lineIndex, `Participant "${ep.name}" is not on the board`);
@@ -264,7 +267,7 @@ export function compareMessagesToBoard(messagesText: string, boardSource: string
   };
   const sameEnds = (em: Message, am: Message) => expToAct.get(em.from) === am.from && expToAct.get(em.to) === am.to;
   const usedM = new Set<number>();
-  const matchedM = new Set<number>();
+  const matchedM = new Map<number, number>();
   const pairMessages = (
     pick: (em: Message, eb: { sig: string; dropped: boolean }) => Message | undefined,
     onMatch?: (em: Message, am: Message, eb: { sig: string; dropped: boolean }) => void,
@@ -275,7 +278,7 @@ export function compareMessagesToBoard(messagesText: string, boardSource: string
       const hit = pick(em, eb);
       if (!hit) continue;
       usedM.add(hit.index);
-      matchedM.add(em.index);
+      matchedM.set(em.index, hit.index);
       onMatch?.(em, hit, eb);
     }
   };
@@ -312,7 +315,12 @@ export function compareMessagesToBoard(messagesText: string, boardSource: string
   for (const am of act.messages) if (!usedM.has(am.index)) addBoard('extra-message', am.index, `${am.from} → ${am.to}${quote(am.text)} — on the board, not in your messages`);
 
   rows.sort((a, b) => (a.lineIndex ?? Infinity) - (b.lineIndex ?? Infinity));
-  return rows.length === 0
+  const result: SequenceDesignCheckResult = rows.length === 0
     ? { matches: true, summary: 'Matches your messages', rows: [] }
     : { matches: false, summary: rows.length === 1 ? '1 difference' : `${rows.length} differences`, rows };
+  return { result, expected: exp, actual: act, matchedParticipants, matchedFrames: matchedFrame, matchedSections: matchedSection, matchedMessages: matchedM };
+}
+
+export function compareMessagesToBoard(messagesText: string, boardSource: string): SequenceDesignCheckResult | null {
+  return analyzeMessagesToBoard(messagesText, boardSource)?.result ?? null;
 }
