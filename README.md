@@ -204,4 +204,4 @@ Internal sprint notes under `memory/` are historical and are not the product doc
 
 ## License
 
-MIT (as stated for this project; there is no separate `LICENSE` file in the tree today).
+MIT. See [LICENSE](LICENSE). Copyright (c) 2026 Jack Lee JP.
