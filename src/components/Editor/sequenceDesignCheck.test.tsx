@@ -90,10 +90,17 @@ describe('Sequence Design check panel (DT-SEQ-CHECK-09)', () => {
     fireEvent.click(screen.getAllByTestId('design-check-fix').find(b => b.getAttribute('data-line-index') === '0')!);
     const suggestion = screen.getByTestId('correction-suggestion') as HTMLInputElement;
     expect(suggestion.value).toBe('User asks Agent: plan my trip');
-    fireEvent.change(suggestion, { target: { value: 'User asks Agent: book a flight' } });
+
+    // Invalid suggestion leaves Type messages, board DSL, and Changes untouched.
+    fireEvent.change(suggestion, { target: { value: 'not a valid line' } });
+    fireEvent.click(screen.getByTestId('correction-apply'));
     expect(input.value).toBe(MESSAGES);
     expect(useDiagramStore.getState().dslText).toBe(drifted);
     expect(screen.queryByTestId('correction-changes')).not.toBeInTheDocument();
+
+    fireEvent.change(suggestion, { target: { value: 'User asks Agent: book a flight' } });
+    expect(input.value).toBe(MESSAGES);
+    expect(useDiagramStore.getState().dslText).toBe(drifted);
 
     fireEvent.click(screen.getByTestId('correction-apply'));
     expect(input.value.split('\n')[0]).toBe('User asks Agent: book a flight');
@@ -105,5 +112,20 @@ describe('Sequence Design check panel (DT-SEQ-CHECK-09)', () => {
     expect(input.value).toBe(MESSAGES);
     expect(useDiagramStore.getState().dslText).toBe(drifted);
     expect(screen.queryByTestId('correction-changes')).not.toBeInTheDocument();
+
+    // External board edit clears Changes; read-only shared mode disables Apply; clipboard errors report Copy failed.
+    fireEvent.click(screen.getAllByTestId('design-check-fix').find(b => b.getAttribute('data-line-index') === '0')!);
+    fireEvent.click(screen.getByTestId('correction-apply'));
+    expect(screen.getAllByTestId('correction-change')).toHaveLength(1);
+    act(() => { useDiagramStore.setState({ dslText: useDiagramStore.getState().dslText.replace('\nalt no flights\n', '\nalt sold out\n') }); });
+    expect(screen.queryByTestId('correction-changes')).not.toBeInTheDocument();
+
+    act(() => { useDiagramStore.setState({ isReadOnlyShared: true }); });
+    fireEvent.click(screen.getAllByTestId('design-check-fix')[0]);
+    expect(screen.getByTestId('correction-apply')).toBeDisabled();
+
+    writeText.mockRejectedValueOnce(new Error('denied'));
+    fireEvent.click(screen.getByTestId('design-check-copy-fix-request'));
+    await waitFor(() => expect(screen.getByTestId('design-check-copy-status')).toHaveTextContent('Copy failed'));
   });
 });

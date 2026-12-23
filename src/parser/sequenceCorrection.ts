@@ -3,222 +3,299 @@ import { renameParticipant } from '../components/Sequence/sequenceEdit';
 import { plainSequenceToMermaid, type PlainSequenceLine } from './plainSequence';
 import { analyzeMessagesToBoard, type SequenceArrowStyle, type SequenceDesignCheckRow, type SequenceDesignCheckRowKind } from './sequenceDesignCheck';
 
-type Analysis = NonNullable<ReturnType<typeof analyzeMessagesToBoard>>;
+type BoardAnalysis = NonNullable<ReturnType<typeof analyzeMessagesToBoard>>;
+
 export const SEQUENCE_FIX_REQUEST_FORMAT_LOCK = 'Reply in Type messages, not Mermaid or JSON.';
 
+/** Short plain-text fix request listing only the flagged Sequence Design check rows. */
 export function formatSequenceFixRequest(rows: readonly SequenceDesignCheckRow[], messagesText: string): string | null {
-  const body = messagesText.replace(/^\n+|\n+$/g, '');
-  if (!rows.length || !body.trim()) return null;
-  return `${SEQUENCE_FIX_REQUEST_FORMAT_LOCK} Return the full Type messages, change only the listed lines, and keep all other lines unchanged.\n\nFlagged differences:\n${rows.map(r => `- ${r.tag}: ${r.message}`).join('\n')}\n\nCurrent Type messages:\n${body}`;
+  const normalized = messagesText.replace(/^\n+|\n+$/g, '');
+  if (rows.length === 0 || !normalized.trim()) return null;
+  const listed = rows.map(row => `- ${row.tag}: ${row.message}`).join('\n');
+  return `${SEQUENCE_FIX_REQUEST_FORMAT_LOCK} Return the full Type messages, change only the listed lines, and keep all other lines unchanged.\n\nFlagged differences:\n${listed}\n\nCurrent Type messages:\n${normalized}`;
 }
 
+// DT-SEQ-FIX-10: local single-line Fix as text for Sequence Design check.
 export type SequenceCorrectionOp = 'added' | 'changed';
 export type SequenceCorrectionChange =
   | { op: SequenceCorrectionOp; target: 'participant'; label: string; beforeLabel?: string }
   | { op: SequenceCorrectionOp; target: 'branch'; keyword: string; label: string; beforeLabel?: string }
-  | { op: SequenceCorrectionOp; target: 'message'; from: string; to: string; text: string; kind: SequenceArrowStyle; beforeFrom?: string; beforeTo?: string; beforeText?: string; beforeKind?: SequenceArrowStyle };
+  | {
+      op: SequenceCorrectionOp; target: 'message'; from: string; to: string; text: string; kind: SequenceArrowStyle;
+      beforeFrom?: string; beforeTo?: string; beforeText?: string; beforeKind?: SequenceArrowStyle;
+    };
 export interface SequenceLineCorrection { messagesText: string; dsl: string; changes: SequenceCorrectionChange[]; lineIndex: number }
 
-const RESERVED = new Set('sequencediagram autonumber activate deactivate title participant actor note loop alt opt par critical break else and end'.split(' '));
-const arrowToken = (k: SequenceArrowStyle) => (k === 'reply' ? '-->>' : k === 'async' ? '-)' : '->>');
-const arrowName = (k: SequenceArrowStyle) => (k === 'dashed-async' ? 'dashed async' : k);
-const q = (t: string) => (t ? `"${t}"` : '(empty)');
-const indentOf = (s: string) => s.match(/^(\s*)/)?.[1] ?? '';
-const nonBlankEnd = (ls: string[]) => { let e = ls.length; while (e > 0 && !ls[e - 1].trim()) e--; return e; };
-const splice = (dsl: string, at: number, del: number, ...add: string[]) => { const ls = dsl.split('\n'); ls.splice(at, del, ...add); return ls.join('\n'); };
+const RESERVED_IDS = new Set('sequencediagram autonumber activate deactivate title participant actor note loop alt opt par critical break else and end'.split(' '));
+const arrowToken = (kind: SequenceArrowStyle) => (kind === 'reply' ? '-->>' : kind === 'async' ? '-)' : '->>');
+const arrowName = (kind: SequenceArrowStyle) => (kind === 'dashed-async' ? 'dashed async' : kind);
+const quote = (text: string) => (text ? `"${text}"` : '(empty)');
+const leadingIndent = (line: string) => line.match(/^(\s*)/)?.[1] ?? '';
 
-export const suggestSequenceCorrectionLine = (messagesText: string, lineIndex: number): string | null => messagesText.split('\n')[lineIndex] ?? null;
+function nonBlankEnd(lines: string[]): number {
+  let end = lines.length;
+  while (end > 0 && !lines[end - 1].trim()) end--;
+  return end;
+}
 
-export function formatSequenceCorrectionChange(c: SequenceCorrectionChange): string {
-  if (c.target === 'participant') return `${c.op} participant ${c.op === 'changed' && c.beforeLabel && c.beforeLabel !== c.label ? `"${c.beforeLabel}" → "${c.label}"` : `"${c.label}"`}`;
-  if (c.target === 'branch') {
-    const f = (l: string) => (l ? `"${l}"` : '(unlabeled)');
-    return `${c.op} ${c.keyword} branch ${c.op === 'changed' && c.beforeLabel !== undefined && c.beforeLabel !== c.label ? `${f(c.beforeLabel)} → ${f(c.label)}` : f(c.label)}`;
+function spliceLines(dsl: string, start: number, deleteCount: number, ...inserted: string[]): string {
+  const lines = dsl.split('\n');
+  lines.splice(start, deleteCount, ...inserted);
+  return lines.join('\n');
+}
+
+/** Suggest a replacement for one Type messages line without mutating anything. */
+export function suggestSequenceCorrectionLine(messagesText: string, lineIndex: number): string | null {
+  return messagesText.split('\n')[lineIndex] ?? null;
+}
+
+export function formatSequenceCorrectionChange(change: SequenceCorrectionChange): string {
+  if (change.target === 'participant') {
+    const label = change.op === 'changed' && change.beforeLabel && change.beforeLabel !== change.label
+      ? `"${change.beforeLabel}" → "${change.label}"` : `"${change.label}"`;
+    return `${change.op} participant ${label}`;
   }
-  if (c.op === 'added') return `added message ${c.from} → ${c.to} ${q(c.text)} (${arrowName(c.kind)})`;
-  const ends = (c.beforeFrom && c.beforeFrom !== c.from) || (c.beforeTo && c.beforeTo !== c.to);
+  if (change.target === 'branch') {
+    const fmt = (label: string) => (label ? `"${label}"` : '(unlabeled)');
+    const label = change.op === 'changed' && change.beforeLabel !== undefined && change.beforeLabel !== change.label
+      ? `${fmt(change.beforeLabel)} → ${fmt(change.label)}` : fmt(change.label);
+    return `${change.op} ${change.keyword} branch ${label}`;
+  }
+  if (change.op === 'added') return `added message ${change.from} → ${change.to} ${quote(change.text)} (${arrowName(change.kind)})`;
+  const endsChanged = (change.beforeFrom && change.beforeFrom !== change.from) || (change.beforeTo && change.beforeTo !== change.to);
   const parts = [
-    ends ? `${c.beforeFrom ?? c.from} → ${c.beforeTo ?? c.to} to ${c.from} → ${c.to}` : '',
-    c.beforeText !== undefined && c.beforeText !== c.text ? `${q(c.beforeText)} → ${q(c.text)}` : '',
-    c.beforeKind !== undefined && c.beforeKind !== c.kind ? `${arrowName(c.beforeKind)} → ${arrowName(c.kind)}` : '',
+    endsChanged ? `${change.beforeFrom ?? change.from} → ${change.beforeTo ?? change.to} to ${change.from} → ${change.to}` : '',
+    change.beforeText !== undefined && change.beforeText !== change.text ? `${quote(change.beforeText)} → ${quote(change.text)}` : '',
+    change.beforeKind !== undefined && change.beforeKind !== change.kind ? `${arrowName(change.beforeKind)} → ${arrowName(change.kind)}` : '',
   ].filter(Boolean);
-  return parts.length ? `changed message ${ends ? q(c.text) : `${c.from} → ${c.to}`} (${parts.join(', ')})` : `changed message ${c.from} → ${c.to} ${q(c.text)}`;
+  return parts.length > 0
+    ? `changed message ${endsChanged ? quote(change.text) : `${change.from} → ${change.to}`} (${parts.join(', ')})`
+    : `changed message ${change.from} → ${change.to} ${quote(change.text)}`;
 }
 
-function updateComment(dsl: string, text: string, insert: boolean): string {
-  const ls = dsl.split('\n'), s = ls.findIndex(l => l.trim() === '%% @type-messages');
-  const e = s < 0 ? -1 : ls.findIndex((l, i) => i > s && l.trim() === '%% @type-messages-end');
-  const body = text.trim().split('\n').map(l => (l ? `%% ${l}` : '%%'));
-  if (s >= 0 && e >= 0) return [...ls.slice(0, s + 1), ...body, ...ls.slice(e)].join('\n');
-  return insert ? ['%% @type-messages', ...body, '%% @type-messages-end', ...ls].join('\n') : dsl;
+function updateTypeMessagesComment(dsl: string, nextMessagesText: string, insertIfMissing: boolean): string {
+  const lines = dsl.split('\n');
+  const start = lines.findIndex(line => line.trim() === '%% @type-messages');
+  const end = start < 0 ? -1 : lines.findIndex((line, i) => i > start && line.trim() === '%% @type-messages-end');
+  const body = nextMessagesText.trim().split('\n').map(line => (line ? `%% ${line}` : '%%'));
+  if (start >= 0 && end >= 0) return [...lines.slice(0, start + 1), ...body, ...lines.slice(end)].join('\n');
+  return insertIfMissing ? ['%% @type-messages', ...body, '%% @type-messages-end', ...lines].join('\n') : dsl;
 }
 
-type FrameLines = { indent: string; sections: Array<{ header: number; end: number }>; end: number };
+type FrameRange = { indent: string; sections: Array<{ headerLine: number; endLine: number }>; endLine: number };
 
-function locateFrames(dsl: string): FrameLines[] {
-  const ls = dsl.split('\n'), out: FrameLines[] = [], stack: Array<FrameLines | null> = [];
-  for (let i = 0; i < ls.length; i++) {
-    const t = ls[i].trim();
-    if (!t || t.startsWith('%%') || t.startsWith('#')) continue;
-    if (/^box\b/i.test(t)) stack.push(null);
-    else if (/^(loop|alt|opt|par|critical|break)\b/i.test(t)) {
-      const f: FrameLines = { indent: indentOf(ls[i]), sections: [{ header: i, end: ls.length }], end: ls.length };
-      out.push(f); stack.push(f);
-    } else if (/^(else|and)\b/i.test(t)) {
+function locateFrameLines(dsl: string): FrameRange[] {
+  const lines = dsl.split('\n');
+  const frames: FrameRange[] = [];
+  const stack: Array<FrameRange | null> = [];
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (!trimmed || trimmed.startsWith('%%') || trimmed.startsWith('#')) continue;
+    if (/^box\b/i.test(trimmed)) stack.push(null);
+    else if (/^(loop|alt|opt|par|critical|break)\b/i.test(trimmed)) {
+      const frame: FrameRange = { indent: leadingIndent(lines[i]), sections: [{ headerLine: i, endLine: lines.length }], endLine: lines.length };
+      frames.push(frame);
+      stack.push(frame);
+    } else if (/^(else|and)\b/i.test(trimmed)) {
       const top = stack[stack.length - 1];
-      if (top) { top.sections[top.sections.length - 1].end = i; top.sections.push({ header: i, end: ls.length }); }
-    } else if (/^end\b/i.test(t)) {
+      if (top) {
+        top.sections[top.sections.length - 1].endLine = i;
+        top.sections.push({ headerLine: i, endLine: lines.length });
+      }
+    } else if (/^end\b/i.test(trimmed)) {
       const top = stack.pop();
-      if (top) { top.sections[top.sections.length - 1].end = i; top.end = i; }
+      if (top) {
+        top.sections[top.sections.length - 1].endLine = i;
+        top.endLine = i;
+      }
     }
   }
-  return out;
+  return frames;
 }
 
-function allocateId(name: string, used: Set<string>): string {
-  let b = name.replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
-  if (!b || /^\d/.test(b)) b = `P_${b || 'x'}`;
-  if (RESERVED.has(b.toLowerCase())) b = `${b}_p`;
-  let id = b;
-  for (let n = 2; used.has(id); n++) id = `${b}_${n}`;
+function allocateParticipantId(name: string, used: Set<string>): string {
+  let base = name.replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
+  if (!base || /^\d/.test(base)) base = `P_${base || 'x'}`;
+  if (RESERVED_IDS.has(base.toLowerCase())) base = `${base}_p`;
+  let id = base;
+  for (let n = 2; used.has(id); n++) id = `${base}_${n}`;
   used.add(id);
   return id;
 }
 
-function insertParticipant(dsl: string, id: string, name: string): string {
-  const ls = dsl.split('\n');
-  let at = 0;
-  for (let i = 0; i < ls.length; i++) {
-    const t = ls[i].trim();
-    if (/^(?:create\s+)?(?:participant|actor)\b/i.test(t)) at = i + 1;
-    else if (at === 0 && /^(?:sequenceDiagram|title)\b/i.test(t)) at = i + 1;
+function insertParticipantDecl(dsl: string, id: string, name: string): string {
+  const lines = dsl.split('\n');
+  let insertAt = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (/^(?:create\s+)?(?:participant|actor)\b/i.test(trimmed)) insertAt = i + 1;
+    else if (insertAt === 0 && /^(?:sequenceDiagram|title)\b/i.test(trimmed)) insertAt = i + 1;
   }
-  return splice(dsl, at, 0, id === name ? `participant ${id}` : `participant ${id} as ${name}`);
+  return spliceLines(dsl, insertAt, 0, id === name ? `participant ${id}` : `participant ${id} as ${name}`);
 }
 
-function ensureParticipant(dsl: string, name: string, a: Analysis, changes: SequenceCorrectionChange[]) {
-  const hit = a.actual.participants.find(p => p.name === name) ?? a.matchedParticipants.get(name);
-  if (hit) return { dsl, id: hit.id };
-  const id = allocateId(name, new Set(a.actual.participants.map(p => p.id)));
-  a.actual.participants.push({ id, name, lineIndex: 0 });
+function ensureParticipant(dsl: string, name: string, analysis: BoardAnalysis, changes: SequenceCorrectionChange[]) {
+  const existing = analysis.actual.participants.find(p => p.name === name) ?? analysis.matchedParticipants.get(name);
+  if (existing) return { dsl, id: existing.id };
+  const id = allocateParticipantId(name, new Set(analysis.actual.participants.map(p => p.id)));
+  analysis.actual.participants.push({ id, name, lineIndex: 0 });
   changes.push({ op: 'added', target: 'participant', label: name });
-  return { dsl: insertParticipant(dsl, id, name), id };
+  return { dsl: insertParticipantDecl(dsl, id, name), id };
 }
 
-function insertionPoint(dsl: string, msg: Analysis['expected']['messages'][number], a: Analysis) {
-  const ls = dsl.split('\n'), top = msg.branchStack[msg.branchStack.length - 1];
-  const mapped = top ? a.matchedSections.get(`${top.frameIndex}:${top.sectionIndex}`) : undefined;
-  if (mapped) {
-    const [fi, si] = mapped.split(':').map(Number), fl = locateFrames(dsl)[fi];
-    if (fl?.sections[si]) return { at: fl.sections[si].end, indent: `${fl.indent}  ` };
+function findMessageInsertionPoint(dsl: string, expectedMsg: BoardAnalysis['expected']['messages'][number], analysis: BoardAnalysis) {
+  const lines = dsl.split('\n');
+  const frameLines = locateFrameLines(dsl);
+  const topBranch = expectedMsg.branchStack[expectedMsg.branchStack.length - 1];
+  const mappedSection = topBranch ? analysis.matchedSections.get(`${topBranch.frameIndex}:${topBranch.sectionIndex}`) : undefined;
+  if (mappedSection) {
+    const [frameIdx, sectionIdx] = mappedSection.split(':').map(Number);
+    const frame = frameLines[frameIdx];
+    if (frame?.sections[sectionIdx]) return { insertAt: frame.sections[sectionIdx].endLine, indent: `${frame.indent}  ` };
   }
-  const raw = messageLineIndices(dsl);
-  for (let i = msg.index - 1; i >= 0; i--) {
-    const ai = a.matchedMessages.get(i);
-    if (ai !== undefined && raw[ai] !== undefined) return { at: raw[ai] + 1, indent: indentOf(ls[raw[ai]]) };
+  const rawLines = messageLineIndices(dsl);
+  for (let i = expectedMsg.index - 1; i >= 0; i--) {
+    const actualIdx = analysis.matchedMessages.get(i);
+    if (actualIdx === undefined || rawLines[actualIdx] === undefined) continue;
+    const prevActual = analysis.actual.messages[actualIdx];
+    // Never anchor a top-level message inside a preceding frame; place it after that frame's `end`.
+    if (expectedMsg.branchStack.length === 0 && prevActual && prevActual.branchStack.length > 0) {
+      const outerFrame = frameLines[prevActual.branchStack[0].frameIndex];
+      if (outerFrame) return { insertAt: outerFrame.endLine + 1, indent: '' };
+      continue;
+    }
+    return { insertAt: rawLines[actualIdx] + 1, indent: leadingIndent(lines[rawLines[actualIdx]]) };
   }
-  return { at: nonBlankEnd(ls), indent: '' };
+  return { insertAt: nonBlankEnd(lines), indent: '' };
 }
 
-const findElseAt = (frames: Analysis['expected']['frames'], line: number) =>
-  frames.flatMap(f => f.sections.slice(1).filter(s => s.lineIndex === line).map(s => ({ frame: f, section: s })))[0];
+function findElseSectionAt(frames: BoardAnalysis['expected']['frames'], lineIndex: number) {
+  for (const frame of frames) {
+    const section = frame.sections.slice(1).find(sec => sec.lineIndex === lineIndex);
+    if (section) return { frame, section };
+  }
+  return undefined;
+}
 
 export function applySequenceLineCorrection(input: {
-  dsl: string; messagesText: string; lineIndex: number; nextLine: string; rowKind?: SequenceDesignCheckRowKind;
+  dsl: string; messagesText: string; lineIndex: number; nextLine: string;
+  rowKind?: SequenceDesignCheckRowKind; rowId?: string;
 }): SequenceLineCorrection | null {
   if (/[\r\n]/.test(input.nextLine) || !input.nextLine.trim()) return null;
-  const orig = input.messagesText.split('\n');
-  if (input.lineIndex < 0 || input.lineIndex >= orig.length) return null;
-  const nextText = orig.map((l, i) => (i === input.lineIndex ? input.nextLine : l)).join('\n');
+  const originalLines = input.messagesText.split('\n');
+  if (input.lineIndex < 0 || input.lineIndex >= originalLines.length) return null;
+  const nextMessagesText = originalLines.map((line, i) => (i === input.lineIndex ? input.nextLine : line)).join('\n');
 
   const understood: PlainSequenceLine[] = [];
-  try { plainSequenceToMermaid(nextText, { understood }); } catch { return null; }
-  const entry = understood.find(u => u.lineIndex === input.lineIndex);
-  if (!entry || entry.warning) return null;
+  try { plainSequenceToMermaid(nextMessagesText, { understood }); } catch { return null; }
+  const parsedLine = understood.find(u => u.lineIndex === input.lineIndex);
+  if (!parsedLine || parsedLine.warning) return null;
 
   const before = analyzeMessagesToBoard(input.messagesText, input.dsl);
-  const after = analyzeMessagesToBoard(nextText, input.dsl);
+  const after = analyzeMessagesToBoard(nextMessagesText, input.dsl);
   if (!before || !after) return null;
 
-  let dsl = input.dsl;
-  const changes: SequenceCorrectionChange[] = [], kind = input.rowKind;
+  let nextDsl = input.dsl;
+  const changes: SequenceCorrectionChange[] = [];
+  const kind = input.rowKind;
 
+  // 1. Participant fix (targeted by rowId when one line introduces two participants)
   if (kind === 'changed-participant' || kind === 'missing-participant') {
-    const bps = before.expected.participants.filter(p => p.lineIndex === input.lineIndex);
-    const aps = after.expected.participants.filter(p => p.lineIndex === input.lineIndex);
-    for (let i = 0; i < Math.max(bps.length, aps.length); i++) {
-      const bp = bps[i], ap = aps[i] ?? bp;
-      if (!ap) continue;
-      const act = bp ? before.matchedParticipants.get(bp.name) : undefined;
-      if (kind === 'changed-participant' && act) {
-        if (act.name !== ap.name) { dsl = renameParticipant(dsl, act.id, ap.name); changes.push({ op: 'changed', target: 'participant', label: ap.name, beforeLabel: act.name }); }
-        else if (bp && bp.name !== ap.name) changes.push({ op: 'changed', target: 'participant', label: ap.name, beforeLabel: bp.name });
-      } else if (kind === 'missing-participant' && !act && !before.actual.participants.some(p => p.name === ap.name)) {
-        dsl = insertParticipant(dsl, allocateId(ap.name, new Set(before.actual.participants.map(p => p.id))), ap.name);
-        changes.push({ op: 'added', target: 'participant', label: ap.name });
+    const targetId = input.rowId?.startsWith(`${kind}:`) ? input.rowId.slice(kind.length + 1) : undefined;
+    const beforeParts = before.expected.participants.filter(p => p.lineIndex === input.lineIndex);
+    const afterParts = after.expected.participants.filter(p => p.lineIndex === input.lineIndex);
+    for (let i = 0; i < Math.max(beforeParts.length, afterParts.length); i++) {
+      const beforePart = beforeParts[i];
+      const afterPart = afterParts[i] ?? beforePart;
+      if (!afterPart || (targetId && beforePart && beforePart.id !== targetId)) continue;
+      const actualMatch = beforePart ? before.matchedParticipants.get(beforePart.name) : undefined;
+      if (kind === 'changed-participant' && actualMatch) {
+        if (actualMatch.name !== afterPart.name) {
+          nextDsl = renameParticipant(nextDsl, actualMatch.id, afterPart.name);
+          changes.push({ op: 'changed', target: 'participant', label: afterPart.name, beforeLabel: actualMatch.name });
+        } else if (beforePart && beforePart.name !== afterPart.name) {
+          changes.push({ op: 'changed', target: 'participant', label: afterPart.name, beforeLabel: beforePart.name });
+        }
+      } else if (kind === 'missing-participant' && !actualMatch && !before.actual.participants.some(p => p.name === afterPart.name)) {
+        const id = allocateParticipantId(afterPart.name, new Set(before.actual.participants.map(p => p.id)));
+        nextDsl = insertParticipantDecl(nextDsl, id, afterPart.name);
+        changes.push({ op: 'added', target: 'participant', label: afterPart.name });
       }
     }
   }
 
-  const expF = after.expected.frames.find(f => f.lineIndex === input.lineIndex);
-  const expE = findElseAt(after.expected.frames, input.lineIndex);
-  if ((kind === 'changed-branch' || kind === 'missing-branch' || !kind) && (expF || expE)) {
-    const fls = locateFrames(dsl), kw = expF ? expF.frameType : expE!.section.keyword;
-    const label = expF ? expF.label : expE!.section.label, hdr = label ? `${kw} ${label}` : kw;
-    const bf = expF ? before.expected.frames.find(f => f.lineIndex === input.lineIndex) : undefined;
-    const be = expE ? findElseAt(before.expected.frames, input.lineIndex) : undefined;
-    const mapped = expF
-      ? (bf && before.matchedFrames.has(bf.frameIndex) ? [before.matchedFrames.get(bf.frameIndex)!, 0] : null)
-      : (be && before.matchedSections.has(`${be.frame.frameIndex}:${be.section.sectionIndex}`)
-          ? before.matchedSections.get(`${be.frame.frameIndex}:${be.section.sectionIndex}`)!.split(':').map(Number) : null);
-    if (mapped && fls[mapped[0]]?.sections[mapped[1]]) {
-      const [fi, si] = mapped, actLabel = before.actual.frames[fi]?.sections[si]?.label ?? before.actual.frames[fi]?.label ?? '';
-      dsl = splice(dsl, fls[fi].sections[si].header, 1, `${fls[fi].indent}${hdr}`);
-      changes.push({ op: 'changed', target: 'branch', keyword: kw, label, beforeLabel: actLabel !== label ? actLabel : (bf?.label ?? be?.section.label) });
-    } else if (expF) {
-      dsl = splice(dsl, nonBlankEnd(dsl.split('\n')), 0, hdr, 'end');
-      changes.push({ op: 'added', target: 'branch', keyword: kw, label });
+  // 2. Branch fix (frame start or else/and divider)
+  const expectedFrame = after.expected.frames.find(f => f.lineIndex === input.lineIndex);
+  const expectedElse = findElseSectionAt(after.expected.frames, input.lineIndex);
+  if ((kind === 'changed-branch' || kind === 'missing-branch' || !kind) && (expectedFrame || expectedElse)) {
+    const frameLines = locateFrameLines(nextDsl);
+    const keyword = expectedFrame ? expectedFrame.frameType : expectedElse!.section.keyword;
+    const label = expectedFrame ? expectedFrame.label : expectedElse!.section.label;
+    const header = label ? `${keyword} ${label}` : keyword;
+    const beforeFrame = expectedFrame ? before.expected.frames.find(f => f.lineIndex === input.lineIndex) : undefined;
+    const beforeElse = expectedElse ? findElseSectionAt(before.expected.frames, input.lineIndex) : undefined;
+    const mappedSection = expectedFrame
+      ? (beforeFrame && before.matchedFrames.has(beforeFrame.frameIndex) ? [before.matchedFrames.get(beforeFrame.frameIndex)!, 0] : null)
+      : (beforeElse && before.matchedSections.has(`${beforeElse.frame.frameIndex}:${beforeElse.section.sectionIndex}`)
+          ? before.matchedSections.get(`${beforeElse.frame.frameIndex}:${beforeElse.section.sectionIndex}`)!.split(':').map(Number) : null);
+
+    if (mappedSection && frameLines[mappedSection[0]]?.sections[mappedSection[1]]) {
+      const [frameIdx, sectionIdx] = mappedSection;
+      const actualLabel = before.actual.frames[frameIdx]?.sections[sectionIdx]?.label ?? before.actual.frames[frameIdx]?.label ?? '';
+      nextDsl = spliceLines(nextDsl, frameLines[frameIdx].sections[sectionIdx].headerLine, 1, `${frameLines[frameIdx].indent}${header}`);
+      changes.push({ op: 'changed', target: 'branch', keyword, label, beforeLabel: actualLabel !== label ? actualLabel : (beforeFrame?.label ?? beforeElse?.section.label) });
+    } else if (expectedFrame) {
+      nextDsl = spliceLines(nextDsl, nonBlankEnd(nextDsl.split('\n')), 0, header, 'end');
+      changes.push({ op: 'added', target: 'branch', keyword, label });
     } else {
-      const fl = be && before.matchedFrames.has(be.frame.frameIndex) ? fls[before.matchedFrames.get(be.frame.frameIndex)!] : undefined;
-      if (!fl) return null;
-      dsl = splice(dsl, fl.end, 0, `${fl.indent}${hdr}`);
-      changes.push({ op: 'added', target: 'branch', keyword: kw, label });
+      const ownerFrame = beforeElse && before.matchedFrames.has(beforeElse.frame.frameIndex) ? frameLines[before.matchedFrames.get(beforeElse.frame.frameIndex)!] : undefined;
+      if (!ownerFrame) return null;
+      nextDsl = spliceLines(nextDsl, ownerFrame.endLine, 0, `${ownerFrame.indent}${header}`);
+      changes.push({ op: 'added', target: 'branch', keyword, label });
     }
   }
 
-  const expM = after.expected.messages.find(m => m.lineIndex === input.lineIndex);
-  if (expM && !kind?.endsWith('-participant') && !kind?.endsWith('-branch')) {
-    const bM = before.expected.messages.find(m => m.lineIndex === input.lineIndex);
-    const ai = bM !== undefined ? before.matchedMessages.get(bM.index) : undefined;
-    const fE = ensureParticipant(dsl, expM.from, before, changes), tE = ensureParticipant(fE.dsl, expM.to, before, changes);
-    dsl = tE.dsl;
-    const raw = messageLineIndices(dsl), body = `${fE.id}${arrowToken(expM.kind)}${tE.id}: ${expM.text}`;
-    if (ai !== undefined && raw[ai] !== undefined) {
-      const aM = before.actual.messages[ai], ri = raw[ai];
-      const moved = expM.branchStack.every(r => before.matchedSections.has(`${r.frameIndex}:${r.sectionIndex}`))
-        && expM.branchStack.map(r => before.matchedSections.get(`${r.frameIndex}:${r.sectionIndex}`)).join('/')
-          !== aM.branchStack.map(r => `${r.frameIndex}:${r.sectionIndex}`).join('/');
-      if (moved) {
-        const without = splice(dsl, ri, 1), pt = insertionPoint(without, expM, before);
-        dsl = splice(without, pt.at, 0, `${pt.indent}${body}`);
+  // 3. Message fix
+  const expectedMsg = after.expected.messages.find(m => m.lineIndex === input.lineIndex);
+  if (expectedMsg && !kind?.endsWith('-participant') && !kind?.endsWith('-branch')) {
+    const beforeMsg = before.expected.messages.find(m => m.lineIndex === input.lineIndex);
+    const actualIdx = beforeMsg !== undefined ? before.matchedMessages.get(beforeMsg.index) : undefined;
+    const fromRef = ensureParticipant(nextDsl, expectedMsg.from, before, changes);
+    const toRef = ensureParticipant(fromRef.dsl, expectedMsg.to, before, changes);
+    nextDsl = toRef.dsl;
+    const rawLines = messageLineIndices(nextDsl);
+    const body = `${fromRef.id}${arrowToken(expectedMsg.kind)}${toRef.id}: ${expectedMsg.text}`;
+
+    if (actualIdx !== undefined && rawLines[actualIdx] !== undefined) {
+      const actualMsg = before.actual.messages[actualIdx];
+      const rawLineIdx = rawLines[actualIdx];
+      const movedBranch = expectedMsg.branchStack.every(r => before.matchedSections.has(`${r.frameIndex}:${r.sectionIndex}`))
+        && expectedMsg.branchStack.map(r => before.matchedSections.get(`${r.frameIndex}:${r.sectionIndex}`)).join('/')
+          !== actualMsg.branchStack.map(r => `${r.frameIndex}:${r.sectionIndex}`).join('/');
+
+      if (movedBranch) {
+        const withoutOld = spliceLines(nextDsl, rawLineIdx, 1);
+        const point = findMessageInsertionPoint(withoutOld, expectedMsg, before);
+        nextDsl = spliceLines(withoutOld, point.insertAt, 0, `${point.indent}${body}`);
       } else {
-        dsl = splice(dsl, ri, 1, `${indentOf(dsl.split('\n')[ri])}${body}`);
+        nextDsl = spliceLines(nextDsl, rawLineIdx, 1, `${leadingIndent(nextDsl.split('\n')[rawLineIdx])}${body}`);
       }
-      const from = before.actual.participants.find(p => p.id === fE.id)?.name ?? expM.from;
-      const to = before.actual.participants.find(p => p.id === tE.id)?.name ?? expM.to;
-      const diff = aM.from !== from || aM.to !== to || aM.text !== expM.text || aM.kind !== expM.kind || moved;
-      if (diff || nextText !== input.messagesText) {
-        const s = !diff && bM ? bM : aM;
-        changes.push({ op: 'changed', target: 'message', from, to, text: expM.text, kind: expM.kind, beforeFrom: s.from, beforeTo: s.to, beforeText: s.text, beforeKind: s.kind });
+
+      const fromName = before.actual.participants.find(p => p.id === fromRef.id)?.name ?? expectedMsg.from;
+      const toName = before.actual.participants.find(p => p.id === toRef.id)?.name ?? expectedMsg.to;
+      const boardDiffers = actualMsg.from !== fromName || actualMsg.to !== toName || actualMsg.text !== expectedMsg.text || actualMsg.kind !== expectedMsg.kind || movedBranch;
+      if (boardDiffers || nextMessagesText !== input.messagesText) {
+        const prior = !boardDiffers && beforeMsg ? beforeMsg : actualMsg;
+        changes.push({ op: 'changed', target: 'message', from: fromName, to: toName, text: expectedMsg.text, kind: expectedMsg.kind, beforeFrom: prior.from, beforeTo: prior.to, beforeText: prior.text, beforeKind: prior.kind });
       }
     } else {
-      const pt = insertionPoint(dsl, expM, before);
-      dsl = splice(dsl, pt.at, 0, `${pt.indent}${body}`);
-      changes.push({ op: 'added', target: 'message', from: expM.from, to: expM.to, text: expM.text, kind: expM.kind });
+      const point = findMessageInsertionPoint(nextDsl, expectedMsg, before);
+      nextDsl = spliceLines(nextDsl, point.insertAt, 0, `${point.indent}${body}`);
+      changes.push({ op: 'added', target: 'message', from: expectedMsg.from, to: expectedMsg.to, text: expectedMsg.text, kind: expectedMsg.kind });
     }
   }
 
-  if (!changes.length) return null;
-  dsl = updateComment(dsl, nextText, dsl === input.dsl && nextText !== input.messagesText);
-  return parseSequenceSource(dsl).error === null ? { messagesText: nextText, dsl, changes, lineIndex: input.lineIndex } : null;
+  if (changes.length === 0) return null;
+  nextDsl = updateTypeMessagesComment(nextDsl, nextMessagesText, nextDsl === input.dsl && nextMessagesText !== input.messagesText);
+  return parseSequenceSource(nextDsl).error === null ? { messagesText: nextMessagesText, dsl: nextDsl, changes, lineIndex: input.lineIndex } : null;
 }
