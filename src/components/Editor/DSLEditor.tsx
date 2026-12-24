@@ -1426,12 +1426,25 @@ Go live — milestone after Review`;
             </button>
             <span className="text-[11px] text-slate-500">Parsed locally — nothing leaves this device.</span>
           </div>
-          {/* DT-SEQ-CHECK-09: local read-only comparison between Type messages and the board. */}
+          {/* DT-SEQ-CHECK-09 + DT-SEQ-FIX-10: local Sequence Design check, Fix as text, Changes, Copy fix request. */}
           {designCheckMessages !== null && (
             <SequenceDesignCheck
               messagesText={designCheckMessages}
               boardSource={dslText}
               onFocusLine={focusMessagesLine}
+              isReadOnlyShared={isReadOnlyShared}
+              onCommitFix={(nextMessages, nextDsl, warnings) => {
+                setMessagesText(nextMessages);
+                setDesignCheckMessages(nextMessages);
+                setDslText(nextDsl);
+                setError(null);
+                setSourceWarning(warnings.length > 0 ? warnings.join('\n') : null);
+              }}
+              onRestoreMessages={restored => {
+                setMessagesText(restored);
+                setDesignCheckMessages(cur => (cur !== null ? restored : cur));
+              }}
+              onFixError={msg => toast.error(msg)}
             />
           )}
         </div>

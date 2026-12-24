@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DSLEditor } from './DSLEditor';
 import { useDiagramStore } from '../../store/diagramStore';
@@ -64,5 +64,68 @@ describe('Sequence Design check panel (DT-SEQ-CHECK-09)', () => {
     expect(screen.queryByTestId('design-check')).not.toBeInTheDocument();
     act(() => { useDiagramStore.setState({ diagramMode: 'sequence', dslText: HANDWRITTEN }); });
     expect(screen.queryByTestId('type-messages-box')).not.toBeInTheDocument();
+  });
+
+  it('applies Fix as text on Apply, leaves On board rows untouched, restores prior messages on Undo, and copies fix request', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    renderSequence();
+    fireEvent.click(screen.getByTestId('toggle-type-messages'));
+    const input = screen.getByTestId('type-messages-input') as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: MESSAGES } });
+    fireEvent.click(screen.getByTestId('build-messages'));
+    expect(screen.queryByTestId('design-check-copy-fix-request')).not.toBeInTheDocument();
+
+    const drifted = useDiagramStore.getState().dslText.replace('User->>Agent: plan my trip', 'User->>Agent: book my hotel') + '\nAgent->>User: upsell offer\n';
+    act(() => { useDiagramStore.setState({ dslText: drifted }); });
+    expect(screen.getAllByTestId('design-check-row')[1].closest('li')?.querySelector('[data-testid="design-check-fix"]')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('design-check-copy-fix-request'));
+    await waitFor(() => expect(screen.getByTestId('design-check-copy-status')).toHaveTextContent('Copied fix request'));
+    const copied = writeText.mock.calls[0][0] as string;
+    expect(copied).toContain('Reply in Type messages, not Mermaid or JSON.');
+    expect(copied).toContain('- Line 1:');
+    expect(copied).toContain('- On board:');
+
+    fireEvent.click(screen.getAllByTestId('design-check-fix').find(b => b.getAttribute('data-line-index') === '0')!);
+    const suggestion = screen.getByTestId('correction-suggestion') as HTMLInputElement;
+    expect(suggestion.value).toBe('User asks Agent: plan my trip');
+
+    // Invalid suggestion leaves Type messages, board DSL, and Changes untouched.
+    fireEvent.change(suggestion, { target: { value: 'not a valid line' } });
+    fireEvent.click(screen.getByTestId('correction-apply'));
+    expect(input.value).toBe(MESSAGES);
+    expect(useDiagramStore.getState().dslText).toBe(drifted);
+    expect(screen.queryByTestId('correction-changes')).not.toBeInTheDocument();
+
+    fireEvent.change(suggestion, { target: { value: 'User asks Agent: book a flight' } });
+    expect(input.value).toBe(MESSAGES);
+    expect(useDiagramStore.getState().dslText).toBe(drifted);
+
+    fireEvent.click(screen.getByTestId('correction-apply'));
+    expect(input.value.split('\n')[0]).toBe('User asks Agent: book a flight');
+    expect(useDiagramStore.getState().dslText).toContain('User->>Agent: book a flight');
+    expect(useDiagramStore.getState().dslText).toContain('Agent->>User: upsell offer');
+    expect(screen.getAllByTestId('correction-change')).toHaveLength(1);
+
+    act(() => { useDiagramStore.getState().undo(); });
+    expect(input.value).toBe(MESSAGES);
+    expect(useDiagramStore.getState().dslText).toBe(drifted);
+    expect(screen.queryByTestId('correction-changes')).not.toBeInTheDocument();
+
+    // External board edit clears Changes; read-only shared mode disables Apply; clipboard errors report Copy failed.
+    fireEvent.click(screen.getAllByTestId('design-check-fix').find(b => b.getAttribute('data-line-index') === '0')!);
+    fireEvent.click(screen.getByTestId('correction-apply'));
+    expect(screen.getAllByTestId('correction-change')).toHaveLength(1);
+    act(() => { useDiagramStore.setState({ dslText: useDiagramStore.getState().dslText.replace('\nalt no flights\n', '\nalt sold out\n') }); });
+    expect(screen.queryByTestId('correction-changes')).not.toBeInTheDocument();
+
+    act(() => { useDiagramStore.setState({ isReadOnlyShared: true }); });
+    fireEvent.click(screen.getAllByTestId('design-check-fix')[0]);
+    expect(screen.getByTestId('correction-apply')).toBeDisabled();
+
+    writeText.mockRejectedValueOnce(new Error('denied'));
+    fireEvent.click(screen.getByTestId('design-check-copy-fix-request'));
+    await waitFor(() => expect(screen.getByTestId('design-check-copy-status')).toHaveTextContent('Copy failed'));
   });
 });
