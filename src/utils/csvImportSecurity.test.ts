@@ -14,7 +14,7 @@ describe('CSV and legacy diagram import hardening', () => {
     expect(() => parseCSV(huge)).toThrow(/too large/i);
   });
 
-  it('sanitizes service identifiers and title in csvToDSL against DSL injection', () => {
+  it('sanitizes service identifiers and title in csvToDSL deterministically without DSL injection or collisions', () => {
     const dsl = csvToDSL(
       [
         {
@@ -22,13 +22,26 @@ describe('CSV and legacy diagram import hardening', () => {
           target_service: '123-db;drop',
           protocol: 'postgresql',
         },
+        {
+          source_service: '123-db;drop',
+          target_service: 'api/v1',
+          protocol: 'http',
+        },
+        {
+          source_service: 'api:v1',
+          target_service: 'api/v1',
+          protocol: 'grpc',
+        },
       ],
       'Title\nnode Injected { }',
     );
     expect(dsl).not.toContain('note "phish"');
     expect(dsl).not.toContain('\nnode Injected');
     expect(dsl).toContain('diagram: architecture');
-    expect(dsl).toContain('database dst_1_123-db_drop');
+    expect(dsl).toContain('database svc_123-db_drop');
+    expect(dsl).toContain('connects: svc_123-db_drop');
+    expect(dsl).toContain('service api_v1 {');
+    expect(dsl).toContain('service api_v1_2 {');
   });
 
   it('rejects oversized files before reading in importCSVFile and saveManager.importFromFile', async () => {

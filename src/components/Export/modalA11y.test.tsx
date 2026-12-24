@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { ExportModal } from './ExportModal';
 import { ImportCSVModal } from '../Import/ImportCSVModal';
 import { TemplatePicker } from '../TemplatePicker/TemplatePicker';
+import { GanttExportDialog } from '../Gantt/GanttExportDialog';
 import { GanttShortcutsHelp } from '../Gantt/GanttShortcutsHelp';
+import { GanttTemplatePicker } from '../Gantt/GanttTemplatePicker';
 import { MAX_IMPORT_BYTES } from '../../utils/importSanitizer';
 
 describe('Modal dialog accessibility and Escape dismissal', () => {
@@ -33,18 +35,34 @@ describe('Modal dialog accessibility and Escape dismissal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('exposes dialog semantics and Escape dismissal on TemplatePicker and GanttShortcutsHelp', () => {
+  it('exposes dialog semantics, z-index layering, and Escape dismissal on TemplatePicker and Gantt dialogs', () => {
     const closeTpl = vi.fn();
-    render(<TemplatePicker open onClose={closeTpl} onPick={vi.fn()} />);
+    const { unmount: unmountTpl } = render(<TemplatePicker open onClose={closeTpl} onPick={vi.fn()} />);
     expect(screen.getByRole('dialog', { name: 'Template Gallery' })).toHaveAttribute('aria-modal', 'true');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(closeTpl).toHaveBeenCalledTimes(1);
+    unmountTpl();
 
     const closeHelp = vi.fn();
-    render(<GanttShortcutsHelp onClose={closeHelp} />);
+    const { unmount: unmountHelp } = render(<GanttShortcutsHelp onClose={closeHelp} />);
     expect(screen.getByRole('dialog', { name: /Keyboard Shortcuts/i })).toHaveAttribute('aria-modal', 'true');
     expect(screen.getByRole('button', { name: 'Close keyboard shortcuts' })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(closeHelp).toHaveBeenCalledTimes(1);
+    unmountHelp();
+
+    const closeExport = vi.fn();
+    const { unmount: unmountExport } = render(<GanttExportDialog isOpen onClose={closeExport} onExport={vi.fn()} />);
+    expect(screen.getByRole('dialog', { name: 'Export Gantt Chart' })).toHaveAttribute('aria-modal', 'true');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(closeExport).toHaveBeenCalledTimes(1);
+    unmountExport();
+
+    const closeGanttTpl = vi.fn();
+    render(<GanttTemplatePicker onClose={closeGanttTpl} />);
+    expect(screen.getByRole('dialog', { name: 'Task Templates' })).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByRole('button', { name: 'Close task templates' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(closeGanttTpl).toHaveBeenCalledTimes(1);
   });
 });

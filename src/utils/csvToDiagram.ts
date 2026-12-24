@@ -3,10 +3,23 @@ import type { SimpleCSVRow } from './csvParser';
 import type { ParsedDiagram, DiagramNode, Edge } from '../store/types';
 import { assertImportSize, sanitizeImportPlainText } from './importSanitizer';
 
-function sanitizeCsvDslId(raw: string, fallback: string): string {
-  const cleaned = raw.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64);
-  if (!cleaned || /^\d/.test(cleaned)) return `${fallback}_${cleaned || 'node'}`;
-  return cleaned;
+function createCsvDslIdMapper() {
+  const assigned = new Map<string, string>();
+  const used = new Set<string>();
+  return (raw: string): string => {
+    const existing = assigned.get(raw);
+    if (existing) return existing;
+    const cleaned = raw.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64);
+    const base = !cleaned ? 'service' : /^\d/.test(cleaned) ? `svc_${cleaned}` : cleaned;
+    let candidate = base;
+    let suffix = 2;
+    while (used.has(candidate)) {
+      candidate = `${base}_${suffix++}`;
+    }
+    assigned.set(raw, candidate);
+    used.add(candidate);
+    return candidate;
+  };
 }
 
 /**
@@ -168,10 +181,12 @@ export async function importCSVFile(file: File): Promise<ParsedDiagram> {
 export function csvToDSL(rows: SimpleCSVRow[], title: string = 'APM Service Map'): string {
   const nodesMap = new Map<string, { type: string; connections: string[] }>();
 
-  // Build node map with sanitized DSL identifiers so CSV values cannot inject DSL blocks.
-  rows.forEach((row, index) => {
-    const sourceId = sanitizeCsvDslId(row.source_service.trim(), `svc_${index + 1}`);
-    const targetId = sanitizeCsvDslId(row.target_service.trim(), `dst_${index + 1}`);
+  const resolveId = createCsvDslIdMapper();
+
+  // Build node map with sanitized deterministic DSL identifiers so CSV values cannot inject DSL blocks.
+  rows.forEach((row) => {
+    const sourceId = resolveId(row.source_service.trim());
+    const targetId = resolveId(row.target_service.trim());
     const protocol = row.protocol.trim().toLowerCase();
 
     // Add source node
