@@ -1,0 +1,7 @@
+{
+  "id": "shipped-example-ai-agent-loop",
+  "title": "AI Agent Loop",
+  "description": "Type a user request through planner, tool call, and verifier, with a retry and fallback branch. This is an example, not a skill-authored board.",
+  "mode": "flow",
+  "dsl": "diagram: flow\ntitle: \"AI Agent Loop\"\ndirection: TB\n\nuser_request -> planner\nplanner -> tool_call\ntool_call -> verifier\nverifier ->|\"Yes\"| return_the_result\nverifier ->|\"No\"| use_fallback\nuse_fallback -> retry\nretry ->|\"Yes\"| planner\nretry ->|\"No\"| done\n\nnode user_request {\n  label: \"User request\"\n  role: human\n}\n\nnode planner {\n  label: \"Planner\"\n  role: model\n}\n\nnode tool_call {\n  label: \"Tool call\"\n  role: tool\n}\n\nnode verifier {\n  label: \"Verifier\"\n  type: decision\n  role: check\n}\n\nnode return_the_result {\n  label: \"Return the result\"\n}\n\nnode use_fallback {\n  label: \"Use fallback\"\n}\n\nnode retry {\n  label: \"Retry\"\n  type: decision\n}\n\nnode done {\n  label: \"Done\"\n}\n"
+}

@@ -5,6 +5,7 @@ import { WORKSPACE_UNAVAILABLE_TITLE } from '../Workspace/WorkspaceStatus';
 import type { Board } from '../../utils/boardManager';
 import { clearLocalAuthoringError, rememberLocalAuthoringError } from '../../utils/localAuthoringError';
 import {
+  SHIPPED_AI_AGENT_LOOP_EXAMPLE,
   SHIPPED_DECISION_EXAMPLE,
   SHIPPED_EXAMPLE,
   shippedExampleResetPatch,
@@ -374,6 +375,82 @@ describe('Dashboard workspace recovery', () => {
       expect(mocks.update).toHaveBeenCalledWith(
         'decision-copy',
         shippedExampleResetPatch(SHIPPED_DECISION_EXAMPLE),
+      );
+    });
+    expect(notify).toHaveBeenCalledWith('success', 'Example reset');
+  });
+
+  it('lists the AI Agent Loop starter beside the existing typable examples (#203)', async () => {
+    mocks.list.mockResolvedValue([]);
+    const onCreate = vi.fn();
+    render(
+      <Dashboard onOpen={vi.fn()} onCreate={onCreate} onPublish={vi.fn()} notify={vi.fn()} />,
+    );
+
+    const linearCard = await screen.findByTestId('shipped-example-card');
+    const decisionCard = await screen.findByTestId('shipped-example-decision-card');
+    const loopCard = await screen.findByTestId('shipped-example-ai-agent-loop-card');
+    expect(linearCard).toHaveTextContent('Example: Approve a refund');
+    expect(decisionCard).toHaveTextContent('Example: Review a draft reply');
+    expect(loopCard).toHaveTextContent('AI Agent Loop');
+    expect(within(loopCard).getByTestId('shipped-example-mark')).toHaveTextContent('Example workflow');
+    expect(loopCard).toHaveTextContent('not a skill-authored board');
+    expect(screen.getByTestId('shipped-example-ai-agent-loop-reset')).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('shipped-example-ai-agent-loop-open'));
+    await waitFor(() => {
+      expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({
+        mode: 'flow',
+        title: SHIPPED_AI_AGENT_LOOP_EXAMPLE.title,
+        description: SHIPPED_AI_AGENT_LOOP_EXAMPLE.description,
+        dslText: SHIPPED_AI_AGENT_LOOP_EXAMPLE.dsl,
+        templateSourceId: SHIPPED_AI_AGENT_LOOP_EXAMPLE.id,
+      }));
+    });
+    expect(onCreate.mock.calls[0][0]).not.toHaveProperty('skillAuthored');
+  });
+
+  it('opens and resets the AI Agent Loop copy independently (#203)', async () => {
+    const loopCopy: Board = {
+      id: 'ai-agent-loop-copy',
+      title: 'AI Agent Loop',
+      description: 'edited',
+      mode: 'flow',
+      dslText: 'diagram: flow\ntitle: AI Agent Loop\n\nA -> B\n',
+      createdAt: '2026-12-24T00:00:00.000Z',
+      updatedAt: '2026-12-24T00:00:00.000Z',
+      tags: [],
+      starred: false,
+      schemaVersion: 2,
+      templateSourceId: SHIPPED_AI_AGENT_LOOP_EXAMPLE.id,
+    };
+    mocks.list.mockResolvedValue([loopCopy]);
+    const onOpen = vi.fn();
+    const onCreate = vi.fn();
+    const notify = vi.fn();
+    render(
+      <Dashboard onOpen={onOpen} onCreate={onCreate} onPublish={vi.fn()} notify={notify} />,
+    );
+
+    await screen.findByTestId('shipped-example-ai-agent-loop-card');
+    expect(screen.getByTestId('shipped-example-reset')).toBeDisabled();
+    expect(screen.getByTestId('shipped-example-decision-reset')).toBeDisabled();
+    expect(screen.getByTestId('shipped-example-ai-agent-loop-reset')).not.toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('shipped-example-ai-agent-loop-open'));
+    await waitFor(() => {
+      expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({
+        id: 'ai-agent-loop-copy',
+        templateSourceId: SHIPPED_AI_AGENT_LOOP_EXAMPLE.id,
+      }));
+    });
+    expect(onCreate).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('shipped-example-ai-agent-loop-reset'));
+    await waitFor(() => {
+      expect(mocks.update).toHaveBeenCalledWith(
+        'ai-agent-loop-copy',
+        shippedExampleResetPatch(SHIPPED_AI_AGENT_LOOP_EXAMPLE),
       );
     });
     expect(notify).toHaveBeenCalledWith('success', 'Example reset');

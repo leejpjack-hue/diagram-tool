@@ -176,6 +176,11 @@ export function DSLEditor() {
       const next = applyLoadedPlainSteps(current, payload);
       setStepsText(next.stepsText);
       setShowSteps(next.showSteps);
+      // A shipped example is already a typed board. Show Design and
+      // readability immediately so Home can open it and see both checks.
+      if (useDiagramStore.getState().typeStepsHoldUntilEdit && next.stepsText.trim()) {
+        setDesignCheckSteps(next.stepsText);
+      }
       clearTypeStepsSeed();
     });
     // stepsText intentionally omitted: applyLoadedPlainSteps overwrites it.
@@ -313,6 +318,7 @@ export function DSLEditor() {
     queueMicrotask(() => {
       if (cancelled || payload == null) return;
       setStepsText(prev => (prev === payload ? prev : payload));
+      setDesignCheckSteps(prev => (prev !== null ? payload : null));
     });
     return () => { cancelled = true; };
   }, [typeStepsFollowsCanvas, typeStepsHoldUntilEdit, showSteps, dslText, isReadOnlyShared]);
