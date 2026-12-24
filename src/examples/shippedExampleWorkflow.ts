@@ -1,9 +1,10 @@
-// #158 / #185 — shipped example workflows. The JSON files are the sealed golden
-// fixtures. Home copies each one into a local board. Edits and reset write that
-// copy. Nothing in the app writes these files back.
+// #158 / #185 / #203 — shipped example workflows. The JSON files are the sealed
+// golden fixtures. Home copies each one into a local board. Edits and reset
+// write that copy. Nothing in the app writes these files back.
 
 import rawLinear from '../../fixtures/examples/shipped-example-workflow.json' with { type: 'json' };
 import rawDecision from '../../fixtures/examples/shipped-example-decision.json' with { type: 'json' };
+import rawAiAgentLoop from '../../fixtures/examples/shipped-example-ai-agent-loop.json' with { type: 'json' };
 
 export interface ShippedExampleFixture {
   readonly id: string;
@@ -34,9 +35,11 @@ function seal(value: {
 
 export const SHIPPED_EXAMPLE: ShippedExampleFixture = seal(rawLinear);
 export const SHIPPED_DECISION_EXAMPLE: ShippedExampleFixture = seal(rawDecision);
+export const SHIPPED_AI_AGENT_LOOP_EXAMPLE: ShippedExampleFixture = seal(rawAiAgentLoop);
 export const SHIPPED_EXAMPLES: readonly ShippedExampleFixture[] = Object.freeze([
   SHIPPED_EXAMPLE,
   SHIPPED_DECISION_EXAMPLE,
+  SHIPPED_AI_AGENT_LOOP_EXAMPLE,
 ]);
 
 export function shippedExampleById(templateSourceId?: string): ShippedExampleFixture | undefined {

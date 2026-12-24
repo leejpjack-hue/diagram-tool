@@ -549,7 +549,7 @@ function HomeStart({ templates, recent, readyExampleIds, onQuickCreate, onUseTem
           <h2 className="text-base font-bold">Examples</h2>
           <span className="ml-2 text-xs text-slate-600">Shipped on Home. No skill run.</span>
         </div>
-        <div className="grid max-w-4xl gap-3 sm:grid-cols-2">
+        <div className="grid max-w-5xl gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {SHIPPED_EXAMPLES.map(example => {
             const prefix = example.id === SHIPPED_EXAMPLE.id ? 'shipped-example' : example.id;
             const ready = readyExampleIds.has(example.id);
