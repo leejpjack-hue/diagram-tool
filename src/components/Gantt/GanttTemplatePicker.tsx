@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { GANTT_TEMPLATES, applyTemplate, type GanttTemplate } from '../../data/ganttTemplates';
 import { useGanttStore } from './ganttStore';
 import type { GanttTask, Dependency } from './types';
@@ -54,18 +54,32 @@ export function GanttTemplatePicker({ onClose }: GanttTemplatePickerProps) {
     onClose();
   };
   
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg shadow-xl max-w-3xl w-full max-h-[80vh] overflow-hidden">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center overscroll-contain z-[200]" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="gantt-template-picker-title"
+        className="bg-white rounded-lg shadow-xl max-w-3xl w-full max-h-[80vh] overflow-hidden overscroll-contain"
+        onClick={e => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
           <div>
-            <h2 className="text-xl font-semibold text-gray-900">Task Templates</h2>
-            <p className="text-sm text-gray-500">Choose a template to kickstart your project</p>
+            <h2 id="gantt-template-picker-title" className="text-xl font-semibold text-gray-900">Task Templates</h2>
+            <p className="text-sm text-gray-600">Choose a template to kickstart your project</p>
           </div>
           <button
+            type="button"
+            aria-label="Close task templates"
             onClick={onClose}
-            className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+            className="p-2 hover:bg-gray-100 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
             <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -113,8 +127,9 @@ export function GanttTemplatePicker({ onClose }: GanttTemplatePickerProps) {
               {filteredTemplates.map(template => (
                 <button
                   key={template.id}
+                  type="button"
                   onClick={() => setSelectedTemplate(template)}
-                  className={`p-4 rounded-lg border-2 text-left transition-all ${
+                  className={`p-4 rounded-lg border-2 text-left transition-colors motion-reduce:transition-none ${
                     selectedTemplate?.id === template.id
                       ? 'border-blue-500 bg-blue-50'
                       : `border-gray-200 hover:border-gray-300 ${CATEGORY_COLORS[template.category]}`

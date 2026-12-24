@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { GANTT_SHORTCUTS } from '../../hooks/useGanttKeyboardShortcuts';
 
 interface GanttShortcutsHelpProps {
@@ -6,17 +6,31 @@ interface GanttShortcutsHelpProps {
 }
 
 export function GanttShortcutsHelp({ onClose }: GanttShortcutsHelpProps) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg shadow-xl max-w-md w-full">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center overscroll-contain z-[200]" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="gantt-shortcuts-title"
+        className="bg-white rounded-lg shadow-xl max-w-md w-full overscroll-contain"
+        onClick={e => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-gray-900">
+          <h2 id="gantt-shortcuts-title" className="text-lg font-semibold text-gray-900">
             ⌨️ Keyboard Shortcuts
           </h2>
           <button
+            type="button"
+            aria-label="Close keyboard shortcuts"
             onClick={onClose}
-            className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+            className="p-2 hover:bg-gray-100 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
             <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

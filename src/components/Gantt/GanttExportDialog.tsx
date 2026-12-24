@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { GanttExportOptions } from './types';
 
 interface GanttExportDialogProps {
@@ -14,6 +14,13 @@ export function GanttExportDialog({ isOpen, onClose, onExport }: GanttExportDial
     dateRange: 'current',
   });
   
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
   
   const handleExport = () => {
@@ -22,11 +29,17 @@ export function GanttExportDialog({ isOpen, onClose, onExport }: GanttExportDial
   };
   
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg shadow-xl w-96 max-w-full mx-4">
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center overscroll-contain z-[200]" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="gantt-export-title"
+        className="bg-white rounded-lg shadow-xl w-96 max-w-full mx-4 overscroll-contain"
+        onClick={e => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="px-6 py-4 border-b border-gray-200">
-          <h3 className="text-lg font-semibold text-gray-900">Export Gantt Chart</h3>
+          <h3 id="gantt-export-title" className="text-lg font-semibold text-gray-900">Export Gantt Chart</h3>
           <p className="text-sm text-gray-500 mt-1">Choose export format and options</p>
         </div>
         
@@ -181,8 +194,9 @@ interface FormatButtonProps {
 function FormatButton({ label, icon, selected, onClick }: FormatButtonProps) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`p-3 border rounded-lg text-center transition-all ${
+      className={`p-3 border rounded-lg text-center transition-colors motion-reduce:transition-none ${
         selected
           ? 'border-blue-500 bg-blue-50 text-blue-600 ring-2 ring-blue-200'
           : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'

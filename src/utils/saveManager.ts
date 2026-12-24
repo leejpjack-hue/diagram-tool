@@ -1,6 +1,8 @@
 // SaveManager - Handles diagram persistence
+import { assertImportSize, sanitizeImportPlainText } from './importSanitizer';
 
 export type SavedDiagramMode = 'architecture' | 'flow';
+const VALID_SAVED_MODES = new Set<SavedDiagramMode>(['architecture', 'flow']);
 
 export interface SavedDiagram {
   id: string;
@@ -93,28 +95,37 @@ class SaveManager {
   // Import from file
   async importFromFile(file: File): Promise<SavedDiagram> {
     return new Promise((resolve, reject) => {
+      try {
+        assertImportSize(file);
+      } catch (error) {
+        reject(error);
+        return;
+      }
       const reader = new FileReader();
 
       reader.onload = (e) => {
         try {
           const content = e.target?.result as string;
+          assertImportSize(file, content);
           const data = JSON.parse(content) as DiagramFile;
 
-          // Validate structure
-          if (!data.version || !data.diagram) {
+          // Validate structure strictly instead of spreading untrusted properties.
+          if (!data || typeof data !== 'object' || !data.version || !data.diagram || typeof data.diagram !== 'object') {
             throw new Error('Invalid diagram file format');
           }
 
-          if (!data.diagram.dslText || !data.diagram.mode) {
+          if (typeof data.diagram.dslText !== 'string' || !data.diagram.dslText.trim() || !VALID_SAVED_MODES.has(data.diagram.mode)) {
             throw new Error('Missing required diagram data');
           }
 
-          // Update timestamps
+          const now = new Date().toISOString();
           const imported: SavedDiagram = {
-            ...data.diagram,
             id: this.generateId(),
-            createdAt: data.diagram.createdAt,
-            updatedAt: new Date().toISOString(),
+            title: sanitizeImportPlainText(typeof data.diagram.title === 'string' ? data.diagram.title : '', 'Imported Diagram'),
+            dslText: data.diagram.dslText,
+            mode: data.diagram.mode,
+            createdAt: typeof data.diagram.createdAt === 'string' ? data.diagram.createdAt : now,
+            updatedAt: now,
           };
 
           resolve(imported);

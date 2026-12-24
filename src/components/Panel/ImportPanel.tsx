@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
 import { parseCSV, getCSVStats } from '../../utils/csvParser';
 import type { SimpleCSVRow } from '../../utils/csvParser';
+import { assertImportSize } from '../../utils/importSanitizer';
 
 interface ImportPanelProps {
   onImport: (rows: SimpleCSVRow[], filename: string) => void;
@@ -17,8 +18,15 @@ export function ImportPanel({ onImport }: ImportPanelProps) {
     const selectedFile = e.target.files?.[0];
     if (!selectedFile) return;
 
-    if (!selectedFile.name.endsWith('.csv')) {
+    if (!selectedFile.name.toLowerCase().endsWith('.csv')) {
       setError('That file isn\'t a CSV. Choose a .csv export.');
+      return;
+    }
+
+    try {
+      assertImportSize(selectedFile);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'That file is too large to import.');
       return;
     }
 
@@ -29,6 +37,7 @@ export function ImportPanel({ onImport }: ImportPanelProps) {
     reader.onload = (event) => {
       try {
         const content = event.target?.result as string;
+        assertImportSize(selectedFile, content);
         const parsedRows = parseCSV(content);
         const csvStats = getCSVStats(parsedRows);
 

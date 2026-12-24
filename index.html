@@ -6,17 +6,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Describe the system. Get a board you can edit, export, and present — in the browser." />
     <meta name="theme-color" content="#6366f1" />
-    <title>DiagramTool — Turn text into architecture, flow, and Gantt diagrams</title>
+    <title>DiagramTool — Turn text into architecture, flow, sequence, and Gantt diagrams</title>
     <link rel="canonical" href="https://diagram-tool.teqcon.uk/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="DiagramTool" />
-    <meta property="og:title" content="DiagramTool — Turn text into architecture, flow, and Gantt diagrams" />
-    <meta property="og:description" content="Describe the system. Get a board you can edit, export, and present — in the browser." />
+    <meta property="og:title" content="DiagramTool — Turn text into architecture, flow, sequence, and Gantt diagrams" />
+    <meta property="og:description" content="Describe the system in plain steps or DSL. Get a board you can edit, verify, export, and present in the browser." />
     <meta property="og:url" content="https://diagram-tool.teqcon.uk/" />
     <meta property="og:image" content="https://diagram-tool.teqcon.uk/og-image.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="DiagramTool — Turn text into architecture, flow, and Gantt diagrams" />
-    <meta name="twitter:description" content="Describe the system. Get a board you can edit, export, and present — in the browser." />
+    <meta name="twitter:title" content="DiagramTool — Turn text into architecture, flow, sequence, and Gantt diagrams" />
+    <meta name="twitter:description" content="Describe the system in plain steps or DSL. Get a board you can edit, verify, export, and present in the browser." />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" referrerpolicy="no-referrer">
@@ -68,28 +68,28 @@
         text-decoration: none;
       }
       .logo img { width: 32px; height: 32px; }
-      .hero { padding: 3rem 0 2rem; }
+      .hero { padding: 2.1rem 0 1.4rem; }
       h1 {
         font-family: "Plus Jakarta Sans", Inter, sans-serif;
-        font-size: clamp(2.15rem, 5.2vw, 3.6rem);
-        line-height: 1.04;
+        font-size: clamp(2.1rem, 4.9vw, 3.35rem);
+        line-height: 1.05;
         letter-spacing: -0.035em;
-        margin: 0 0 1rem;
-        max-width: 17ch;
+        margin: 0 0 0.85rem;
+        max-width: 19ch;
       }
       .subhead {
-        font-size: 1.125rem;
+        font-size: 1.0625rem;
         line-height: 1.55;
         color: var(--muted);
         max-width: 48ch;
-        margin: 0 0 1.75rem;
+        margin: 0 0 1.35rem;
       }
       .cta-row {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 1rem;
-        margin-bottom: 2.5rem;
+        margin-bottom: 1.75rem;
       }
       .btn {
         appearance: none;
@@ -178,7 +178,7 @@
         align-items: center;
         justify-content: space-between;
         gap: 0.75rem 1.5rem;
-        padding: 2rem 0 2.5rem;
+        padding: 1.25rem 0 1.75rem;
         color: var(--muted);
         font-size: 0.875rem;
       }
@@ -204,14 +204,14 @@
           <img src="/favicon.svg" alt="" width="32" height="32" />
           DiagramTool
         </a>
-        <a class="muted-link js-open-app" href="/app">Open the workspace →</a>
+        <a class="muted-link js-open-app" href="/app/">Open the workspace →</a>
       </header>
 
       <main class="hero">
-        <h1>Turn text into architecture, flow, and Gantt diagrams.</h1>
-        <p class="subhead">Describe the system in plain steps or DSL. Get a board you can edit, verify, export, and present right in the browser.</p>
+        <h1>Turn text into architecture, flow, sequence, and Gantt diagrams.</h1>
+        <p class="subhead">Describe the system in plain steps, messages, or DSL. Edit, verify, export, and present right in the browser.</p>
         <div class="cta-row">
-          <a class="btn js-open-app" href="/app">Open the app</a>
+          <a class="btn js-open-app" href="/app/">Open the app</a>
         </div>
 
         <section class="stage" aria-label="Text-to-diagram preview">
@@ -255,7 +255,7 @@ then Send the reply
       </main>
 
       <footer>
-        <span>Local-first workspace. No account required to try the editor.</span>
+        <span>Local-first editor with zero workspace analytics. No account required.</span>
         <nav class="footer-links" aria-label="Guides">
           <a href="/architecture-diagram-from-text.html">Architecture</a>
           <a href="/flowchart-from-text.html">Flowcharts</a>

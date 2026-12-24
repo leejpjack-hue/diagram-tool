@@ -1,4 +1,7 @@
 // CSV Parser for APM/OTel Data Import
+import { MAX_IMPORT_BYTES } from './importSanitizer';
+
+export const MAX_CSV_ROWS = 2000;
 
 export interface SimpleCSVRow {
   source_service: string;
@@ -91,18 +94,21 @@ function parseCSVLine(line: string): string[] {
  * Parse CSV content into rows
  */
 export function parseCSV(content: string): SimpleCSVRow[] {
+  if (content.length > MAX_IMPORT_BYTES) {
+    throw new Error('That file is too large to import.');
+  }
   const lines = content.split('\n').filter(line => line.trim());
 
   if (lines.length === 0) {
     throw new Error('CSV file is empty');
   }
+  if (lines.length - 1 > MAX_CSV_ROWS) {
+    throw new Error(`CSV file exceeds the ${MAX_CSV_ROWS}-row import limit.`);
+  }
 
   // Parse headers
   const headers = parseCSVLine(lines[0]);
   const format = detectCSVFormat(headers);
-
-  console.log(`📊 Detected CSV format: ${format}`);
-  console.log(`📋 Headers: ${headers.join(', ')}`);
 
   // Map to lowercase for easier lookup
   const headerMap: Record<string, number> = {};
@@ -140,7 +146,6 @@ export function parseCSV(content: string): SimpleCSVRow[] {
     }
   }
 
-  console.log(`✅ Parsed ${rows.length} rows`);
   return rows;
 }
 
