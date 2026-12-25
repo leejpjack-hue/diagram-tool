@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { boardManager, type Board, type PresentationItem, type PresentationItemStyle } from '../../utils/boardManager';
+import { assertImportSize, isSafeRasterDataUrl, sanitizeImportPlainText } from '../../utils/importSanitizer';
 import {
   connectorPath,
   dashArray,
@@ -124,7 +125,9 @@ function ItemRenderer({ item, selected, connectorMode, childLocked, onSelect, on
   const commonStyle = { left: item.x, top: item.y, width: item.width, height: item.height, zIndex: itemZ(item), opacity: item.hidden ? 0.35 : style.opacity };
 
   if (item.type === 'image') return <div data-item-id={item.id} onPointerDown={selectAndDrag} className={`${wrapper} overflow-hidden rounded-md border border-slate-200 bg-white shadow-sm`} style={commonStyle}>
-    <img src={item.content} alt={item.title ?? ''} draggable={false} className="pointer-events-none h-full w-full select-none object-contain"/>
+    {isSafeRasterDataUrl(item.content)
+      ? <img src={item.content} alt={item.title ?? ''} draggable={false} className="pointer-events-none h-full w-full select-none object-contain"/>
+      : <div className="flex h-full w-full items-center justify-center bg-slate-50 px-3 text-center text-xs font-medium text-slate-600">Image unavailable</div>}
     {item.title && <span className="absolute left-2 top-2 max-w-[calc(100%-16px)] truncate rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold shadow-sm">{item.title}</span>}{handles}
   </div>;
   if (item.type === 'drawing') return <div data-item-id={item.id} onPointerDown={selectAndDrag} className={wrapper} style={commonStyle}>
@@ -177,7 +180,7 @@ function Glyph({ name }: { name: string }) {
 }
 
 function RailButton({ tool, activeTool, label, icon, onClick }: { tool?: CanvasTool; activeTool: CanvasTool; label: string; icon: string; onClick: () => void }) {
-  return <button type="button" onClick={onClick} title={label} aria-label={label} className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md transition ${tool === activeTool ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'}`}><Glyph name={icon}/></button>;
+  return <button type="button" onClick={onClick} title={label} aria-label={label} className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${tool === activeTool ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'}`}><Glyph name={icon}/></button>;
 }
 
 export interface PresentationCanvasProps { board: Board; currentDiagramImage: string | null; onCaptureCurrentDiagram?: () => void; onItemsChange?: (items: PresentationItem[]) => void; onClose: () => void; notify: (kind: 'success' | 'error', message: string) => void }
@@ -317,20 +320,53 @@ export function PresentationCanvas({ board, currentDiagramImage, onCaptureCurren
   const moveLayer = (direction: 'front' | 'back') => { if (!selectedItem) return; const values = itemsRef.current.map(itemZ); const zIndex = direction === 'front' ? Math.max(...values, 0) + 1 : Math.min(...values, 0) - 1; commit(current => current.map(item => item.id === selectedItem.id ? { ...item, zIndex } : item)); };
 
   useEffect(() => { const onKey = (event: KeyboardEvent) => { const editing = ['INPUT', 'TEXTAREA', 'SELECT'].includes((event.target as HTMLElement).tagName); if (event.key === 'Escape') { if (presenting) { setPresenting(false); return; } activateTool('select'); setShapeMenu(false); setExportOpen(false); return; } if (presenting && !editing && (event.key === 'ArrowRight' || event.key === 'ArrowDown' || event.key === 'PageDown' || event.key === ' ')) { event.preventDefault(); stepPresent(1); return; } if (presenting && !editing && (event.key === 'ArrowLeft' || event.key === 'ArrowUp' || event.key === 'PageUp')) { event.preventDefault(); stepPresent(-1); return; } if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); if (event.shiftKey) redo(); else undo(); return; } if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); return; } if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'd' && !editing) { event.preventDefault(); duplicateSelected(); return; } if (editing) return; if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); deleteSelected(); return; } const keyTools: Record<string, CanvasTool> = { v: 'select', h: 'hand', t: 'text', n: 'note', r: 'shape', l: 'line', p: event.shiftKey ? 'highlighter' : 'pen', e: 'eraser', f: 'frame' }; const next = keyTools[event.key.toLowerCase()]; if (next) { event.preventDefault(); activateTool(next); } if (event.key === '+' || event.key === '=') setViewport(value => ({ ...value, zoom: clamp(value.zoom * 1.15, 0.2, 3) })); if (event.key === '-') setViewport(value => ({ ...value, zoom: clamp(value.zoom / 1.15, 0.2, 3) })); }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [activateTool, deleteSelected, duplicateSelected, presenting, redo, stepPresent, undo]);
-  const uploadImage = (file?: File) => { if (!file || !file.type.startsWith('image/')) return; const reader = new FileReader(); reader.onload = () => addItem({ id: uid(), type: 'image', title: file.name.replace(/\.[^.]+$/, ''), content: String(reader.result), x: 120, y: 100, width: 420, height: 280, zIndex: nextZ() }); reader.onerror = () => notify('error', 'Image upload failed.'); reader.readAsDataURL(file); };
+  const uploadImage = (file?: File) => {
+    if (!file) return;
+    if (!/^image\/(?:png|jpeg|webp|gif)$/i.test(file.type)) {
+      notify('error', 'Choose a PNG, JPEG, WebP, or GIF image. SVG uploads are not allowed.');
+      return;
+    }
+    try {
+      assertImportSize(file);
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'That image is too large to upload.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = String(reader.result ?? '');
+      if (!isSafeRasterDataUrl(content)) {
+        notify('error', 'Unsupported or invalid image data.');
+        return;
+      }
+      addItem({
+        id: uid(),
+        type: 'image',
+        title: sanitizeImportPlainText(file.name.replace(/\.[^.]+$/, ''), 'Image'),
+        content,
+        x: 120,
+        y: 100,
+        width: 420,
+        height: 280,
+        zIndex: nextZ(),
+      });
+    };
+    reader.onerror = () => notify('error', 'Image upload failed.');
+    reader.readAsDataURL(file);
+  };
 
   return <div className="flex min-h-0 flex-1 flex-col bg-white text-slate-900">
     <header className="z-50 flex min-h-14 items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 shadow-sm"><button type="button" onClick={onClose} className="flex h-9 items-center gap-1 rounded-md border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><Glyph name="back"/><span className="hidden sm:inline">Back</span></button><div className="min-w-0 border-l border-slate-200 pl-3"><div className="truncate text-sm font-semibold">{board.title}</div><div className="text-[11px] text-slate-500">Presentation canvas · {items.length} object{items.length === 1 ? '' : 's'}</div></div><div className="ml-auto flex items-center gap-1">
-      <button type="button" onClick={undo} className="rounded-md p-2 text-slate-600 hover:bg-slate-100" title="Undo (Ctrl/⌘ Z)"><Glyph name="undo"/></button><button type="button" onClick={redo} className="rounded-md p-2 text-slate-600 hover:bg-slate-100" title="Redo"><Glyph name="redo"/></button><span className="mx-1 h-6 w-px bg-slate-200"/>
-      <button type="button" onClick={addDiagram} disabled={!currentDiagramImage} className="flex h-9 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40" title="Add current diagram"><Glyph name="diagram"/><span className="hidden lg:inline">Diagram</span></button><button type="button" onClick={() => uploadRef.current?.click()} className="flex h-9 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><Glyph name="upload"/><span className="hidden lg:inline">Image</span></button><input ref={uploadRef} type="file" accept="image/*" className="hidden" onChange={event => { uploadImage(event.target.files?.[0]); event.target.value = ''; }}/>
+      <button type="button" onClick={undo} className="rounded-md p-2 text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" title="Undo (Ctrl/⌘ Z)" aria-label="Undo"><Glyph name="undo"/></button><button type="button" onClick={redo} className="rounded-md p-2 text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500" title="Redo" aria-label="Redo"><Glyph name="redo"/></button><span className="mx-1 h-6 w-px bg-slate-200"/>
+      <button type="button" onClick={addDiagram} disabled={!currentDiagramImage} className="flex h-9 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40" title="Add current diagram"><Glyph name="diagram"/><span className="hidden lg:inline">Diagram</span></button><button type="button" onClick={() => uploadRef.current?.click()} className="flex h-9 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><Glyph name="upload"/><span className="hidden lg:inline">Image</span></button><input ref={uploadRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={event => { uploadImage(event.target.files?.[0]); event.target.value = ''; }}/>
       <button type="button" onClick={() => presenting ? setPresenting(false) : startPresent(selectedItem?.type === 'frame' ? selectedItem.id : undefined)} className={`flex h-9 items-center gap-2 rounded-md px-3 text-sm font-semibold ${presenting ? 'bg-indigo-50 text-indigo-700' : 'border border-slate-200 text-slate-700 hover:bg-slate-50'}`} aria-pressed={presenting} aria-label={presenting ? 'Exit present' : 'Present deck'}><Glyph name="present"/><span className="hidden sm:inline">{presenting ? 'Exit' : 'Present'}</span></button>
       <div className="relative"><button type="button" onClick={() => setExportOpen(open => !open)} className="flex h-9 items-center gap-2 rounded-md bg-indigo-600 px-3 text-sm font-semibold text-white hover:bg-indigo-700" aria-expanded={exportOpen} aria-haspopup="menu"><Glyph name="export"/><span className="hidden sm:inline">Export</span></button>
         {exportOpen && <div role="menu" className="absolute right-0 top-11 z-50 w-56 rounded-lg border border-slate-200 bg-white p-1 text-sm shadow-xl">
-          <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">PNG</div>
+          <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-600">PNG</div>
           <button type="button" role="menuitem" className="flex w-full rounded px-2 py-1.5 text-left hover:bg-slate-100" onClick={() => void exportDeck('png', 'frame')}>This frame (PNG)</button>
           <button type="button" role="menuitem" className="flex w-full rounded px-2 py-1.5 text-left hover:bg-slate-100" onClick={() => void exportDeck('png', 'frames')}>All frames (PNG)</button>
           <button type="button" role="menuitem" className="flex w-full rounded px-2 py-1.5 text-left hover:bg-slate-100" onClick={() => void exportDeck('png', 'deck')}>Whole deck (PNG)</button>
-          <div className="mt-1 border-t border-slate-100 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">PDF</div>
+          <div className="mt-1 border-t border-slate-100 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-600">PDF</div>
           <button type="button" role="menuitem" className="flex w-full rounded px-2 py-1.5 text-left hover:bg-slate-100" onClick={() => void exportDeck('pdf', 'frame')}>This frame (PDF)</button>
           <button type="button" role="menuitem" className="flex w-full rounded px-2 py-1.5 text-left hover:bg-slate-100" onClick={() => void exportDeck('pdf', 'frames')}>All frames (PDF)</button>
           <button type="button" role="menuitem" className="flex w-full rounded px-2 py-1.5 text-left hover:bg-slate-100" onClick={() => void exportDeck('pdf', 'deck')}>Whole deck (PDF)</button>

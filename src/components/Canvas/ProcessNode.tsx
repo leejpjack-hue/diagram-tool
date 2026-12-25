@@ -40,7 +40,7 @@ function CleanProcessNode({ data, selected }: NodeProps) {
   return (
     <div
       className={`
-        relative px-5 py-3 rounded-xl transition-all duration-200 flex flex-col justify-center
+        relative px-5 py-3 rounded-xl transition-[transform,box-shadow,border-color,background-color] duration-200 motion-reduce:transition-none flex flex-col justify-center
         ${selected ? 'scale-105' : 'hover:scale-102'}
         min-w-[150px]
       `}

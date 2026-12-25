@@ -31,7 +31,7 @@ const CleanQueueNode = memo(({ data, selected }: NodeProps) => {
   return (
     <div
       className={`
-        px-4 py-3 transition-all duration-200
+        px-4 py-3 transition-[transform,box-shadow,border-color,background-color] duration-200 motion-reduce:transition-none
         ${selected ? 'scale-105' : 'hover:scale-102'}
         min-w-[160px]
       `}

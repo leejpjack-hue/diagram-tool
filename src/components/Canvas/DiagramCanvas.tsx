@@ -2132,7 +2132,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
               if (e.key === 'Enter') commitRename(selectedNodeId, (e.target as HTMLInputElement).value);
               if (e.key === 'Escape') setRenameDraft(null);
             }}
-            className="w-56 rounded-md border border-slate-200 px-2 py-1 text-sm outline-none focus:border-indigo-400"
+            className="w-56 rounded-md border border-slate-200 px-2 py-1 text-sm focus:border-indigo-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           />
         </div>
       )}

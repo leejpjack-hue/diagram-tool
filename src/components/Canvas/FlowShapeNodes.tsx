@@ -47,7 +47,7 @@ function shapeBoxFor(
 function Wrapper({ children, selected, w, h }: { children: React.ReactNode; selected?: boolean; w: number; h: number }) {
   return (
     <div
-      className="transition-all duration-200"
+      className="transition-[transform,box-shadow,border-color,background-color] duration-200 motion-reduce:transition-none"
       style={{
         width: w,
         height: h,
@@ -178,7 +178,7 @@ const CleanTerminatorNode = memo(({ data, selected }: ShapeProps) => {
   const { w, h } = shapeBoxFor(d, 'terminator');
   return (
     <div
-      className={`relative px-6 py-2.5 rounded-full transition-all duration-200 flex items-center justify-center text-center ${
+      className={`relative px-6 py-2.5 rounded-full transition-[transform,box-shadow,border-color,background-color] duration-200 motion-reduce:transition-none flex items-center justify-center text-center ${
         selected ? 'scale-105' : 'hover:scale-105'
       }`}
       style={{

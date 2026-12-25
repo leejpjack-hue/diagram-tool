@@ -263,6 +263,9 @@ function fallbackExportAsRaster(
 
       URL.revokeObjectURL(url);
     };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+    };
 
     img.src = url;
   } catch (error) {
@@ -281,9 +284,9 @@ async function exportAsPdf(
 ): Promise<void> {
   // Options available for future enhancements (includeTaskList, dateRange, etc.)
   void options;
+  const container = document.createElement('div');
   try {
     // Create a temporary container
-    const container = document.createElement('div');
     container.style.position = 'absolute';
     container.style.left = '-9999px';
     container.style.top = '-9999px';
@@ -312,9 +315,6 @@ async function exportAsPdf(
       width: parseInt(clonedSvg.getAttribute('width') || '1200'),
       height: parseInt(clonedSvg.getAttribute('height') || '600'),
     });
-    
-    // Clean up
-    document.body.removeChild(container);
     
     const imgData = canvas.toDataURL('image/png');
     
@@ -346,6 +346,8 @@ async function exportAsPdf(
   } catch (error) {
     console.error('Failed to export PDF:', error);
     alert('PDF export requires jspdf and html2canvas packages. Please install them or use PNG export.');
+  } finally {
+    container.remove();
   }
 }
 
@@ -370,10 +372,12 @@ async function exportAsSvg(
   rect.setAttribute('fill', '#ffffff');
   clonedSvg.insertBefore(rect, clonedSvg.firstChild);
   
-  // Add XML declaration and namespace
-  const svgData = new XMLSerializer().serializeToString(clonedSvg);
-  const svgWithNamespace = `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" ${svgData.slice(4)}`;
+  // Ensure a single valid SVG XML namespace without duplicating xmlns.
+  const rawSvg = new XMLSerializer().serializeToString(clonedSvg);
+  const svgData = /^<svg\b[^>]*\bxmlns=/.test(rawSvg)
+    ? rawSvg
+    : rawSvg.replace(/^<svg\b/, '<svg xmlns="http://www.w3.org/2000/svg"');
+  const svgWithNamespace = `<?xml version="1.0" encoding="UTF-8"?>\n${svgData}`;
   
   const blob = new Blob([svgWithNamespace], { type: 'image/svg+xml;charset=utf-8' });
   const url = URL.createObjectURL(blob);

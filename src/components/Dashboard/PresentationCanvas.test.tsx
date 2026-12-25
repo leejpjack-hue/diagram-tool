@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Board } from '../../utils/boardManager';
 import { boardManager } from '../../utils/boardManager';
+import { MAX_IMPORT_BYTES } from '../../utils/importSanitizer';
 import { PresentationCanvas } from './PresentationCanvas';
 
 vi.mock('../../utils/boardManager', async importOriginal => {
@@ -219,5 +220,48 @@ describe('PresentationCanvas creation tools', () => {
     expect(screen.getByTestId('present-frame-title')).toHaveTextContent('Review');
     fireEvent.click(screen.getByRole('button', { name: 'Present Review' }));
     expect(screen.getByTestId('present-frame-title')).toHaveTextContent('Review');
+  });
+
+  it('rejects SVG and oversized image uploads and blocks unsafe image sources from rendering', () => {
+    const notify = vi.fn();
+    const safePng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const { container } = render(
+      <PresentationCanvas
+        board={{
+          ...board,
+          presentation: {
+            updatedAt: '2026-08-22T00:00:00.000Z',
+            items: [
+              { id: 'bad-svg', type: 'image', title: 'Bad SVG', content: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=', x: 0, y: 0, width: 100, height: 100 },
+              { id: 'bad-url', type: 'image', title: 'Remote', content: 'https://evil.example/pixel.png', x: 120, y: 0, width: 100, height: 100 },
+              { id: 'good-png', type: 'image', title: 'Safe PNG', content: safePng, x: 240, y: 0, width: 100, height: 100 },
+            ],
+          },
+        }}
+        currentDiagramImage={null}
+        onClose={vi.fn()}
+        notify={notify}
+      />,
+    );
+
+    const imgs = container.querySelectorAll('img');
+    expect(imgs).toHaveLength(1);
+    expect(imgs[0]).toHaveAttribute('src', safePng);
+    expect(screen.getAllByText('Image unavailable')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Redo' })).toBeInTheDocument();
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(fileInput.getAttribute('accept')).toBe('image/png,image/jpeg,image/webp,image/gif');
+
+    const svgFile = new File(['<svg onload="alert(1)"/>'], 'xss.svg', { type: 'image/svg+xml' });
+    fireEvent.change(fileInput, { target: { files: [svgFile] } });
+    expect(notify).toHaveBeenCalledWith('error', expect.stringMatching(/SVG uploads are not allowed/i));
+
+    const hugePng = new File(['x'], 'huge.png', { type: 'image/png' });
+    Object.defineProperty(hugePng, 'size', { value: MAX_IMPORT_BYTES + 1 });
+    fireEvent.change(fileInput, { target: { files: [hugePng] } });
+    expect(notify).toHaveBeenCalledWith('error', expect.stringMatching(/too large/i));
+    expect(screen.getByText('Presentation canvas · 3 objects')).toBeInTheDocument();
   });
 });

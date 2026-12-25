@@ -130,7 +130,7 @@ export function IconStylePicker() {
           role="listbox"
           aria-label="Diagram style"
           data-testid="icon-style-menu"
-          style={{ position: 'fixed', top: box.top, left: box.left, width: 280, zIndex: 80 }}
+          style={{ position: 'fixed', top: box.top, left: box.left, width: 280, zIndex: 150 }}
           className="rounded-lg border border-slate-200 bg-white p-1 shadow-lg"
         >
           {styleIds.map((id, index) => (
@@ -140,13 +140,13 @@ export function IconStylePicker() {
               type="button"
               role="option"
               data-testid={`icon-style-option-${id}`}
-              aria-checked={iconStyle === id}
+              aria-selected={iconStyle === id}
               onClick={() => {
                 setIconStyle(id);
                 close(true);
               }}
               onKeyDown={event => onOptionKey(event, index)}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-slate-50 focus:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               <StylePreview id={id} />
               <span className="min-w-0 flex-1">

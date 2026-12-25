@@ -63,6 +63,7 @@ button:focus-visible {
   display: flex;
   align-items: center;
   gap: 0.6rem;
+  min-height: 44px;
   color: var(--ink);
   text-decoration: none;
   font-weight: 800;
@@ -85,12 +86,33 @@ nav a {
   color: var(--muted);
   display: inline-flex;
   align-items: center;
-  min-height: 40px;
+  white-space: nowrap;
+  min-height: 44px;
 }
 
 @media (max-width: 640px) {
   .site-header {
     position: static;
+  }
+  .site-header .wrap {
+    gap: 0.25rem 1rem;
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+  nav {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+  }
+  nav::-webkit-scrollbar {
+    display: none;
+  }
+  nav a {
+    flex: 0 0 auto;
+    scroll-snap-align: start;
   }
 }
 
@@ -117,17 +139,25 @@ p { margin: 0 0 1rem; color: #1f2937; }
 .lede { font-size: 1.12rem; color: var(--muted); }
 
 .cta {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   margin: 0.25rem 0 1.25rem;
-  padding: 0.7rem 1.1rem;
+  padding: 0.65rem 1.15rem;
   border-radius: 10px;
   background: linear-gradient(135deg, var(--brand), var(--brand-2));
   color: #fff !important;
   text-decoration: none;
   font-weight: 700;
+  transition: filter 160ms ease-out, transform 160ms ease-out;
 }
 
-.cta:hover { filter: brightness(1.05); }
+.cta:hover { filter: brightness(1.05); transform: translateY(-1px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .cta { transition: none; }
+  .cta:hover { transform: none; }
+}
 
 pre, .example {
   background: #0f172a;
@@ -170,6 +200,12 @@ li { margin: 0.35rem 0; }
   font-size: 0.9rem;
 }
 
-.site-footer a { color: var(--muted); text-decoration: none; }
+.site-footer a {
+  color: var(--muted);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 
 .site-footer a:hover { color: var(--brand); }

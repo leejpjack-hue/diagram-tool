@@ -38,7 +38,7 @@ export const AnnotationNode = memo(({ data, selected }: NodeProps) => {
 
   return (
     <div
-      className={`relative max-w-[240px] px-3.5 py-2.5 text-left transition-all duration-200 ${
+      className={`relative max-w-[240px] px-3.5 py-2.5 text-left transition-[transform,box-shadow,border-color,background-color] duration-200 motion-reduce:transition-none ${
         selected ? 'scale-[1.02]' : ''
       }`}
       style={{
