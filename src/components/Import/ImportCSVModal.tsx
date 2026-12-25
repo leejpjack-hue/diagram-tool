@@ -1,6 +1,7 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { parseCSV, getCSVStats } from '../../utils/csvParser';
 import type { SimpleCSVRow } from '../../utils/csvParser';
+import { assertImportSize } from '../../utils/importSanitizer';
 
 interface ImportCSVModalProps {
   isOpen: boolean;
@@ -15,15 +16,28 @@ export function ImportCSVModal({ isOpen, onClose, onImport }: ImportCSVModalProp
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setFile(null); setRows([]); setStats(null); setError(null); onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFile = e.target.files?.[0];
-    if (!selectedFile) return;
-
-    // Validate file type
-    if (!selectedFile.name.endsWith('.csv')) {
+  const loadCsvFile = (selectedFile: File) => {
+    // Validate file type and size before reading into memory.
+    if (!selectedFile.name.toLowerCase().endsWith('.csv')) {
       setError('Please select a CSV file');
+      return;
+    }
+    try {
+      assertImportSize(selectedFile);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'That file is too large to import.');
       return;
     }
 
@@ -35,6 +49,7 @@ export function ImportCSVModal({ isOpen, onClose, onImport }: ImportCSVModalProp
     reader.onload = (event) => {
       try {
         const content = event.target?.result as string;
+        assertImportSize(selectedFile, content);
         const parsedRows = parseCSV(content);
         const csvStats = getCSVStats(parsedRows);
 
@@ -54,6 +69,11 @@ export function ImportCSVModal({ isOpen, onClose, onImport }: ImportCSVModalProp
     };
 
     reader.readAsText(selectedFile);
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFile = e.target.files?.[0];
+    if (selectedFile) loadCsvFile(selectedFile);
   };
 
   const handleImport = () => {
@@ -94,16 +114,16 @@ export function ImportCSVModal({ isOpen, onClose, onImport }: ImportCSVModalProp
   };
 
   return (
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[99999] flex items-center justify-center overscroll-contain p-4">
       {/* Backdrop */}
       <div 
-        className="fixed inset-0 z-[99998]"
+        className="fixed inset-0 z-[99998] overscroll-contain"
         style={{ backgroundColor: 'rgba(0, 0, 0, 0.85)' }}
         onClick={handleClose}
       />
       
       {/* Modal */}
-      <div className="relative bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col animate-fade-in">
+      <div role="dialog" aria-modal="true" aria-labelledby="import-csv-modal-title" className="relative z-[99999] bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden overscroll-contain flex flex-col animate-fade-in">
         {/* Header */}
         <div className="px-8 py-6 bg-gradient-to-r from-emerald-500 to-teal-600 border-b-2 border-emerald-600 flex justify-between items-center flex-shrink-0">
           <div className="flex items-center gap-3">
@@ -112,11 +132,13 @@ export function ImportCSVModal({ isOpen, onClose, onImport }: ImportCSVModalProp
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
               </svg>
             </div>
-            <h2 className="text-2xl font-bold text-white">Import APM Data</h2>
+            <h2 id="import-csv-modal-title" className="text-2xl font-bold text-white">Import APM Data</h2>
           </div>
           <button
+            type="button"
+            aria-label="Close import modal"
             onClick={handleClose}
-            className="w-8 h-8 bg-white bg-opacity-20 rounded-lg flex items-center justify-center text-white hover:bg-opacity-30 transition"
+            className="w-8 h-8 bg-white bg-opacity-20 rounded-lg flex items-center justify-center text-white hover:bg-opacity-30 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -126,9 +148,21 @@ export function ImportCSVModal({ isOpen, onClose, onImport }: ImportCSVModalProp
 
         {/* Body */}
         <div className="p-6 overflow-y-auto flex-1">
+          {error && (
+            <div role="alert" className="mb-6 p-4 bg-red-50 border-2 border-red-300 rounded-xl">
+              <div className="flex items-center gap-2 text-red-900">
+                <span className="text-xl">⚠️</span>
+                <span className="font-semibold">{error}</span>
+              </div>
+            </div>
+          )}
           {/* File Upload */}
           {!file ? (
-            <div className="border-2 border-dashed border-gray-300 rounded-xl p-12 text-center hover:border-blue-500 hover:bg-blue-50 transition cursor-pointer">
+            <div
+              onDragOver={e => e.preventDefault()}
+              onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) loadCsvFile(f); }}
+              className="border-2 border-dashed border-gray-300 rounded-xl p-12 text-center hover:border-blue-500 hover:bg-blue-50 transition-colors cursor-pointer"
+            >
               <input
                 ref={fileInputRef}
                 type="file"
@@ -146,7 +180,7 @@ export function ImportCSVModal({ isOpen, onClose, onImport }: ImportCSVModalProp
                     e.stopPropagation();
                     fileInputRef.current?.click();
                   }}
-                  className="px-6 py-2 bg-gradient-to-br from-blue-500 to-purple-600 text-white rounded-lg font-semibold hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200"
+                  className="px-6 py-2 bg-gradient-to-br from-blue-500 to-purple-600 text-white rounded-lg font-semibold hover:shadow-lg hover:-translate-y-0.5 transition-[transform,box-shadow] duration-200 motion-reduce:transition-none"
                 >
                   Choose CSV File
                 </button>
@@ -179,16 +213,6 @@ export function ImportCSVModal({ isOpen, onClose, onImport }: ImportCSVModalProp
                   </button>
                 </div>
               </div>
-
-              {/* Error */}
-              {error && (
-                <div className="mb-6 p-4 bg-red-50 border-2 border-red-300 rounded-xl">
-                  <div className="flex items-center gap-2 text-red-900">
-                    <span className="text-xl">⚠️</span>
-                    <span className="font-semibold">{error}</span>
-                  </div>
-                </div>
-              )}
 
               {/* Preview */}
               {stats && rows.length > 0 && (
@@ -269,12 +293,13 @@ export function ImportCSVModal({ isOpen, onClose, onImport }: ImportCSVModalProp
             Cancel
           </button>
           <button
+            type="button"
             onClick={handleImport}
             disabled={rows.length === 0}
-            className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all duration-200 ${
+            className={`px-4 py-2 text-sm font-semibold rounded-lg transition-[transform,box-shadow,background-color] duration-200 motion-reduce:transition-none ${
               rows.length > 0
                 ? 'bg-gradient-to-br from-blue-500 to-purple-600 text-white hover:shadow-lg hover:-translate-y-0.5'
-                : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                : 'bg-gray-200 text-gray-500 cursor-not-allowed'
             }`}
           >
             🔄 Generate Diagram

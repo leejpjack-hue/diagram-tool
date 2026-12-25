@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { TEMPLATES, templateMatchesQuery, type DiagramTemplate, type TemplateCategory } from './templates';
 import { TemplateThumb } from './TemplateThumb';
 
@@ -29,26 +29,37 @@ export function TemplatePicker({ open, onClose, onPick }: TemplatePickerProps) {
     });
   }, [category, query]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
+      className="fixed inset-0 z-[200] flex items-center justify-center overscroll-contain bg-black/50 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-xl shadow-2xl w-[min(980px,94vw)] max-h-[88vh] flex flex-col overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="template-picker-title"
+        className="bg-white rounded-xl shadow-2xl w-[min(980px,94vw)] max-h-[88vh] flex flex-col overflow-hidden overscroll-contain"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
           <div>
-            <h2 className="text-lg font-semibold text-gray-900">Template Gallery</h2>
-            <p className="text-xs text-gray-500">Start from a professionally designed pattern</p>
+            <h2 id="template-picker-title" className="text-lg font-semibold text-gray-900">Template Gallery</h2>
+            <p className="text-xs text-gray-600">Start from a professionally designed pattern</p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-700 text-xl leading-none px-2"
+            className="text-gray-600 hover:text-gray-900 text-xl leading-none px-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             aria-label="Close"
           >
             ×
@@ -79,7 +90,7 @@ export function TemplatePicker({ open, onClose, onPick }: TemplatePickerProps) {
             onChange={(e) => setQuery(e.target.value)}
             className="flex-1 px-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
-          <span className="text-xs text-gray-400 whitespace-nowrap">
+          <span className="text-xs text-gray-600 whitespace-nowrap">
             {filtered.length} template{filtered.length === 1 ? '' : 's'}
           </span>
         </div>

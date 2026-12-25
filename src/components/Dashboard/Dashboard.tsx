@@ -431,7 +431,9 @@ export function Dashboard({ onOpen, onOpenAsText, onCreate, onPublish, notify, r
     await boardManager.createVersion(versionBoard.id, name); setVersions(await boardManager.listVersions(versionBoard.id));
   };
 
-  if (dashboardSelectionRef) dashboardSelectionRef.current = [...selected].sort();
+  useEffect(() => {
+    if (dashboardSelectionRef) dashboardSelectionRef.current = [...selected].sort();
+  }, [dashboardSelectionRef, selected]);
 
   const viewTitle = currentSpace?.name ?? ({ home: 'Home', recent: 'Recent boards', starred: 'Starred', templates: 'Templates', all: 'All boards', trash: 'Trash', activity: 'Activity' } as Record<string, string>)[view] ?? 'Boards';
   const viewSubtitle = view === 'trash' ? 'Boards are permanently removed after 30 days.' : currentSpace ? `${filteredBoards.length} board${filteredBoards.length === 1 ? '' : 's'} in this Space` : 'Your diagrams, timelines, and presentations in one place.';
@@ -473,7 +475,7 @@ export function Dashboard({ onOpen, onOpenAsText, onCreate, onPublish, notify, r
       <div className="flex min-w-0 flex-1 flex-col bg-white">
         <header className="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 px-4 md:px-6">
           <button className="hidden h-11 w-11 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100 max-md:inline-flex" onClick={() => setMobileNavOpen(true)} aria-label="Open navigation"><Icon name="menu" /></button>
-          <div className="relative max-w-xl flex-1"><Icon name="search" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search titles, descriptions, tags, and DSL" className="h-10 w-full rounded-md border border-slate-200 bg-slate-50 pl-9 pr-20 text-sm outline-none transition-colors focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"/><button onClick={() => setCommandOpen(true)} aria-label="Open command palette" className="absolute right-2 top-1/2 -translate-y-1/2 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">⌘ K</button></div>
+          <div className="relative max-w-xl flex-1"><Icon name="search" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search titles, descriptions, tags, and DSL" className="h-10 w-full rounded-md border border-slate-200 bg-slate-50 pl-9 pr-3 sm:pr-20 text-sm outline-none transition-colors focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"/><button onClick={() => setCommandOpen(true)} aria-label="Open command palette" className="hidden sm:inline-flex absolute right-2 top-1/2 -translate-y-1/2 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">⌘ K</button></div>
           <button ref={importButtonRef} type="button" data-testid="dashboard-import" className="hidden h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:flex" onClick={event => beginImport(event.currentTarget)}><Icon name="upload" /> Import</button>
           <p data-testid="dashboard-import-status" role="status" aria-live="polite" className={`${importNotice?.tone === 'status' ? 'max-w-[220px] truncate text-xs font-medium text-slate-600' : 'sr-only'}`}>{importNotice?.tone === 'status' ? importNotice.message : ''}</p>
           <button className="flex h-10 items-center gap-2 rounded-md bg-indigo-600 px-3.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700" onClick={() => launchCreate()}><Icon name="plus" /> <span className="hidden sm:inline">Create new</span><span className="sm:hidden">Create</span></button>
@@ -651,7 +653,7 @@ function HomeStart({ templates, recent, readyExampleIds, onQuickCreate, onUseTem
                     <div className="truncate text-xs font-semibold group-hover:text-indigo-700">{board.title}</div>
                     <AuthorMark board={board} />
                     <LastEdited board={board} className="mt-1 block text-[10px] text-slate-500" />
-                    <div className="mt-1 text-[10px] text-slate-400">Opened {timeAgo(board.lastOpenedAt)}</div>
+                    <div className="mt-1 text-[10px] text-slate-600">Opened {timeAgo(board.lastOpenedAt)}</div>
                   </div>
                 </button>
                 <div className="px-2.5 pb-2.5">

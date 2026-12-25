@@ -54,7 +54,7 @@ export function PropertiesPanel() {
                     if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
                     if (e.key === 'Escape') setNameDraft(visibleNodeLabel(selectedNode));
                   }}
-                  className="card-title w-full bg-transparent outline-none"
+                  className="card-title w-full rounded bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 />
               </div>
             </div>

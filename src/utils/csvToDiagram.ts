@@ -1,6 +1,26 @@
 import { parseCSV, getCSVStats, validateCSVRow, getNodeTypeFromProtocol } from './csvParser';
 import type { SimpleCSVRow } from './csvParser';
 import type { ParsedDiagram, DiagramNode, Edge } from '../store/types';
+import { assertImportSize, sanitizeImportPlainText } from './importSanitizer';
+
+function createCsvDslIdMapper() {
+  const assigned = new Map<string, string>();
+  const used = new Set<string>();
+  return (raw: string): string => {
+    const existing = assigned.get(raw);
+    if (existing) return existing;
+    const cleaned = raw.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64);
+    const base = !cleaned ? 'service' : /^\d/.test(cleaned) ? `svc_${cleaned}` : cleaned;
+    let candidate = base;
+    let suffix = 2;
+    while (used.has(candidate)) {
+      candidate = `${base}_${suffix++}`;
+    }
+    assigned.set(raw, candidate);
+    used.add(candidate);
+    return candidate;
+  };
+}
 
 /**
  * Convert CSV rows to diagram structure
@@ -111,6 +131,12 @@ export function csvToDiagram(rows: SimpleCSVRow[], title: string = 'APM Service 
  */
 export async function importCSVFile(file: File): Promise<ParsedDiagram> {
   return new Promise((resolve, reject) => {
+    try {
+      assertImportSize(file);
+    } catch (error) {
+      reject(error);
+      return;
+    }
     const reader = new FileReader();
 
     reader.onload = (e) => {
@@ -120,6 +146,7 @@ export async function importCSVFile(file: File): Promise<ParsedDiagram> {
         if (!content) {
           throw new Error('Failed to read file content');
         }
+        assertImportSize(file, content);
 
         // Parse CSV
         const rows = parseCSV(content);
@@ -154,10 +181,12 @@ export async function importCSVFile(file: File): Promise<ParsedDiagram> {
 export function csvToDSL(rows: SimpleCSVRow[], title: string = 'APM Service Map'): string {
   const nodesMap = new Map<string, { type: string; connections: string[] }>();
 
-  // Build node map
-  rows.forEach(row => {
-    const sourceId = row.source_service.trim();
-    const targetId = row.target_service.trim();
+  const resolveId = createCsvDslIdMapper();
+
+  // Build node map with sanitized deterministic DSL identifiers so CSV values cannot inject DSL blocks.
+  rows.forEach((row) => {
+    const sourceId = resolveId(row.source_service.trim());
+    const targetId = resolveId(row.target_service.trim());
     const protocol = row.protocol.trim().toLowerCase();
 
     // Add source node
@@ -182,8 +211,9 @@ export function csvToDSL(rows: SimpleCSVRow[], title: string = 'APM Service Map'
   });
 
   // Generate DSL
+  const safeTitle = sanitizeImportPlainText(title, 'APM Service Map').replace(/[\r\n]+/g, ' ');
   let dsl = `diagram: architecture\n`;
-  dsl += `title: ${title}\n\n`;
+  dsl += `title: ${safeTitle}\n\n`;
 
   // Add nodes
   nodesMap.forEach((data, nodeId) => {

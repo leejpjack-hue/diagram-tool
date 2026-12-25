@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface ExportModalProps {
   isOpen: boolean;
@@ -10,6 +10,13 @@ export function ExportModal({ isOpen, onClose, onExport }: ExportModalProps) {
   const [selectedFormat, setSelectedFormat] = useState<'png' | 'svg' | 'json'>('png');
   const [quality, setQuality] = useState(3);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleExport = () => {
@@ -18,16 +25,21 @@ export function ExportModal({ isOpen, onClose, onExport }: ExportModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[99999] flex items-center justify-center overscroll-contain p-4">
       {/* Backdrop */}
       <div 
-        className="fixed inset-0 z-[99998]"
+        className="fixed inset-0 z-[99998] overscroll-contain"
         style={{ backgroundColor: 'rgba(0, 0, 0, 0.85)' }}
         onClick={onClose}
       />
       
       {/* Modal */}
-      <div className="relative z-[99999] bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden animate-fade-in">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="export-modal-title"
+        className="relative z-[99999] bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden overscroll-contain animate-fade-in"
+      >
         {/* Header */}
         <div className="px-8 py-6 bg-gradient-to-br from-blue-500 to-purple-600">
           <div className="flex items-center justify-between">
@@ -37,11 +49,13 @@ export function ExportModal({ isOpen, onClose, onExport }: ExportModalProps) {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                 </svg>
               </div>
-              <h2 className="text-2xl font-bold text-white">Export Diagram</h2>
+              <h2 id="export-modal-title" className="text-2xl font-bold text-white">Export Diagram</h2>
             </div>
             <button
+              type="button"
+              aria-label="Close export modal"
               onClick={onClose}
-              className="w-8 h-8 bg-white bg-opacity-20 rounded-lg flex items-center justify-center text-white hover:bg-opacity-30 transition"
+              className="w-8 h-8 bg-white bg-opacity-20 rounded-lg flex items-center justify-center text-white hover:bg-opacity-30 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -123,7 +137,7 @@ export function ExportModal({ isOpen, onClose, onExport }: ExportModalProps) {
               <select
                 value={quality}
                 onChange={(e) => setQuality(Number(e.target.value))}
-                className="w-full p-4 border-2 border-gray-300 rounded-xl focus:outline-none focus:border-blue-500 font-semibold transition"
+                className="w-full p-4 border-2 border-gray-300 rounded-xl focus:border-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 font-semibold transition-colors"
               >
                 <option value={1}>1x - Standard Resolution</option>
                 <option value={2}>2x - High Quality</option>

@@ -31,6 +31,15 @@
 @source "../app/index.html";
 @source "./**/*.{js,ts,jsx,tsx}";
 
+/* modern-web-guidance: prevent page scroll chaining behind native modal dialogs */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
 /* Override with professional styles */
 body {
   font-family: var(--font-sans);

@@ -36,13 +36,15 @@ export default {
     // GSC HTML-file verification requires HTTP 200 at the exact .html URL.
     // Workers assets html_handling auto-trailing-slash would 307 to the slashless path.
     if (url.pathname === GOOGLE_SITE_VERIFICATION_PATH) {
-      return new Response(GOOGLE_SITE_VERIFICATION_BODY, {
-        status: 200,
-        headers: {
-          'content-type': 'text/html; charset=utf-8',
-          'cache-control': 'public, max-age=0, must-revalidate',
-        },
-      });
+      return withSecurityHeaders(
+        new Response(GOOGLE_SITE_VERIFICATION_BODY, {
+          status: 200,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'public, max-age=0, must-revalidate',
+          },
+        }),
+      );
     }
 
     // Only these narrow routes reach the agent; its general chat, filesystem,

@@ -949,7 +949,7 @@ export function FileMenu({
               </p>
             </div>
             <div className="space-y-3 p-5">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
                 mcp.json snippet
               </p>
               <pre
@@ -1038,7 +1038,7 @@ export function FileMenu({
                       placeholder="you@example.com"
                       value={emailInput}
                       onChange={event => setEmailInput(event.target.value)}
-                      className="w-full rounded-md border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400"
+                      className="w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                     />
                   </label>
                   {authError && (
