@@ -1,0 +1,65 @@
+import { useState } from 'react';
+import type { PlainReadbackResult } from '../../parser/plainReadback';
+
+// DT-PLAIN-01 (#216): local-only numbered plain-language readback panel for
+// Flow boards. Lists each step in its own words and reads decisions as
+// "If … then … otherwise …" using the typed branch labels.
+export function PlainReadbackPanel({ readback }: { readback: PlainReadbackResult }) {
+  const [open, setOpen] = useState(true);
+  const count = readback.sentences.length;
+
+  if (count === 0) return null;
+
+  return (
+    <section
+      data-testid="plain-readback-panel"
+      aria-label="Plain-language readback"
+      className="mx-3 mb-2 rounded-md border border-slate-200 bg-white/95 p-2.5 shadow-xs"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          data-testid="plain-readback-toggle"
+          aria-expanded={open}
+          aria-controls="plain-readback-list"
+          onClick={() => setOpen(prev => !prev)}
+          className="text-[11px] font-semibold text-indigo-700 hover:text-indigo-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+        >
+          {open ? '▾' : '▸'} Readback
+        </button>
+        <span
+          data-testid="plain-readback-count"
+          aria-live="polite"
+          className="text-[11px] font-medium text-slate-500 tabular-nums"
+        >
+          {count} {count === 1 ? 'step' : 'steps'}
+        </span>
+      </div>
+      {open && (
+        <ol
+          id="plain-readback-list"
+          data-testid="plain-readback-list"
+          aria-label="Readback steps"
+          className="mt-1.5 max-h-48 space-y-1 overflow-y-auto pr-1"
+        >
+          {readback.sentences.map(item => (
+            <li
+              key={`${item.number}-${item.nodeId}`}
+              data-testid="plain-readback-item"
+              data-step-number={item.number}
+              data-node-id={item.nodeId}
+              data-line-index={item.lineIndex ?? undefined}
+              data-step-kind={item.kind}
+              className="flex items-baseline gap-2 rounded border border-slate-100 bg-slate-50/70 px-2 py-1 text-xs leading-relaxed text-slate-800"
+            >
+              <span className="shrink-0 font-semibold text-indigo-700 tabular-nums">
+                {item.number}.
+              </span>
+              <span className="min-w-0 break-words">{item.text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,123 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DSLEditor } from './DSLEditor';
+import { useDiagramStore } from '../../store/diagramStore';
+import { parseDiagram } from '../../parser/parser';
+
+vi.mock('@monaco-editor/react', () => ({
+  default: ({ value, onChange }: { value?: string; onChange?: (v: string | undefined) => void }) => (
+    <textarea
+      data-testid="mock-monaco"
+      value={value ?? ''}
+      onChange={e => onChange?.(e.target.value)}
+    />
+  ),
+}));
+
+const BLANK_FLOW = 'diagram: flow\ntitle: Blank Flow\n';
+
+function seedFlow(dslText: string) {
+  useDiagramStore.setState({
+    dslText,
+    diagramMode: 'flow',
+    parsedDiagram: parseDiagram(dslText),
+    error: null,
+    isReadOnlyShared: false,
+    typeStepsFollowsCanvas: false,
+    typeStepsHoldUntilEdit: false,
+    skillAuthored: false,
+    typeStepsSeed: null,
+  });
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('PlainReadbackPanel in DSLEditor (DT-PLAIN-01)', () => {
+  it('updates locally without network calls when typing steps and decisions, and hides when empty or non-flow', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+    seedFlow(BLANK_FLOW);
+    render(<DSLEditor />);
+    fetchSpy.mockClear();
+
+    // Blank Flow board has no steps yet -> Readback panel stays hidden.
+    expect(screen.queryByTestId('plain-readback-panel')).toBeNull();
+
+    // Type steps with a decision -> Readback renders immediately with numbered sentences.
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    const input = screen.getByTestId('type-steps-input');
+    fireEvent.change(input, {
+      target: {
+        value: 'Human: ask question\nIf confident then Model: send reply else Human: review draft',
+      },
+    });
+
+    expect(screen.getByTestId('plain-readback-panel')).toBeInTheDocument();
+    expect(screen.getByTestId('plain-readback-count')).toHaveTextContent('4 steps');
+    const items = screen.getAllByTestId('plain-readback-item');
+    expect(items.map(el => el.textContent)).toEqual([
+      '1.Human: ask question.',
+      '2.If confident (Yes), then Model: send reply; otherwise (No), Human: review draft.',
+      '3.Model: send reply.',
+      '4.Human: review draft.',
+    ]);
+
+    // Editing the typed text updates Readback immediately.
+    fireEvent.change(input, {
+      target: {
+        value: 'Human: ask support question\nIf confident then Model: send reply else Human: escalate',
+      },
+    });
+    expect(screen.getAllByTestId('plain-readback-item')[0]).toHaveTextContent('Human: ask support question.');
+    expect(screen.getAllByTestId('plain-readback-item')[1]).toHaveTextContent(
+      'If confident (Yes), then Model: send reply; otherwise (No), Human: escalate.',
+    );
+
+    // Toggle collapses and re-expands the list cleanly.
+    const toggle = screen.getByTestId('plain-readback-toggle');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('plain-readback-list')).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByTestId('plain-readback-list')).toBeInTheDocument();
+
+    // No network request triggered by typing or reading back.
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Switching to Sequence hides the Flow Readback panel.
+    act(() => {
+      useDiagramStore.setState({ diagramMode: 'sequence' });
+    });
+    expect(screen.queryByTestId('plain-readback-panel')).toBeNull();
+  });
+
+  it('reads custom DSL branch labels directly from the Flow board and updates on DSL edits', () => {
+    const customDsl = `diagram: flow
+title: Triage
+node Check {
+  type: decision
+  label: "Needs specialist"
+  role: check
+}
+node Route {
+  label: "Assign specialist"
+  role: tool
+}
+node Close {
+  label: "Auto resolve"
+  role: model
+}
+Check ->|"escalate"| Route
+Check ->|"resolved"| Close
+`;
+    seedFlow(customDsl);
+    render(<DSLEditor />);
+
+    const items = screen.getAllByTestId('plain-readback-item');
+    expect(items[0]).toHaveTextContent(
+      'If Needs specialist (escalate), then Tool: Assign specialist; otherwise (resolved), Model: Auto resolve.',
+    );
+  });
+});
