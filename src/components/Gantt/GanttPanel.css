@@ -341,3 +341,9 @@
   width: 14px;
   height: 14px;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .gantt-panel * {
+    transition: none !important;
+  }
+}

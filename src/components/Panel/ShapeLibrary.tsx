@@ -85,15 +85,16 @@ export function ShapeLibrary() {
 
       {open && (
         <div className="mt-2 bg-white/95 backdrop-blur-md rounded-lg shadow-lg border border-slate-200 p-2 w-44">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 px-1 pb-1.5">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-600 px-1 pb-1.5">
             Click to add
           </div>
           <div className="grid grid-cols-2 gap-1">
             {shapes.map(s => (
               <button
                 key={s.label}
+                type="button"
                 onClick={() => insert(s)}
-                className="flex flex-col items-center gap-1 rounded-md border border-slate-100 hover:border-indigo-300 hover:bg-indigo-50/60 transition-colors px-1.5 py-2"
+                className="flex flex-col items-center gap-1 rounded-md border border-slate-100 hover:border-indigo-300 hover:bg-indigo-50/60 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 px-1.5 py-2"
                 title={`Add a ${s.label.toLowerCase()} to the diagram`}
               >
                 <span

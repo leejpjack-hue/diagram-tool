@@ -747,7 +747,7 @@ export function FileMenu({
             >
               <span>💾</span>
               <span>Save</span>
-              <span className="ml-auto text-xs text-gray-400">Ctrl+S</span>
+              <span className="ml-auto text-xs text-gray-600">Ctrl+S</span>
             </button>
 
             <button
@@ -892,7 +892,7 @@ export function FileMenu({
                         {formatDate(diagram.updatedAt)}
                       </div>
                     </div>
-                    <span className="text-xs text-gray-400 capitalize ml-2">
+                    <span className="text-xs text-gray-600 capitalize ml-2">
                       {diagram.mode}
                     </span>
                   </button>
@@ -929,7 +929,7 @@ export function FileMenu({
 
       {connectOpen && (
         <div
-          className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[200] flex items-center justify-center overscroll-contain bg-slate-950/35 p-4 backdrop-blur-[2px]"
           onMouseDown={() => setConnectOpen(false)}
         >
           <div
@@ -937,7 +937,7 @@ export function FileMenu({
             role="dialog"
             aria-modal="true"
             aria-labelledby="connect-cursor-title"
-            className="max-h-[90vh] w-full max-w-xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xl"
+            className="max-h-[90vh] w-full max-w-xl overflow-hidden overscroll-contain rounded-lg border border-slate-200 bg-white shadow-2xl"
             onMouseDown={event => event.stopPropagation()}
           >
             <div className="border-b border-slate-200 px-5 py-4">

@@ -375,3 +375,10 @@ input:focus-visible {
     padding: 12px;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .gantt-container *,
+  .gantt-panel * {
+    transition: none !important;
+  }
+}

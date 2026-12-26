@@ -54,7 +54,7 @@ export function GanttShortcutsHelp({ onClose }: GanttShortcutsHelpProps) {
                         {key}
                       </kbd>
                       {keyIndex < shortcut.keys.length - 1 && (
-                        <span className="text-gray-400">+</span>
+                        <span className="text-gray-600">+</span>
                       )}
                     </React.Fragment>
                   ))}
