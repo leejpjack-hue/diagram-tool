@@ -198,4 +198,44 @@ describe('DT-MOTION-01: Flow step playback tied to typed source lines', () => {
     expect(input.value).toBe(BRANCHED);
     expect(useDiagramStore.getState().dslText).toBe(dslBefore);
   });
+
+  it('DT-MOTION-03: respects prefers-reduced-motion while keeping step highlighting and keyboard controls', () => {
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+    try {
+      const { container } = setup();
+      fireEvent.click(screen.getByTestId('toggle-type-steps'));
+      fireEvent.change(screen.getByTestId('type-steps-input'), { target: { value: TYPED } });
+      fireEvent.click(screen.getByTestId('build-steps'));
+      fireEvent.click(screen.getByTestId('flow-play-steps'));
+
+      expect(screen.getByTestId('flow-playback-marker')).toHaveAttribute('data-reduced-motion', 'true');
+      expect(container.querySelector('[data-walk-current="true"]')).toHaveTextContent('ask a question');
+      expect(screen.getByTestId('walk-active-typed-line')).toHaveAttribute('data-line-index', '0');
+      expect(screen.queryByTestId('flow-style-legend')).toBeNull();
+
+      // Keyboard stepping (ArrowRight / ArrowLeft / Space / Escape) works under reduced motion.
+      fireEvent.keyDown(window, { key: 'ArrowRight' });
+      expect(screen.getByTestId('walk-through-caption')).toHaveTextContent('Step 2 of 4');
+      expect(screen.getByTestId('walk-active-typed-line')).toHaveAttribute('data-line-index', '1');
+      expect(screen.getByTestId('flow-playback-marker')).toHaveAttribute('data-reduced-motion', 'true');
+
+      fireEvent.keyDown(window, { key: 'ArrowLeft' });
+      expect(screen.getByTestId('walk-through-caption')).toHaveTextContent('Step 1 of 4');
+
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.queryByTestId('walk-through-overlay')).toBeNull();
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
+  });
 });

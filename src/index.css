@@ -87,6 +87,12 @@ body {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .flow-playback-marker {
+    transition: none;
+  }
+}
+
 .playback-active-dsl-line {
   background: rgba(99, 102, 241, 0.24);
   border-left: 3px solid #6366f1;

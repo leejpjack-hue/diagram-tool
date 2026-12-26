@@ -69,6 +69,7 @@ import { addConnectionDSL, updateFlowEdgeDSL } from '../../utils/connectDSL';
 import { useExport } from '../../utils/useExport';
 import { saturdayCaptionFontFamily } from '../../walk-mp4/saturdayJpCaptions';
 import { computeConnectionRouting, flowRoutingBox, sidesForConnection } from './connectionRouting';
+import { usePrefersReducedMotion } from '../../utils/reducedMotion';
 import { sideFromHandleId, slotFromHandleId } from './architectureHandleIds';
 
 /** DT-AI-21 — mid readable opacity for walk-through session-path trail nodes. */
@@ -1076,6 +1077,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
   const popWalkThroughStep = useDiagramStore(s => s.popWalkThroughStep);
   const exitWalkThrough = useDiagramStore(s => s.exitWalkThrough);
   const { exportPNG, exportSVG, exportPDF, exportWalkMp4 } = useExport();
+  const reducedMotion = usePrefersReducedMotion();
   const exportCurrentStep = (format: WalkStepExportFormat) => {
     if (format === 'png') void exportPNG();
     else if (format === 'svg') void exportSVG();
@@ -1334,16 +1336,16 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
     return () => window.cancelAnimationFrame(id);
   }, [typeStepsFollowsCanvas, parsedDiagram, diagramMode, fitView]);
 
-  // Keep the current step in view (pan/fit) on large boards.
+  // Keep the current step in view (pan/fit) on large boards; snap instantly under reduced motion.
   useEffect(() => {
     if (!walkCurrentId) return;
     fitView({
       nodes: [{ id: walkCurrentId }],
       padding: 0.8,
       maxZoom: 1,
-      duration: walkCaptionOverride ? 0 : 300,
+      duration: walkCaptionOverride || reducedMotion ? 0 : 300,
     });
-  }, [walkCurrentId, fitView, walkCaptionOverride]);
+  }, [walkCurrentId, fitView, walkCaptionOverride, reducedMotion]);
 
   useEffect(() => {
     if (!currentArchHop) return;
@@ -1351,9 +1353,9 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
       nodes: [{ id: currentArchHop.from }, { id: currentArchHop.to }],
       padding: 0.8,
       maxZoom: 1,
-      duration: 300,
+      duration: reducedMotion ? 0 : 300,
     });
-  }, [currentArchHop, fitView]);
+  }, [currentArchHop, fitView, reducedMotion]);
 
   // View-only dimming (DT-AI-21): three opacity tiers while walk-through is
   // on — current = 1, session-path trail = mid readable, everything else =
@@ -2303,6 +2305,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
                 data-step-index={walkIndex}
                 data-playing={walkPlaying ? 'true' : 'false'}
                 data-decision-pause={walkPausedAtDecision ? 'true' : undefined}
+                data-reduced-motion={reducedMotion ? 'true' : 'false'}
                 aria-hidden="true"
                 className={`flow-playback-marker walk-export-hide flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold text-white shadow-md ring-2 ring-white ${
                   walkPausedAtDecision ? 'bg-amber-600' : 'bg-indigo-600'
@@ -2472,8 +2475,8 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
           data / decision. Architecture mode only. Hidden on Card boards
           (DT-STYLE-02): the poster is self-labelled and the pills would
           cover its titles. */}
-      {diagramMode !== 'flow' && <ColorLegend />}
-      {diagramMode === 'flow' && !compareActive && iconStyle !== 'card' && <FlowStyleLegend />}
+      {diagramMode !== 'flow' && !archWalkActive && <ColorLegend />}
+      {diagramMode === 'flow' && !compareActive && !walkActive && iconStyle !== 'card' && <FlowStyleLegend />}
       {compareActive && compareOverlay && (
         <div
           data-testid="compare-canvas-legend"

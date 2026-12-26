@@ -1189,6 +1189,14 @@ function App() {
 
   const { isMobile } = useMobile();
   const [mobileView, setMobileView] = useState<'editor' | 'timeline' | 'tasks'>('timeline');
+  const walkNowActive = walkThroughStep !== null;
+  const [trackedWalkMobile, setTrackedWalkMobile] = useState(walkNowActive);
+  if (trackedWalkMobile !== walkNowActive) {
+    setTrackedWalkMobile(walkNowActive);
+    if (isMobile && walkNowActive && activeTab !== 'gantt') {
+      setMobileView('timeline');
+    }
+  }
   const boardSize = useBoardSizeSnapshot(
     parsedDiagram?.nodes.length ?? 0,
     parsedDiagram?.edges.length ?? 0,
@@ -1636,8 +1644,14 @@ function App() {
             ) : (
               <DiagramCanvas
                 focusedWalk={walkFocused}
-                walkSourceOpen={walkSourceOpen}
-                onToggleWalkSource={() => setWalkSourceOpen(open => !open)}
+                walkSourceOpen={isMobile ? mobileView === 'editor' : walkSourceOpen}
+                onToggleWalkSource={() => {
+                  if (isMobile) {
+                    setMobileView(v => (v === 'editor' ? 'timeline' : 'editor'));
+                  } else {
+                    setWalkSourceOpen(open => !open);
+                  }
+                }}
               />
             )}
           </div>

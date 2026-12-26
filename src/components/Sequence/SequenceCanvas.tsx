@@ -19,6 +19,7 @@ import {
 } from './sequenceStyle';
 import { SEQUENCE_WALK_DIM, sequenceCanWalk, sequenceWalkSessionText, sequenceWalkSteps } from './sequenceWalk';
 import { useExport } from '../../utils/useExport';
+import { usePrefersReducedMotion } from '../../utils/reducedMotion';
 
 // Presentation-style sequence diagram renderer (SVG). Participants are
 // colour-coded cards repeated top and bottom (slide-deck style), with
@@ -183,10 +184,14 @@ export function SequenceCanvas() {
   const iconStyle = useDiagramStore(s => s.iconStyle);
   const walkThroughStep = useDiagramStore(s => s.walkThroughStep);
   const walkThroughStack = useDiagramStore(s => s.walkThroughStack);
+  const walkPlaying = useDiagramStore(s => s.walkPlaying);
+  const enterPlayback = useDiagramStore(s => s.enterPlayback);
+  const setWalkPlaying = useDiagramStore(s => s.setWalkPlaying);
   const pushWalkThroughStep = useDiagramStore(s => s.pushWalkThroughStep);
   const popWalkThroughStep = useDiagramStore(s => s.popWalkThroughStep);
   const exitWalkThrough = useDiagramStore(s => s.exitWalkThrough);
   const setWalkThroughStep = useDiagramStore(s => s.setWalkThroughStep);
+  const reducedMotion = usePrefersReducedMotion();
   const { exportPNG, exportSVG, exportPDF } = useExport();
   const exportCurrentStep = (format: WalkStepExportFormat) => {
     if (format === 'png') void exportPNG();
@@ -342,6 +347,19 @@ export function SequenceCanvas() {
     if (!sequenceCanWalk(model) || walkSteps.length === 0) exitWalkThrough();
     else if (walkThroughStep >= walkSteps.length) setWalkThroughStep(walkSteps.length - 1);
   }, [walkThroughStep, model, walkSteps.length, exitWalkThrough, setWalkThroughStep]);
+
+  // DT-MOTION-03 (#215): Sequence board Play/Pause stepping parity.
+  useEffect(() => {
+    if (!walkActive || !walkPlaying) return;
+    if (walkIndex >= walkSteps.length - 1) {
+      setWalkPlaying(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      pushWalkThroughStep(Math.min(walkSteps.length - 1, walkIndex + 1));
+    }, 1100);
+    return () => window.clearTimeout(timer);
+  }, [walkActive, walkPlaying, walkIndex, walkSteps.length, pushWalkThroughStep, setWalkPlaying]);
 
   useEffect(() => {
     if (!walkActive) return;
@@ -656,6 +674,7 @@ A-->>U: 200 OK`}
       className="sequence-canvas relative w-full h-full bg-white"
       data-canvas-target="primary"
       data-icon-style={iconStyle}
+      data-reduced-motion={reducedMotion ? 'true' : 'false'}
       style={iconStyle === 'blueprint' ? { background: ICON_STYLES.blueprint.pane } : undefined}
     >
       <div ref={scrollRef} className="w-full h-full overflow-auto">
@@ -961,11 +980,19 @@ A-->>U: 200 OK`}
           label={currentWalk.caption}
           captionText={currentWalk.caption}
           pathText={walkPathText}
+          playing={walkPlaying}
+          onTogglePlay={() => {
+            if (walkPlaying) setWalkPlaying(false);
+            else if (walkIndex >= walkSteps.length - 1) enterPlayback();
+            else setWalkPlaying(true);
+          }}
           onPrev={() => {
+            if (walkPlaying) setWalkPlaying(false);
             if (walkIndex <= 0) return;
             popWalkThroughStep();
           }}
           onNext={() => {
+            if (walkPlaying) setWalkPlaying(false);
             if (walkIndex >= walkSteps.length - 1) return;
             pushWalkThroughStep(walkIndex + 1);
           }}
