@@ -23,7 +23,10 @@ import { architectureWalkSequence } from '../../parser/architectureWalk';
 import { sequenceSourceCanWalk } from '../Sequence/sequenceWalk';
 import { plainStepsFromBoardSource, applyLoadedPlainSteps, flowSourceForPlainLabelEdits, flowSourceFromTypedSteps, sourceMatchesRoleLanes, stepsMatchingBoard, typedFlowTitle } from '../../parser/boardToPlainSteps';
 import { applyTypedLineCorrection, formatCorrectionChange, suggestCorrectionLine, type CorrectionChange } from '../../parser/typedCorrection';
-import type { DesignCheckRow } from '../../parser/designCheck';
+import { compareStepsToBoard, type DesignCheckRow } from '../../parser/designCheck';
+import { compareMessagesToBoard } from '../../parser/sequenceDesignCheck';
+import { formatSequenceCorrectionChange, type SequenceCorrectionChange } from '../../parser/sequenceCorrection';
+import { buildAiHandbackMarkdown } from '../../parser/aiHandback';
 import { insertRolePrefix, type RolePrefixRole } from '../../parser/insertRolePrefix';
 import { nextShowStepsAfterBuild, statsFromPlainStepsDsl, buildFromStepsSuccessMessage } from './buildFromStepsPanel';
 import { AI_PROMPT_TEXT } from './aiPrompt';
@@ -91,10 +94,19 @@ export function DSLEditor() {
   const [messagesError, setMessagesError] = useState<string | null>(null);
   // DT-SEQ-CHECK-09: messages snapshot compared against the live Sequence board.
   const [designCheckMessages, setDesignCheckMessages] = useState<string | null>(null);
+  // DT-DIFF-EXPORT-12 (#204): baseline typed workflow snapshots for Copy for AI.
+  const flowBaselineRef = useRef<string | null>(null);
+  const sequenceBaselineRef = useRef<string | null>(null);
+  const sequenceChangesRef = useRef<SequenceCorrectionChange[] | null>(null);
   useEffect(() => useDiagramStore.subscribe((state, prev) => {
+    if (prev.diagramMode === 'flow' && state.diagramMode !== 'flow') {
+      flowBaselineRef.current = null;
+    }
     if (prev.diagramMode === 'sequence' && state.diagramMode !== 'sequence') {
       setShowMessages(false);
       setDesignCheckMessages(null);
+      sequenceBaselineRef.current = null;
+      sequenceChangesRef.current = null;
     }
   }), []);
   const messagesInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -133,7 +145,9 @@ export function DSLEditor() {
   const handleSkillCommitted = useCallback((source: string, typedSteps: string) => {
     stepsWroteDsl.current = source;
     const current = stepsInputRef.current?.value;
-    setDesignCheckSteps(current && current.trim() === typedSteps ? current : typedSteps);
+    const nextSteps = current && current.trim() === typedSteps ? current : typedSteps;
+    flowBaselineRef.current = nextSteps;
+    setDesignCheckSteps(nextSteps);
   }, []);
   const {
     pending: pendingAmbiguity,
@@ -174,6 +188,7 @@ export function DSLEditor() {
     const current = stepsText;
     queueMicrotask(() => {
       const next = applyLoadedPlainSteps(current, payload);
+      flowBaselineRef.current = next.stepsText;
       setStepsText(next.stepsText);
       setShowSteps(next.showSteps);
       // A shipped example is already a typed board. Show Design and
@@ -416,6 +431,9 @@ else Flag for review`;
       // Mark it so the undo-resync does not rewrite the textarea over the
       // text just built (textarea stays as typed until the next restore).
       stepsWroteDsl.current = dsl;
+      if (flowBaselineRef.current === null) {
+        flowBaselineRef.current = stepsText;
+      }
       setDesignCheckSteps(stepsText);
       applySource(dsl);
       // DT-STYLE-02: an AI reply pasted into Type steps and built with
@@ -615,6 +633,7 @@ end`;
         setMessagesText(loaded);
         setMessagesHandwritten(false);
         setDesignCheckMessages(loaded);
+        sequenceBaselineRef.current = loaded;
       }
       return next;
     });
@@ -637,6 +656,9 @@ end`;
       setMessagesError(null);
       setShowMessages(true);
       setMessagesHandwritten(false);
+      if (sequenceBaselineRef.current === null) {
+        sequenceBaselineRef.current = messagesText;
+      }
       setDesignCheckMessages(messagesText);
       applySource(mermaid);
       toast.success(typeMessagesSuccessMessage(stats.participants, stats.messages));
@@ -712,6 +734,7 @@ Go live — milestone after Review`;
     try {
       const payload = plainStepsFromBoardSource(dslText);
       const next = applyLoadedPlainSteps(previous, payload);
+      flowBaselineRef.current = next.stepsText;
       setStepsText(next.stepsText);
       setShowSteps(next.showSteps);
       setLanesByRole(sourceMatchesRoleLanes(dslText));
@@ -744,6 +767,7 @@ Go live — milestone after Review`;
     stepsPasted.current = true;
     stepsEditedByUser.current = true;
     setAiReplyError(null);
+    flowBaselineRef.current = result.steps;
     setStepsText(result.steps);
     setDesignCheckSteps(prev => (prev !== null ? (result.steps.trim() ? result.steps : null) : null));
     setAiReplySize({ pasted: raw.length, steps: result.steps.length });
@@ -898,6 +922,81 @@ Go live — milestone after Review`;
   }, [diagramMode, dslText]);
 
 
+  // DT-DIFF-EXPORT-12 (#204): one-click copyable markdown block (current typed
+  // workflow + human edits since last load/check + remaining Design-check flags).
+  const copyForAi = useCallback(async () => {
+    const mode = diagramMode === 'sequence' ? 'sequence' : diagramMode === 'flow' ? 'flow' : null;
+    if (!mode) return;
+
+    let currentText = '';
+    let baselineText: string | null = null;
+    let recordedChanges: string[] = [];
+    let remainingFlags: Array<{ tag: string; message: string }> = [];
+
+    if (mode === 'flow') {
+      if (stepsText.trim()) {
+        currentText = stepsText;
+      } else {
+        try {
+          currentText = plainStepsFromBoardSource(dslText);
+        } catch {
+          currentText = dslText;
+        }
+      }
+      baselineText = flowBaselineRef.current;
+      recordedChanges = (correctionChanges ?? []).map(formatCorrectionChange);
+      const checkInput = designCheckSteps ?? (stepsText.trim() ? stepsText : null);
+      if (checkInput && parsedDiagram) {
+        const check = compareStepsToBoard(checkInput, parsedDiagram);
+        remainingFlags = check?.rows.map(row => ({ tag: row.tag, message: row.message })) ?? [];
+      }
+    } else {
+      currentText = messagesText.trim()
+        ? messagesText
+        : (plainMessagesFromBoardSource(dslText) ?? dslText);
+      baselineText = sequenceBaselineRef.current;
+      recordedChanges = (sequenceChangesRef.current ?? []).map(formatSequenceCorrectionChange);
+      const checkInput = designCheckMessages ?? (messagesText.trim() ? messagesText : null);
+      if (checkInput) {
+        const check = compareMessagesToBoard(checkInput, dslText);
+        remainingFlags = check?.rows.map(row => ({ tag: row.tag, message: row.message })) ?? [];
+      }
+    }
+
+    const handback = buildAiHandbackMarkdown({
+      mode,
+      currentText,
+      baselineText,
+      recordedChanges,
+      remainingFlags,
+    });
+    if (!handback) {
+      toast.error('No typed workflow to copy yet.');
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(handback.markdown);
+      toast.success(
+        handback.hasLocalEdits
+          ? 'Copied workflow and change list for AI.'
+          : 'Copied workflow for AI (no local edits).',
+      );
+    } catch {
+      toast.error('Could not copy for AI. Check clipboard permissions.');
+    }
+  }, [
+    diagramMode,
+    stepsText,
+    messagesText,
+    dslText,
+    correctionChanges,
+    designCheckSteps,
+    designCheckMessages,
+    parsedDiagram,
+    toast,
+  ]);
+
   const copy = async (kind: 'mermaid' | 'dsl' | 'steps') => {
     if (kind === 'steps') {
       // DT-AI-05: local serialize via shared board→steps helper.
@@ -1016,6 +1115,14 @@ Go live — milestone after Review`;
               className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-indigo-300 hover:text-indigo-700"
             >
               Copy as DSL
+            </button>
+            <button
+              type="button"
+              data-testid="copy-for-ai"
+              onClick={() => void copyForAi()}
+              className="min-h-6 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:border-indigo-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+            >
+              Copy for AI
             </button>
             {diagramMode === 'flow' && (
               <>
@@ -1252,7 +1359,17 @@ Go live — milestone after Review`;
             )}
             {correctionChanges && correctionChanges.length > 0 && (
               <div className="mt-2">
-                <p className="text-[11px] font-semibold text-slate-700">Changes</p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold text-slate-700">Changes</p>
+                  <button
+                    type="button"
+                    data-testid="changes-copy-for-ai"
+                    onClick={() => void copyForAi()}
+                    className="min-h-6 rounded border border-indigo-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:border-indigo-400 hover:bg-indigo-50/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+                  >
+                    Copy for AI
+                  </button>
+                </div>
                 <ul data-testid="correction-changes" aria-label="Changes" className="mt-1 space-y-0.5">
                   {correctionChanges.map((change, index) => (
                     <li
@@ -1451,6 +1568,8 @@ Go live — milestone after Review`;
                 setDesignCheckMessages(cur => (cur !== null ? restored : cur));
               }}
               onFixError={msg => toast.error(msg)}
+              onChangesChange={items => { sequenceChangesRef.current = items; }}
+              onCopyForAi={() => void copyForAi()}
             />
           )}
         </div>

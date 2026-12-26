@@ -14,6 +14,8 @@ export function SequenceDesignCheck({
   onCommitFix,
   onRestoreMessages,
   onFixError,
+  onChangesChange,
+  onCopyForAi,
 }: {
   messagesText: string;
   boardSource: string;
@@ -22,6 +24,8 @@ export function SequenceDesignCheck({
   onCommitFix?: (nextMessages: string, nextDsl: string, warnings: string[]) => void;
   onRestoreMessages?: (restored: string) => void;
   onFixError?: (message: string) => void;
+  onChangesChange?: (changes: SequenceCorrectionChange[] | null) => void;
+  onCopyForAi?: () => void;
 }) {
   const [open, setOpen] = useState(true);
   const [copyFeedback, setCopyFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -34,6 +38,8 @@ export function SequenceDesignCheck({
   const messagesByDslRef = useRef<Map<string, string>>(new Map());
   const restoreRef = useRef(onRestoreMessages);
   useEffect(() => { restoreRef.current = onRestoreMessages; }, [onRestoreMessages]);
+  const changesChangeRef = useRef(onChangesChange);
+  useEffect(() => { changesChangeRef.current = onChangesChange; }, [onChangesChange]);
 
   useEffect(() => () => { if (copyTimer.current !== null) window.clearTimeout(copyTimer.current); }, []);
   useEffect(() => useDiagramStore.subscribe((state, prev) => {
@@ -76,6 +82,12 @@ export function SequenceDesignCheck({
 
   const activeDraft = draft && draft.baseline === messagesText ? draft : null;
   const activeChanges = changes && changes.forMessages === messagesText && changes.forDsl === boardSource ? changes.items : null;
+  useEffect(() => {
+    changesChangeRef.current?.(activeChanges);
+    return () => {
+      changesChangeRef.current?.(null);
+    };
+  }, [activeChanges]);
 
   const applyFix = useCallback(() => {
     if (!activeDraft || isReadOnlyShared || !onCommitFix) return;
@@ -199,7 +211,19 @@ export function SequenceDesignCheck({
       )}
       {activeChanges && activeChanges.length > 0 && (
         <div className="mt-2 min-w-0">
-          <p className="text-[11px] font-semibold text-slate-700">Changes</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold text-slate-700">Changes</p>
+            {onCopyForAi && (
+              <button
+                type="button"
+                data-testid="changes-copy-for-ai"
+                onClick={onCopyForAi}
+                className="min-h-6 rounded border border-indigo-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:border-indigo-400 hover:bg-indigo-50/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+              >
+                Copy for AI
+              </button>
+            )}
+          </div>
           <ul data-testid="correction-changes" aria-label="Changes" className="mt-1 space-y-0.5">
             {activeChanges.map((change, i) => (
               <li key={`${change.op}-${change.target}-${i}`} data-testid="correction-change" data-change-op={change.op} data-change-target={change.target} className="break-words text-[11px] text-slate-700">
