@@ -215,3 +215,9 @@
 .text-success {
   color: var(--success-600);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .gantt-resource-panel * {
+    transition: none !important;
+  }
+}

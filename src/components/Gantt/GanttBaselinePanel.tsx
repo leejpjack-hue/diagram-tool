@@ -82,8 +82,10 @@ export const GanttBaselinePanel: React.FC<Props> = ({ onClose }) => {
         <h3 className="font-semibold text-gray-800">Baseline Comparison</h3>
         {onClose && (
           <button
+            type="button"
+            aria-label="Close baseline comparison"
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600"
+            className="rounded px-1 text-gray-600 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           >
             ✕
           </button>

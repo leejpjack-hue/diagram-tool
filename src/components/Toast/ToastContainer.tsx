@@ -9,10 +9,16 @@ interface ToastContainerProps {
 export function ToastContainer({ toasts, onRemove }: ToastContainerProps) {
   if (toasts.length === 0) return null;
 
-  // DT-AI-16: top-20 keeps the stack below the 64px sticky header
-  // (z-index 100) so toast buttons receive clicks and focus.
+  // DT-AI-16: stay above the sticky header (z-index 100) and below blocking
+  // modals (z-200); anchor at bottom on mobile so the wrapped mobile header
+  // never hides notifications, and at top-24 on desktop so the 85px header
+  // never clips the top edge.
   return (
-    <div className="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-sm">
+    <div
+      role="region"
+      aria-label="Notifications"
+      className="fixed bottom-4 left-4 right-4 z-[150] flex flex-col gap-2 sm:bottom-auto sm:left-auto sm:top-24 sm:right-4 sm:max-w-sm"
+    >
       {toasts.map(toast => (
         <ToastItem key={toast.id} toast={toast} onRemove={onRemove} />
       ))}
@@ -27,10 +33,10 @@ interface ToastItemProps {
 
 function ToastItem({ toast, onRemove }: ToastItemProps) {
   const styles: Record<ToastType, string> = {
-    success: 'bg-green-500 border-green-600',
-    error: 'bg-red-500 border-red-600',
-    warning: 'bg-yellow-500 border-yellow-600',
-    info: 'bg-blue-500 border-blue-600',
+    success: 'bg-emerald-700 border-emerald-800',
+    error: 'bg-red-700 border-red-800',
+    warning: 'bg-amber-800 border-amber-900',
+    info: 'bg-blue-700 border-blue-800',
   };
 
   const icons: Record<ToastType, string> = {
@@ -67,7 +73,7 @@ function ToastItem({ toast, onRemove }: ToastItemProps) {
         ${styles[toast.type]}
         text-white px-4 py-3 rounded-lg shadow-lg
         border-l-4 flex items-start gap-3
-        animate-slide-in-right
+        animate-slide-in-right motion-reduce:animate-none
       `}
       data-testid="toast-item"
       role={toast.type === 'error' ? 'alert' : 'status'}
@@ -77,7 +83,7 @@ function ToastItem({ toast, onRemove }: ToastItemProps) {
       onFocusCapture={holdDismissal}
       onBlurCapture={releaseDismissal}
     >
-      <span className="text-lg font-bold flex-shrink-0">
+      <span aria-hidden="true" className="text-lg font-bold flex-shrink-0">
         {icons[toast.type]}
       </span>
       <div className="flex-1 text-sm font-medium">
@@ -97,8 +103,10 @@ function ToastItem({ toast, onRemove }: ToastItemProps) {
         )}
       </div>
       <button
+        type="button"
+        title="Dismiss notification"
         onClick={() => onRemove(toast.id)}
-        className="text-white hover:text-gray-200 flex-shrink-0"
+        className="text-white hover:text-white/80 flex-shrink-0 rounded px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
       >
         ×
       </button>

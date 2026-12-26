@@ -89,8 +89,10 @@ export const ResourceWorkloadPanel: React.FC<Props> = ({
           </div>
           {onClose && (
             <button
+              type="button"
+              aria-label="Close resource workload"
               onClick={onClose}
-              className="text-gray-400 hover:text-gray-600"
+              className="rounded px-1 text-gray-600 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               ✕
             </button>
