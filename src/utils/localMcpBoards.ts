@@ -1,8 +1,10 @@
 /** Node-only folder adapter for the local stdio MCP. Do not import from the web app bundle. */
-import { readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { lstatSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve, sep } from 'node:path';
 import { applyBoardSource, extractBoardTitle } from './sourceText';
 import { projectBoardGraph, sourceKindFor } from './boardFormat';
+import { MAX_IMPORT_BYTES, sanitizeImportPlainText } from './importSanitizer';
 import type { BoardMode } from './boardManager';
 
 export const BOARD_MODES = ['architecture', 'flow', 'sequence', 'gantt'] as const;
@@ -68,7 +70,7 @@ export function listBoards(dir: string): ListedBoard[] {
   const entries = readdirSync(dir, { withFileTypes: true });
   const boards: ListedBoard[] = [];
   for (const entry of entries) {
-    if (!entry.isFile()) continue;
+    if (!entry.isFile() || entry.isSymbolicLink()) continue;
     if (extname(entry.name).toLowerCase() !== '.json') continue;
     const full = join(dir, entry.name);
     const parsed = readBoardFile(full);
@@ -77,7 +79,7 @@ export function listBoards(dir: string): ListedBoard[] {
       filename: entry.name,
       title: parsed.title,
       mode: parsed.mode,
-      mtime: statSync(full).mtime.toISOString(),
+      mtime: lstatSync(full).mtime.toISOString(),
     });
   }
   return boards.sort((a, b) => a.filename.localeCompare(b.filename));
@@ -125,7 +127,7 @@ export function createBoard(
   input: { title: string; mode: LocalMcpMode; source: string },
   dir: string,
 ): CreatedBoard {
-  const title = input.title.trim();
+  const title = sanitizeImportPlainText(input.title, '');
   if (!title) throw new LocalMcpError('title is required.');
   if (!MODE_SET.has(input.mode)) {
     throw new LocalMcpError('mode must be architecture, flow, sequence, or gantt.');
@@ -158,6 +160,9 @@ export function assertValidSource(source: string, mode: LocalMcpMode): void {
   if (typeof source !== 'string' || !source.trim()) {
     throw new LocalMcpError('source is required.');
   }
+  if (Buffer.byteLength(source, 'utf8') > MAX_IMPORT_BYTES) {
+    throw new LocalMcpError('source exceeds the 8 MB size limit.');
+  }
   const result = applyBoardSource(source, mode as BoardMode);
   if (!result.ok) {
     throw new LocalMcpError(result.error);
@@ -184,6 +189,8 @@ function toBoardView(filename: string, parsed: ParsedBoardFile): BoardView {
 function readBoardFile(fullPath: string): ParsedBoardFile | null {
   let data: unknown;
   try {
+    const info = lstatSync(fullPath);
+    if (info.isSymbolicLink() || !info.isFile() || info.size > MAX_IMPORT_BYTES) return null;
     data = JSON.parse(readFileSync(fullPath, 'utf8'));
   } catch {
     return null;
@@ -232,14 +239,30 @@ function resolveBoardPath(dir: string, filename: string): string {
   if (extname(filename).toLowerCase() !== '.json') {
     throw new LocalMcpError('filename must be a .json file.');
   }
-  const root = resolve(dir);
+  let root: string;
+  try {
+    root = realpathSync(resolve(dir));
+  } catch {
+    throw new LocalMcpError(`DIAGRAM_TOOL_DIR does not exist: ${resolve(dir)}`);
+  }
   const full = resolve(root, filename);
   if (full !== root && !full.startsWith(root + sep)) {
     throw new LocalMcpError('filename is outside DIAGRAM_TOOL_DIR.');
   }
   try {
-    if (!statSync(full).isFile()) {
+    const info = lstatSync(full);
+    if (info.isSymbolicLink()) {
+      throw new LocalMcpError('Symbolic links are not allowed inside DIAGRAM_TOOL_DIR.');
+    }
+    if (!info.isFile()) {
       throw new LocalMcpError(`Board file not found: ${filename}`);
+    }
+    if (info.size > MAX_IMPORT_BYTES) {
+      throw new LocalMcpError('Board file exceeds the 8 MB size limit.');
+    }
+    const realFull = realpathSync(full);
+    if (!realFull.startsWith(root + sep)) {
+      throw new LocalMcpError('filename is outside DIAGRAM_TOOL_DIR.');
     }
   } catch (error) {
     if (error instanceof LocalMcpError) throw error;
@@ -265,7 +288,16 @@ function uniqueFilename(dir: string, title: string): string {
 
 function writeJsonAtomic(fullPath: string, value: unknown): void {
   const payload = `${JSON.stringify(value, null, 2)}\n`;
-  const temp = `${fullPath}.${process.pid}.tmp`;
-  writeFileSync(temp, payload, 'utf8');
-  renameSync(temp, fullPath);
+  const temp = `${fullPath}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+  try {
+    writeFileSync(temp, payload, { encoding: 'utf8', flag: 'wx' });
+    renameSync(temp, fullPath);
+  } catch (error) {
+    try {
+      unlinkSync(temp);
+    } catch {
+      // Ignore cleanup errors when temp was never created.
+    }
+    throw error;
+  }
 }

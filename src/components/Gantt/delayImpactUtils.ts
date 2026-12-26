@@ -251,3 +251,93 @@ export function getRiskLevelColor(level: 'low' | 'medium' | 'high'): string {
       return '#10b981'; // green
   }
 }
+
+export interface StoredDelayImpactVisualization {
+  enabled: boolean;
+  result: DelayImpactResult;
+}
+
+const VALID_RISK_LEVELS = new Set(['low', 'medium', 'high']);
+const VALID_IMPACT_LEVELS = new Set(['none', 'indirect', 'direct']);
+const MAX_VISUALIZATION_STORAGE_CHARS = 512 * 1024;
+
+function toValidDate(value: unknown): Date | null {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+/**
+ * Strictly validate delay-impact visualization JSON loaded from localStorage.
+ * Returns null rather than throwing or propagating malformed objects into render.
+ */
+export function parseDelayImpactVisualization(
+  raw: string | null,
+): StoredDelayImpactVisualization | null {
+  if (!raw || raw.length > MAX_VISUALIZATION_STORAGE_CHARS) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const record = parsed as Record<string, unknown>;
+  if (typeof record.enabled !== 'boolean') return null;
+  if (!record.result || typeof record.result !== 'object' || Array.isArray(record.result)) return null;
+
+  const result = record.result as Record<string, unknown>;
+  if (
+    !Array.isArray(result.affectedTasks) ||
+    typeof result.projectDelay !== 'number' ||
+    !Number.isFinite(result.projectDelay) ||
+    typeof result.criticalPathImpacted !== 'boolean' ||
+    typeof result.riskLevel !== 'string' ||
+    !VALID_RISK_LEVELS.has(result.riskLevel) ||
+    typeof result.riskScore !== 'number' ||
+    !Number.isFinite(result.riskScore)
+  ) {
+    return null;
+  }
+
+  const affectedTasks: AffectedTask[] = [];
+  for (const item of result.affectedTasks) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+    const entry = item as Record<string, unknown>;
+    if (!entry.task || typeof entry.task !== 'object' || Array.isArray(entry.task)) return null;
+    const task = entry.task as Record<string, unknown>;
+    const originalStart = toValidDate(entry.originalStart);
+    const newStart = toValidDate(entry.newStart);
+    if (
+      typeof task.id !== 'string' ||
+      !task.id ||
+      !originalStart ||
+      !newStart ||
+      typeof entry.delayDays !== 'number' ||
+      !Number.isFinite(entry.delayDays) ||
+      typeof entry.impactLevel !== 'string' ||
+      !VALID_IMPACT_LEVELS.has(entry.impactLevel)
+    ) {
+      return null;
+    }
+    affectedTasks.push({
+      task: entry.task as GanttTask,
+      originalStart,
+      newStart,
+      delayDays: entry.delayDays,
+      impactLevel: entry.impactLevel as AffectedTask['impactLevel'],
+    });
+  }
+
+  return {
+    enabled: record.enabled,
+    result: {
+      affectedTasks,
+      projectDelay: result.projectDelay,
+      criticalPathImpacted: result.criticalPathImpacted,
+      riskLevel: result.riskLevel as DelayImpactResult['riskLevel'],
+      riskScore: result.riskScore,
+    },
+  };
+}

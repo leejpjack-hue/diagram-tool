@@ -4,7 +4,7 @@ import type { GanttTask, GanttZoomLevel, Dependency } from './types';
 import { isCritical } from './criticalPath';
 import { BulkOperationsPanel } from './BulkOperationsPanel';
 import { computeWbsCodes } from './wbsUtils';
-import type { DelayImpactResult } from './delayImpactUtils';
+import { parseDelayImpactVisualization, type StoredDelayImpactVisualization } from './delayImpactUtils';
 import { ganttRoleTint } from '../Canvas/rolePalette';
 import { barFinishIso, dateToIso, isWorkingDay } from './workCalendar';
 
@@ -72,35 +72,20 @@ export function GanttCanvas() {
     recalculateCriticalPath,
   } = useGanttStore();
   
-  // State for delay impact visualization
-  const [visualizationData, setVisualizationData] = useState<{
-    enabled: boolean;
-    result: DelayImpactResult;
-  } | null>(() => {
-    const data = localStorage.getItem('delayImpactVisualization');
-    if (data) {
-      try {
-        return JSON.parse(data);
-      } catch (e) {
-        console.error('Failed to parse visualization data:', e);
-      }
+  // State for delay impact visualization (validated against malformed localStorage payloads)
+  const [visualizationData, setVisualizationData] = useState<StoredDelayImpactVisualization | null>(() => {
+    try {
+      return parseDelayImpactVisualization(localStorage.getItem('delayImpactVisualization'));
+    } catch {
+      return null;
     }
-    return null;
   });
   
   // Listen for storage changes (from DelayImpactPanel)
   useEffect(() => {
     const handleStorageChange = (e: StorageEvent) => {
       if (e.key === 'delayImpactVisualization') {
-        if (e.newValue) {
-          try {
-            setVisualizationData(JSON.parse(e.newValue));
-          } catch (err) {
-            console.error('Failed to parse visualization data:', err);
-          }
-        } else {
-          setVisualizationData(null);
-        }
+        setVisualizationData(parseDelayImpactVisualization(e.newValue));
       }
     };
     
@@ -110,7 +95,11 @@ export function GanttCanvas() {
   
   // Clear visualization function
   const clearVisualization = useCallback(() => {
-    localStorage.removeItem('delayImpactVisualization');
+    try {
+      localStorage.removeItem('delayImpactVisualization');
+    } catch {
+      // Ignore storage errors in restricted contexts.
+    }
     setVisualizationData(null);
   }, []);
   

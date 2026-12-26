@@ -1,10 +1,11 @@
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parseOpenedBoardText } from './boardFile';
+import { MAX_IMPORT_BYTES } from './importSanitizer';
 import { seedTypeStepsForSkillBoard } from '../parser/boardToPlainSteps';
 import {
   LocalMcpError,
@@ -228,5 +229,51 @@ describe('resolveBoardsDir', () => {
   it('requires DIAGRAM_TOOL_DIR to be an existing folder', () => {
     expect(() => resolveBoardsDir({})).toThrow(/DIAGRAM_TOOL_DIR is not set/);
     expect(() => resolveBoardsDir({ DIAGRAM_TOOL_DIR: join(tempDir(), 'missing') })).toThrow(/does not exist/);
+  });
+});
+
+describe('localMcpBoards security boundaries', () => {
+  it('blocks symlink escapes in listBoards, getBoard, and setSource and avoids clobbering symlinks on createBoard', () => {
+    const dir = tempDir();
+    const outsideDir = tempDir();
+    const outsideFile = join(outsideDir, 'secret.json');
+    copyFileSync(PAYMENTS, outsideFile);
+    const originalOutside = readFileSync(outsideFile, 'utf8');
+
+    symlinkSync(outsideFile, join(dir, 'escape.json'));
+    symlinkSync(outsideFile, join(dir, 'intake.json'));
+
+    expect(listBoards(dir)).toEqual([]);
+    expect(() => getBoard('escape.json', dir)).toThrow(/Symbolic links are not allowed/i);
+    expect(() => setSource('escape.json', VALID_FLOW, dir)).toThrow(/Symbolic links are not allowed/i);
+
+    const created = createBoard({ title: 'Intake', mode: 'flow', source: VALID_FLOW }, dir);
+    expect(created.filename).toBe('intake-2.json');
+    expect(readFileSync(outsideFile, 'utf8')).toBe(originalOutside);
+  });
+
+  it('rejects path traversal, non-json names, and missing directories with LocalMcpError', () => {
+    const dir = tempDir();
+    expect(() => getBoard('../secret.json', dir)).toThrow(LocalMcpError);
+    expect(() => getBoard('nested/board.json', dir)).toThrow(LocalMcpError);
+    expect(() => getBoard('notes.txt', dir)).toThrow(/must be a \.json file/i);
+    expect(() => getBoard('board.json', join(tempDir(), 'does-not-exist'))).toThrow(LocalMcpError);
+  });
+
+  it('enforces MAX_IMPORT_BYTES on board files and source writes and sanitizes createBoard titles', () => {
+    const dir = tempDir();
+    const hugePath = join(dir, 'huge.json');
+    writeFileSync(hugePath, ' '.repeat(MAX_IMPORT_BYTES + 16), 'utf8');
+
+    expect(listBoards(dir)).toEqual([]);
+    expect(() => getBoard('huge.json', dir)).toThrow(/size limit/i);
+
+    const oversizedSource = `diagram: flow\n${'a -> b\n'.repeat(Math.ceil((MAX_IMPORT_BYTES + 64) / 7))}`;
+    expect(() => createBoard({ title: 'Too Big', mode: 'flow', source: oversizedSource }, dir)).toThrow(/size limit/i);
+
+    const created = createBoard({ title: '<script>alert(1)</script>Clean Flow', mode: 'flow', source: VALID_FLOW }, dir);
+    expect(created.title).toBe('Clean Flow');
+    expect(() => createBoard({ title: '<script>alert(1)</script>', mode: 'flow', source: VALID_FLOW }, dir)).toThrow(/title is required/i);
+    expect(() => setSource(created.filename, oversizedSource, dir)).toThrow(/size limit/i);
   });
 });
