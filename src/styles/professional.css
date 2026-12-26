@@ -130,38 +130,6 @@ body {
   font-size: 11px;
 }
 
-@media (max-width: 640px) {
-  .professional-header {
-    position: static;
-    padding: 4px 8px;
-    gap: 4px 6px;
-  }
-
-  .professional-header .tab-group {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .professional-header .tab-group::-webkit-scrollbar {
-    display: none;
-  }
-
-  .professional-header .tab-button {
-    flex: 0 0 auto;
-    white-space: nowrap;
-    padding: 4px 6px;
-    font-size: 11px;
-    gap: 3px;
-  }
-
-  .professional-header .tab-button svg {
-    width: 13px;
-    height: 13px;
-  }
-}
-
 @media (max-width: 1535px) {
   .header-logo-tagline {
     display: none;
@@ -931,6 +899,38 @@ body {
   }
 }
 
+@media (max-width: 640px) {
+  .professional-header {
+    position: static;
+    padding: 4px 8px;
+    gap: 4px 6px;
+  }
+
+  .professional-header .tab-group {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .professional-header .tab-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  .professional-header .tab-button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 4px 6px;
+    font-size: 11px;
+    gap: 3px;
+  }
+
+  .professional-header .tab-button svg {
+    width: 13px;
+    height: 13px;
+  }
+}
+
 /* ===== ANIMATIONS ===== */
 
 @media (prefers-reduced-motion: no-preference) {
@@ -980,11 +980,14 @@ body {
   .input,
   .filter-input,
   .card,
+  .task-item,
+  .task-progress-bar,
   .tooltip::after {
     transition: none !important;
   }
 
-  .btn-primary:hover {
+  .btn-primary:hover,
+  .task-item:hover {
     transform: none;
   }
 }

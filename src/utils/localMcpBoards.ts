@@ -43,6 +43,7 @@ interface ParsedBoardFile {
   title: string;
   mode: LocalMcpMode;
   source: string;
+  mtime: string;
 }
 
 const MODE_SET = new Set<string>(BOARD_MODES);
@@ -67,27 +68,28 @@ export function resolveBoardsDir(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 export function listBoards(dir: string): ListedBoard[] {
-  const entries = readdirSync(dir, { withFileTypes: true });
+  const root = resolveCanonicalDir(dir);
+  const entries = readdirSync(root, { withFileTypes: true });
   const boards: ListedBoard[] = [];
   for (const entry of entries) {
     if (!entry.isFile() || entry.isSymbolicLink()) continue;
     if (extname(entry.name).toLowerCase() !== '.json') continue;
-    const full = join(dir, entry.name);
-    const parsed = readBoardFile(full);
+    const full = join(root, entry.name);
+    const parsed = readBoardFile(full, root);
     if (!parsed) continue;
     boards.push({
       filename: entry.name,
       title: parsed.title,
       mode: parsed.mode,
-      mtime: lstatSync(full).mtime.toISOString(),
+      mtime: parsed.mtime,
     });
   }
   return boards.sort((a, b) => a.filename.localeCompare(b.filename));
 }
 
 export function getBoard(filename: string, dir: string): BoardView {
-  const full = resolveBoardPath(dir, filename);
-  const parsed = readBoardFile(full);
+  const { full, root } = resolveBoardPath(dir, filename);
+  const parsed = readBoardFile(full, root);
   if (!parsed) {
     throw new LocalMcpError(
       `"${basename(full)}" is not a version 3.x single-board JSON file (kind: "board").`,
@@ -97,9 +99,8 @@ export function getBoard(filename: string, dir: string): BoardView {
 }
 
 export function setSource(filename: string, source: string, dir: string): BoardView {
-  const full = resolveBoardPath(dir, filename);
-  const before = readFileSync(full, 'utf8');
-  const parsed = readBoardFile(full);
+  const { full, root } = resolveBoardPath(dir, filename);
+  const parsed = readBoardFile(full, root);
   if (!parsed) {
     throw new LocalMcpError(
       `"${basename(full)}" is not a version 3.x single-board JSON file (kind: "board").`,
@@ -116,11 +117,7 @@ export function setSource(filename: string, source: string, dir: string): BoardV
     board: nextBoard,
   };
   writeJsonAtomic(full, nextDocument);
-  const written = readFileSync(full, 'utf8');
-  if (before === written) {
-    // Source was already identical; still return the view.
-  }
-  return getBoard(basename(full), dir);
+  return getBoard(basename(full), root);
 }
 
 export function createBoard(
@@ -134,7 +131,8 @@ export function createBoard(
   }
   assertValidSource(input.source, input.mode);
 
-  const filename = uniqueFilename(dir, title);
+  const root = resolveCanonicalDir(dir);
+  const filename = uniqueFilename(root, title);
   const document = {
     version: '3.0',
     kind: 'board',
@@ -152,8 +150,8 @@ export function createBoard(
       skillAuthored: true,
     },
   };
-  writeJsonAtomic(join(dir, filename), document);
-  return getBoard(filename, dir);
+  writeJsonAtomic(join(root, filename), document);
+  return getBoard(filename, root);
 }
 
 export function assertValidSource(source: string, mode: LocalMcpMode): void {
@@ -186,12 +184,16 @@ function toBoardView(filename: string, parsed: ParsedBoardFile): BoardView {
   };
 }
 
-function readBoardFile(fullPath: string): ParsedBoardFile | null {
+function readBoardFile(fullPath: string, canonicalRoot: string): ParsedBoardFile | null {
   let data: unknown;
+  let mtime: string;
   try {
     const info = lstatSync(fullPath);
     if (info.isSymbolicLink() || !info.isFile() || info.size > MAX_IMPORT_BYTES) return null;
-    data = JSON.parse(readFileSync(fullPath, 'utf8'));
+    const realFull = realpathSync(fullPath);
+    if (!realFull.startsWith(canonicalRoot + sep)) return null;
+    mtime = info.mtime.toISOString();
+    data = JSON.parse(readFileSync(realFull, 'utf8'));
   } catch {
     return null;
   }
@@ -215,6 +217,7 @@ function readBoardFile(fullPath: string): ParsedBoardFile | null {
     title: titled,
     mode: mode as LocalMcpMode,
     source,
+    mtime,
   };
 }
 
@@ -232,21 +235,30 @@ function isVersion3(value: unknown): boolean {
   return typeof value === 'string' && /^3(\.|$)/.test(value.trim());
 }
 
-function resolveBoardPath(dir: string, filename: string): string {
+function resolveCanonicalDir(dir: string): string {
+  const resolved = resolve(dir);
+  try {
+    const root = realpathSync(resolved);
+    if (!statSync(root).isDirectory()) {
+      throw new LocalMcpError(`DIAGRAM_TOOL_DIR is not a folder: ${resolved}`);
+    }
+    return root;
+  } catch (error) {
+    if (error instanceof LocalMcpError) throw error;
+    throw new LocalMcpError(`DIAGRAM_TOOL_DIR does not exist: ${resolved}`);
+  }
+}
+
+function resolveBoardPath(dir: string, filename: string): { full: string; root: string } {
   if (!filename || filename !== basename(filename) || filename === '.' || filename === '..') {
     throw new LocalMcpError('filename must be a file name inside DIAGRAM_TOOL_DIR, not a path.');
   }
   if (extname(filename).toLowerCase() !== '.json') {
     throw new LocalMcpError('filename must be a .json file.');
   }
-  let root: string;
-  try {
-    root = realpathSync(resolve(dir));
-  } catch {
-    throw new LocalMcpError(`DIAGRAM_TOOL_DIR does not exist: ${resolve(dir)}`);
-  }
+  const root = resolveCanonicalDir(dir);
   const full = resolve(root, filename);
-  if (full !== root && !full.startsWith(root + sep)) {
+  if (!full.startsWith(root + sep)) {
     throw new LocalMcpError('filename is outside DIAGRAM_TOOL_DIR.');
   }
   try {
@@ -268,7 +280,7 @@ function resolveBoardPath(dir: string, filename: string): string {
     if (error instanceof LocalMcpError) throw error;
     throw new LocalMcpError(`Board file not found: ${filename}`);
   }
-  return full;
+  return { full, root };
 }
 
 function uniqueFilename(dir: string, title: string): string {

@@ -25,17 +25,77 @@ function validPayload(overrides: Record<string, unknown> = {}) {
 }
 
 describe('parseDelayImpactVisualization', () => {
-  it('parses a valid DelayImpactPanel payload and revives Date fields', () => {
-    const parsed = parseDelayImpactVisualization(JSON.stringify(validPayload()));
+  it('parses a valid DelayImpactPanel payload, revives Date fields, and strips unknown task properties', () => {
+    const raw = JSON.stringify({
+      ...validPayload(),
+      result: {
+        ...validPayload().result,
+        affectedTasks: [
+          {
+            task: {
+              id: 't1',
+              name: 'Build',
+              startDate: '2026-08-01T00:00:00.000Z',
+              endDate: '2026-08-06T00:00:00.000Z',
+              progress: 40,
+              dependencies: ['t0', 123],
+              unexpectedExtra: 'should-not-pass-through',
+            },
+            originalStart: '2026-08-01T00:00:00.000Z',
+            newStart: '2026-08-04T00:00:00.000Z',
+            delayDays: 3,
+            impactLevel: 'direct',
+          },
+        ],
+      },
+    });
+    const parsed = parseDelayImpactVisualization(raw);
     expect(parsed).not.toBeNull();
     expect(parsed?.enabled).toBe(true);
     expect(parsed?.result.projectDelay).toBe(3);
     expect(parsed?.result.criticalPathImpacted).toBe(true);
     expect(parsed?.result.riskLevel).toBe('high');
     expect(parsed?.result.riskScore).toBe(80);
-    expect(parsed?.result.affectedTasks[0].originalStart).toBeInstanceOf(Date);
-    expect(parsed?.result.affectedTasks[0].newStart).toBeInstanceOf(Date);
-    expect(parsed?.result.affectedTasks[0].task.id).toBe('t1');
+    const affected = parsed?.result.affectedTasks[0];
+    expect(affected?.originalStart).toBeInstanceOf(Date);
+    expect(affected?.newStart).toBeInstanceOf(Date);
+    expect(affected?.task.id).toBe('t1');
+    expect(affected?.task.startDate).toBeInstanceOf(Date);
+    expect(affected?.task.endDate).toBeInstanceOf(Date);
+    expect(affected?.task.dependencies).toEqual(['t0']);
+    expect(affected?.task).not.toHaveProperty('unexpectedExtra');
+  });
+
+  it('rejects out-of-range delayDays, projectDelay, and riskScore values', () => {
+    expect(
+      parseDelayImpactVisualization(
+        JSON.stringify({
+          enabled: true,
+          result: { ...validPayload().result, projectDelay: 999999 },
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      parseDelayImpactVisualization(
+        JSON.stringify({
+          enabled: true,
+          result: { ...validPayload().result, riskScore: 150 },
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      parseDelayImpactVisualization(
+        JSON.stringify({
+          enabled: true,
+          result: {
+            ...validPayload().result,
+            affectedTasks: [
+              { ...validPayload().result.affectedTasks[0], delayDays: 999999 },
+            ],
+          },
+        }),
+      ),
+    ).toBeNull();
   });
 
   it('rejects empty, malformed, non-object, and oversized payloads', () => {

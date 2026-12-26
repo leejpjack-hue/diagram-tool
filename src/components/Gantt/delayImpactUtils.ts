@@ -260,6 +260,7 @@ export interface StoredDelayImpactVisualization {
 const VALID_RISK_LEVELS = new Set(['low', 'medium', 'high']);
 const VALID_IMPACT_LEVELS = new Set(['none', 'indirect', 'direct']);
 const MAX_VISUALIZATION_STORAGE_CHARS = 512 * 1024;
+const MAX_DELAY_DAYS = 36500;
 
 function toValidDate(value: unknown): Date | null {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
@@ -292,11 +293,14 @@ export function parseDelayImpactVisualization(
     !Array.isArray(result.affectedTasks) ||
     typeof result.projectDelay !== 'number' ||
     !Number.isFinite(result.projectDelay) ||
+    Math.abs(result.projectDelay) > MAX_DELAY_DAYS ||
     typeof result.criticalPathImpacted !== 'boolean' ||
     typeof result.riskLevel !== 'string' ||
     !VALID_RISK_LEVELS.has(result.riskLevel) ||
     typeof result.riskScore !== 'number' ||
-    !Number.isFinite(result.riskScore)
+    !Number.isFinite(result.riskScore) ||
+    result.riskScore < 0 ||
+    result.riskScore > 100
   ) {
     return null;
   }
@@ -316,13 +320,24 @@ export function parseDelayImpactVisualization(
       !newStart ||
       typeof entry.delayDays !== 'number' ||
       !Number.isFinite(entry.delayDays) ||
+      Math.abs(entry.delayDays) > MAX_DELAY_DAYS ||
       typeof entry.impactLevel !== 'string' ||
       !VALID_IMPACT_LEVELS.has(entry.impactLevel)
     ) {
       return null;
     }
+    const cleanTask: GanttTask = {
+      id: task.id,
+      name: typeof task.name === 'string' ? task.name : task.id,
+      startDate: toValidDate(task.startDate) ?? originalStart,
+      endDate: toValidDate(task.endDate) ?? newStart,
+      progress: typeof task.progress === 'number' && Number.isFinite(task.progress) ? task.progress : 0,
+      dependencies: Array.isArray(task.dependencies)
+        ? task.dependencies.filter((dep): dep is string => typeof dep === 'string')
+        : [],
+    };
     affectedTasks.push({
-      task: entry.task as GanttTask,
+      task: cleanTask,
       originalStart,
       newStart,
       delayDays: entry.delayDays,

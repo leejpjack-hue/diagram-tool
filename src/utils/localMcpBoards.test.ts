@@ -254,10 +254,13 @@ describe('localMcpBoards security boundaries', () => {
 
   it('rejects path traversal, non-json names, and missing directories with LocalMcpError', () => {
     const dir = tempDir();
+    const missingDir = join(tempDir(), 'does-not-exist');
     expect(() => getBoard('../secret.json', dir)).toThrow(LocalMcpError);
     expect(() => getBoard('nested/board.json', dir)).toThrow(LocalMcpError);
     expect(() => getBoard('notes.txt', dir)).toThrow(/must be a \.json file/i);
-    expect(() => getBoard('board.json', join(tempDir(), 'does-not-exist'))).toThrow(LocalMcpError);
+    expect(() => getBoard('board.json', missingDir)).toThrow(LocalMcpError);
+    expect(() => listBoards(missingDir)).toThrow(LocalMcpError);
+    expect(() => createBoard({ title: 'Intake', mode: 'flow', source: VALID_FLOW }, missingDir)).toThrow(LocalMcpError);
   });
 
   it('enforces MAX_IMPORT_BYTES on board files and source writes and sanitizes createBoard titles', () => {
