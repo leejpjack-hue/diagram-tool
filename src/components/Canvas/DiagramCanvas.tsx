@@ -1464,7 +1464,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
               className: className || undefined,
               style: { ...e.style, stroke: '#d97706', strokeWidth: 3.2, opacity: 1 },
               labelStyle: { ...e.labelStyle, fill: '#b45309', fontWeight: 800, opacity: 1 },
-              labelBgStyle: { ...e.labelBgStyle, opacity: 1 },
+              labelBgStyle: { ...e.labelBgStyle, fill: '#fef3c7', stroke: '#d97706', strokeWidth: 1.5, opacity: 1 },
               zIndex: 10,
             };
           }
