@@ -21,7 +21,7 @@ import { SequenceDesignCheck } from './SequenceDesignCheck';
 import { TypeTasksPreview } from './TypeTasksPreview';
 import { flowStepList, type FlowStep } from '../../parser/flowToPlainSteps';
 import { architectureWalkSequence } from '../../parser/architectureWalk';
-import { sequenceSourceCanWalk } from '../Sequence/sequenceWalk';
+import { sequenceSourceCanWalk, sequenceWalkFromSource } from '../Sequence/sequenceWalk';
 import { plainStepsFromBoardSource, applyLoadedPlainSteps, flowSourceForPlainLabelEdits, flowSourceFromTypedSteps, sourceMatchesRoleLanes, stepsMatchingBoard, typedFlowTitle } from '../../parser/boardToPlainSteps';
 import { applyTypedLineCorrection, formatCorrectionChange, suggestCorrectionLine, type CorrectionChange } from '../../parser/typedCorrection';
 import { compareStepsToBoard, type DesignCheckRow } from '../../parser/designCheck';
@@ -1047,6 +1047,24 @@ Go live — milestone after Review`;
     return sequenceSourceCanWalk(dslText);
   }, [diagramMode, dslText]);
 
+  const seqWalkCount = useMemo(() => {
+    if (diagramMode !== 'sequence' || !seqCanWalk) return 0;
+    return sequenceWalkFromSource(dslText).length;
+  }, [diagramMode, seqCanWalk, dslText]);
+
+  const toggleSequencePlayback = useCallback(() => {
+    if (!seqCanWalk || seqWalkCount === 0) return;
+    if (walkThroughStep !== null && walkPlaying) {
+      setWalkPlaying(false);
+      return;
+    }
+    if (walkThroughStep !== null && walkThroughStep < seqWalkCount - 1) {
+      setWalkPlaying(true);
+    } else {
+      enterPlayback();
+    }
+  }, [seqCanWalk, seqWalkCount, walkThroughStep, walkPlaying, setWalkPlaying, enterPlayback]);
+
 
   // DT-DIFF-EXPORT-12 (#204): one-click copyable markdown block (current typed
   // workflow + human edits since last load/check + remaining Design-check flags).
@@ -1235,14 +1253,28 @@ Go live — milestone after Review`;
             </button>
             {!isReadOnlyShared && <IconStylePicker />}
             {seqCanWalk && (
-              <button
-                type="button"
-                data-testid="walk-through"
-                onClick={enterWalkThrough}
-                className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:border-indigo-400"
-              >
-                Walk through
-              </button>
+              <>
+                <button
+                  type="button"
+                  data-testid="sequence-play-steps"
+                  onClick={toggleSequencePlayback}
+                  className={`rounded-md border px-2 py-1 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+                    walkThroughStep !== null && walkPlaying
+                      ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                      : 'border-indigo-300 bg-indigo-600 text-white hover:bg-indigo-700'
+                  }`}
+                >
+                  {walkThroughStep !== null && walkPlaying ? 'Pause' : 'Play'}
+                </button>
+                <button
+                  type="button"
+                  data-testid="walk-through"
+                  onClick={enterWalkThrough}
+                  className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:border-indigo-400"
+                >
+                  Walk through
+                </button>
+              </>
             )}
           </div>
         )}

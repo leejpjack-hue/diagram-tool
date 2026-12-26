@@ -178,9 +178,11 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
       <div
         data-testid="walk-through-overlay"
         data-focused-walk={focused ? 'true' : undefined}
-        className="walk-through-chrome flex max-w-[calc(100vw-24px)] flex-col items-stretch gap-1 rounded-lg border border-indigo-200 bg-white/95 px-3 py-2 shadow-md backdrop-blur"
+        role="region"
+        aria-label="Step playback"
+        className="walk-through-chrome flex max-w-[calc(100vw-16px)] flex-col items-stretch gap-1 rounded-lg border border-indigo-200 bg-white/95 px-2.5 py-1.5 shadow-md backdrop-blur sm:max-w-[calc(100vw-24px)] sm:px-3 sm:py-2"
       >
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
         {note || arrivedBy || paths || (choices && choices.length >= 2) ? (
           <span className="flex flex-col items-start">
             {caption}
@@ -249,15 +251,15 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
             ) : null}
           </span>
         ) : caption}
-        <div className="walk-through-controls flex flex-wrap items-center gap-1.5 sm:gap-2">
-        <span className="w-px h-4 bg-slate-200" />
+        <div className="walk-through-controls flex flex-wrap items-center gap-1 sm:gap-2">
+        <span className="hidden h-4 w-px bg-slate-200 sm:inline-block" />
         {onToggleSource ? (
           <button
             type="button"
             data-testid="walk-source-toggle"
             aria-pressed={sourceOpen}
             onClick={onToggleSource}
-            className="rounded-md border border-indigo-300 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+            className="min-h-9 rounded-md border border-indigo-300 bg-indigo-50 px-2 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 sm:min-h-0 sm:py-1"
           >
             {sourceOpen ? 'Hide source' : 'Show source'}
           </button>
@@ -267,7 +269,7 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
           data-testid="walk-through-copy-path"
           onClick={handleCopyPath}
           disabled={!pathText}
-          className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-indigo-300 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
+          className="min-h-9 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-600 hover:border-indigo-300 hover:text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-0 sm:py-1"
         >
           {copied ? 'Copied' : 'Copy path'}
         </button>
@@ -276,7 +278,7 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
             type="button"
             data-testid="walk-through-play"
             onClick={onTogglePlay}
-            className={`rounded-md px-2 py-1 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+            className={`min-h-9 rounded-md px-2 py-1.5 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 sm:min-h-0 sm:py-1 ${
               playing
                 ? 'border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
                 : 'border border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
@@ -290,7 +292,7 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
           data-testid="walk-through-prev"
           onClick={onPrev}
           disabled={step <= 1}
-          className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-indigo-300 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
+          className="min-h-9 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-600 hover:border-indigo-300 hover:text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-0 sm:py-1"
         >
           Prev
         </button>
@@ -299,7 +301,7 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
           data-testid="walk-through-next"
           onClick={onNext}
           disabled={step >= total}
-          className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-indigo-300 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
+          className="min-h-9 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-600 hover:border-indigo-300 hover:text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-0 sm:py-1"
         >
           Next
         </button>
@@ -307,11 +309,11 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
           type="button"
           data-testid="walk-through-exit"
           onClick={onExit}
-          className="rounded-md bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+          className="min-h-9 rounded-md bg-indigo-600 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 sm:min-h-0 sm:py-1"
         >
           Exit
         </button>
-        <span className="whitespace-nowrap text-[10px] text-slate-400">←/→ keys · Esc to exit</span>
+        <span className="hidden whitespace-nowrap text-[10px] text-slate-400 sm:inline">←/→ keys · Esc to exit</span>
         </div>
         </div>
         {exportRow}
@@ -320,14 +322,14 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
 
   if (placement === 'anchor') {
     return (
-      <div className="pointer-events-auto absolute left-1/2 top-3 z-30 -translate-x-1/2">
+      <div className="pointer-events-auto absolute left-1/2 top-2 z-30 w-max max-w-[calc(100vw-16px)] -translate-x-1/2 sm:top-3">
         {card}
       </div>
     );
   }
 
   return (
-    <Panel position="top-center" className="!m-3 !mt-20">
+    <Panel position="top-center" className="!mx-0 !my-2 w-max max-w-[calc(100vw-16px)] sm:!mx-0 sm:!my-3 sm:max-w-[calc(100vw-24px)]">
       {card}
     </Panel>
   );
