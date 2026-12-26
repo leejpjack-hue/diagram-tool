@@ -382,7 +382,7 @@ export function SequenceCanvas() {
   if (participants.length === 0) {
     return (
       <div className="sequence-canvas w-full h-full flex items-center justify-center bg-white" data-icon-style={iconStyle}>
-        <div className="text-center text-slate-400 max-w-md px-6">
+        <div className="text-center text-slate-600 max-w-md px-6">
           <div className="text-4xl mb-4">🔁</div>
           <div className="text-lg mb-2">Describe a sequence in Mermaid format</div>
           <pre className="text-left text-xs bg-slate-50 border border-slate-200 rounded-lg p-3 text-slate-500">

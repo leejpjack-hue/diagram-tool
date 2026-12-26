@@ -1,4 +1,5 @@
 import type { PresentationItem, PresentationItemStyle } from './boardManager';
+import { isSafeRasterDataUrl } from './importSanitizer';
 import {
   boundsForExport,
   itemsForExport,
@@ -145,6 +146,9 @@ export function triggerDownload(href: string, filename: string) {
   link.download = filename;
   link.href = href;
   link.click();
+  if (href.startsWith('blob:')) {
+    setTimeout(() => URL.revokeObjectURL(href), 0);
+  }
 }
 
 export function slug(value: string) {
@@ -160,7 +164,7 @@ export function exportFilename(boardTitle: string, format: 'png' | 'pdf', scope:
 
 async function drawItem(ctx: CanvasRenderingContext2D, item: PresentationItem) {
   const style = styleFor(item); ctx.save(); ctx.globalAlpha = style.opacity;
-  if (item.type === 'image') { try { const image = await loadImage(item.content); const scale = Math.min(item.width / image.width, item.height / image.height); const width = image.width * scale; const height = image.height * scale; ctx.drawImage(image, item.x + (item.width - width) / 2, item.y + (item.height - height) / 2, width, height); } catch { ctx.fillStyle = '#f1f5f9'; ctx.fillRect(item.x, item.y, item.width, item.height); } }
+  if (item.type === 'image') { try { if (!isSafeRasterDataUrl(item.content)) throw new Error('Blocked image source'); const image = await loadImage(item.content); const scale = Math.min(item.width / image.width, item.height / image.height); const width = image.width * scale; const height = image.height * scale; ctx.drawImage(image, item.x + (item.width - width) / 2, item.y + (item.height - height) / 2, width, height); } catch { ctx.fillStyle = '#f1f5f9'; ctx.fillRect(item.x, item.y, item.width, item.height); } }
   else if (item.type === 'drawing') { const points = parsePoints(item); if (points.length) { ctx.strokeStyle = style.strokeColor; ctx.lineWidth = style.strokeWidth; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(item.x + points[0].x, item.y + points[0].y); points.slice(1).forEach(point => ctx.lineTo(item.x + point.x, item.y + point.y)); ctx.stroke(); } }
   else if (item.type === 'arrow') {
     const local = parseConnector(item); const start = { x: item.x + local.start.x, y: item.y + local.start.y }; const end = { x: item.x + local.end.x, y: item.y + local.end.y };

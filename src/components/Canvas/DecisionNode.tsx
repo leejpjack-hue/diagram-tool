@@ -77,7 +77,7 @@ const CleanDecisionNode = memo(({ data, selected }: NodeProps) => {
   return (
     <div
       className={`
-        relative transition-all duration-200
+        relative transition-[transform,box-shadow,border-color,background-color] duration-200 motion-reduce:transition-none
         ${selected ? 'scale-105' : 'hover:scale-105'}
       `}
       style={{ width: box.width, height: box.height }}

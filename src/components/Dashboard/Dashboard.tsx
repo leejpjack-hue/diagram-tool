@@ -723,7 +723,7 @@ function TemplatesView({ templates, onUseBuiltIn, onUsePersonal, onDeletePersona
                   <div className="mt-3 text-sm font-semibold">{template.name}</div>
                   <div className="mt-1 text-xs text-slate-500">Used {template.useCount} time{template.useCount === 1 ? '' : 's'}</div>
                 </button>
-                <button onClick={() => onDeletePersonal(template)} className="absolute right-4 top-4 rounded bg-white p-1.5 text-slate-400 opacity-0 shadow group-hover:opacity-100" aria-label={`Delete ${template.name}`}><Icon name="trash"/></button>
+                <button type="button" onClick={() => onDeletePersonal(template)} className="absolute right-4 top-4 rounded bg-white p-1.5 text-slate-600 opacity-0 shadow transition-opacity motion-reduce:transition-none hover:text-red-600 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 [@media(hover:none)]:opacity-100" aria-label={`Delete ${template.name}`}><Icon name="trash"/></button>
               </div>
             ))}
           </div>

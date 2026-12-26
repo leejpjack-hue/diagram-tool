@@ -26,7 +26,7 @@ export const ClassNode = memo(({ data, selected }: NodeProps) => {
 
   return (
     <div
-      className={`overflow-hidden transition-all duration-200 ${
+      className={`overflow-hidden transition-[transform,box-shadow,border-color,background-color] duration-200 motion-reduce:transition-none ${
         selected ? 'scale-105' : ''
       }`}
       style={{ ...cardStyle(accent, !!selected), minWidth: 200 }}

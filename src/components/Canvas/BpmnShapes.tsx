@@ -46,7 +46,7 @@ function GatewayShell({ glyph, selected, label, data }: { glyph: string; selecte
   const paint = useFlowPaint(data ? { ...data, nodeType: data.nodeType ?? 'gatewayexclusive' } : undefined, GATE);
   return (
     <div
-      className="relative transition-all duration-200"
+      className="relative transition-[transform,box-shadow,border-color,background-color] duration-200 motion-reduce:transition-none"
       style={{
         width: s,
         height: s,
@@ -119,7 +119,7 @@ function EventShell({
   const strokeWidth = paint.iconStyle === 'clean' ? ringWidth : (data?.isEnd || data?.nodeType === 'eventend' ? 3.5 : ICON_STYLES[paint.iconStyle].shape.borderWidth || 1.5);
   return (
     <div
-      className="relative transition-all duration-200"
+      className="relative transition-[transform,box-shadow,border-color,background-color] duration-200 motion-reduce:transition-none"
       style={{
         width: s,
         height: s,
@@ -208,7 +208,7 @@ function SubprocessShell({ glyph, selected, label, system, data }: { glyph: '+' 
         });
   return (
     <div
-      className="relative transition-all duration-200"
+      className="relative transition-[transform,box-shadow,border-color,background-color] duration-200 motion-reduce:transition-none"
       style={{
         width: est.width,
         height: est.height,

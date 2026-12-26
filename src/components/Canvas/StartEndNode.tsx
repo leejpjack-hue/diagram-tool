@@ -40,7 +40,7 @@ const CleanStartEndNode = memo(({ data, selected }: NodeProps) => {
   return (
     <div
       className={`
-        px-6 py-2.5 rounded-full transition-all duration-200 flex items-center justify-center
+        px-6 py-2.5 rounded-full transition-[transform,box-shadow,border-color,background-color] duration-200 motion-reduce:transition-none flex items-center justify-center
         relative ${selected ? 'scale-105' : 'hover:scale-105'}
         min-w-[110px] text-center
       `}
