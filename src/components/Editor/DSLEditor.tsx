@@ -13,6 +13,7 @@ import { stepLineRange } from '../../parser/typeStepsPreview';
 import { TypeStepsPreview } from './TypeStepsPreview';
 import { DesignCheck } from './DesignCheck';
 import { ReadabilityCheck } from './ReadabilityCheck';
+import { WorkflowComparePanel } from './WorkflowComparePanel';
 import type { FlowReadabilityProblem } from '../../utils/flowReadability';
 import { TypePartsPreview } from './TypePartsPreview';
 import { TypeMessagesPreview } from './TypeMessagesPreview';
@@ -57,6 +58,9 @@ export function DSLEditor() {
   const readabilityReport = useDiagramStore(s => s.readabilityReport);
   const readabilityHighlight = useDiagramStore(s => s.readabilityHighlight);
   const setReadabilityHighlight = useDiagramStore(s => s.setReadabilityHighlight);
+  const setCompareOverlay = useDiagramStore(s => s.setCompareOverlay);
+  const [showCompare, setShowCompare] = useState(false);
+  const [compareSeed, setCompareSeed] = useState<{ baseline: string; revised: string }>({ baseline: '', revised: '' });
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
   // DT-AI-01: thin "Type steps" box for plain sentences (Flow boards only).
   const [showSteps, setShowSteps] = useState(false);
@@ -102,6 +106,10 @@ export function DSLEditor() {
   useEffect(() => useDiagramStore.subscribe((state, prev) => {
     if (prev.diagramMode === 'flow' && state.diagramMode !== 'flow') {
       flowBaselineRef.current = null;
+      setShowCompare(false);
+    }
+    if (prev.walkThroughStep === null && state.walkThroughStep !== null) {
+      setShowCompare(false);
     }
     if (prev.diagramMode === 'sequence' && state.diagramMode !== 'sequence') {
       setShowMessages(false);
@@ -1056,13 +1064,34 @@ Go live — milestone after Review`;
     window.setTimeout(() => setCopyStatus(null), 1600);
   };
 
+  const toggleCompare = useCallback(() => {
+    if (showCompare) {
+      setShowCompare(false);
+      setCompareOverlay(null);
+      return;
+    }
+    let boardSteps = '';
+    try { boardSteps = plainStepsFromBoardSource(useDiagramStore.getState().dslText); } catch { boardSteps = ''; }
+    const baseline = flowBaselineRef.current?.trim()
+      ? flowBaselineRef.current
+      : (boardSteps.trim() ? boardSteps : stepsText);
+    setCompareSeed({ baseline, revised: stepsText.trim() ? stepsText : baseline });
+    setReadabilityHighlight(null);
+    setShowCompare(true);
+  }, [showCompare, stepsText, setCompareOverlay, setReadabilityHighlight]);
+
+  const exitCompare = useCallback(() => {
+    setShowCompare(false);
+    setCompareOverlay(null);
+  }, [setCompareOverlay]);
+
   return (
     <div className="editor-panel" style={{ height: '100%', minHeight: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto', overflowX: 'hidden' }}>
       <div className="editor-header">
         <h1 className="editor-title">Editor</h1>
         <div className="editor-subtitle">Describe your diagram in plain text</div>
         {diagramMode === 'flow' && (
-          <div className="mt-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <button
               type="button"
               data-testid="toggle-type-steps"
@@ -1070,6 +1099,19 @@ Go live — milestone after Review`;
               className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:border-indigo-400"
             >
               {showSteps ? 'Hide Type steps' : 'Type steps'}
+            </button>
+            <button
+              type="button"
+              data-testid="toggle-compare"
+              aria-pressed={showCompare}
+              onClick={toggleCompare}
+              className={`min-h-6 rounded-md border px-2 py-1 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+                showCompare
+                  ? 'border-indigo-400 bg-indigo-600 text-white hover:bg-indigo-700'
+                  : 'border-indigo-200 bg-white text-indigo-700 hover:border-indigo-400 hover:bg-indigo-50'
+              }`}
+            >
+              {showCompare ? 'Exit compare' : 'Compare'}
             </button>
           </div>
         )}
@@ -1218,6 +1260,15 @@ Go live — milestone after Review`;
       </div>
 
       <SkillCatalog disabled={skillBusy} onActivate={activateFromCatalog} />
+
+      {diagramMode === 'flow' && showCompare && (
+        <WorkflowComparePanel
+          initialBaseline={compareSeed.baseline}
+          initialRevised={compareSeed.revised}
+          onExit={exitCompare}
+          onNotify={(kind, message) => (kind === 'success' ? toast.success(message) : toast.error(message))}
+        />
+      )}
 
       {diagramMode === 'flow' && showSteps && (
         <div

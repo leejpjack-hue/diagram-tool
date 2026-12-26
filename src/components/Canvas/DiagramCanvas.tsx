@@ -144,7 +144,10 @@ interface DiagramCanvasProps {
 }
 
 function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, onToggleWalkSource }: DiagramCanvasProps) {
-  const { parsedDiagram, diagramMode, setZoomLevel, setSelectedNode, dslText, setDslText, setParsedDiagram, setError, selectedNodeId, isReadOnlyShared } = useDiagramStore();
+  const { parsedDiagram: storeParsedDiagram, diagramMode, setZoomLevel, setSelectedNode, dslText, setDslText, setParsedDiagram, setError, selectedNodeId, isReadOnlyShared } = useDiagramStore();
+  const compareOverlay = useDiagramStore(s => s.compareOverlay);
+  const compareActive = diagramMode === 'flow' && compareOverlay !== null;
+  const parsedDiagram = compareActive ? compareOverlay.overlayDiagram : storeParsedDiagram;
   const typeStepsFollowsCanvas = useDiagramStore(s => s.typeStepsFollowsCanvas);
   // DT-157: bumped on every undo/redo restore; lets the layout effect tell a
   // restore apart from a plain source change (restore onto an empty board).
@@ -1365,6 +1368,29 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
       });
     }
     if (!walkActive) {
+      if (compareActive && compareOverlay) {
+        const radius = iconStyle === 'clean' ? 10 : flowTokens.shape.radius;
+        const halos: Record<string, string> = {
+          added: '0 0 0 3px #059669, 0 0 0 6px rgba(5, 150, 105, 0.22)',
+          removed: '0 0 0 3px #dc2626, 0 0 0 6px rgba(220, 38, 38, 0.2)',
+          modified: '0 0 0 3px #d97706, 0 0 0 6px rgba(217, 119, 6, 0.24)',
+        };
+        return nodes.map(n => {
+          const status = compareOverlay.nodeStatus[n.id] ?? 'unchanged';
+          const className = [n.className, status !== 'unchanged' ? `compare-node-${status}` : ''].filter(Boolean).join(' ');
+          return {
+            ...n,
+            className: className || undefined,
+            zIndex: status !== 'unchanged' ? 20 : n.zIndex,
+            domAttributes: { ...n.domAttributes, 'data-compare-status': status } as Node['domAttributes'],
+            style: {
+              ...n.style,
+              opacity: status === 'unchanged' ? 0.45 : status === 'removed' ? 0.78 : 1,
+              ...(halos[status] ? { boxShadow: halos[status], borderRadius: radius } : {}),
+            },
+          };
+        });
+      }
       if (readabilityHighlight && diagramMode === 'flow') {
         const hotNodes = new Set(readabilityHighlight.nodeIds);
         return nodes.map(n => {
@@ -1427,7 +1453,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         },
       };
     });
-  }, [nodes, walkActive, walkCurrentId, walkTrailNodeIds, flowTokens, archWalkActive, currentArchHop, iconStyle, readabilityHighlight, diagramMode]);
+  }, [nodes, walkActive, walkCurrentId, walkTrailNodeIds, flowTokens, archWalkActive, currentArchHop, iconStyle, readabilityHighlight, compareActive, compareOverlay, diagramMode]);
 
   // View-only dimming: everything except the current step fades. Edges on the
   // path the human took are emphasized — the arrived-by edge of the current
@@ -1453,6 +1479,34 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
       });
     }
     if (!walkActive) {
+      if (compareActive && compareOverlay) {
+        const edgeThemes = {
+          added: { stroke: '#059669', fill: '#065f46', bg: '#ecfdf5', width: 3, dash: undefined, opacity: 1, z: 10 },
+          removed: { stroke: '#dc2626', fill: '#991b1b', bg: '#fef2f2', width: 2.6, dash: '6 4', opacity: 0.9, z: 9 },
+          modified: { stroke: '#d97706', fill: '#92400e', bg: '#fef3c7', width: 3, dash: undefined, opacity: 1, z: 10 },
+        } as const;
+        return edges.map(e => {
+          const status = compareOverlay.edgeStatus[e.id] ?? 'unchanged';
+          const theme = status !== 'unchanged' ? edgeThemes[status] : null;
+          if (!theme) {
+            return {
+              ...e,
+              style: { ...e.style, opacity: 0.28 },
+              labelStyle: { ...e.labelStyle, opacity: 0.28 },
+              labelBgStyle: { ...e.labelBgStyle, opacity: 0.28 },
+            };
+          }
+          const className = [e.className, `compare-edge-${status}`].filter(Boolean).join(' ');
+          return {
+            ...e,
+            className: className || undefined,
+            style: { ...e.style, stroke: theme.stroke, strokeWidth: theme.width, strokeDasharray: theme.dash, opacity: theme.opacity },
+            labelStyle: { ...e.labelStyle, fill: theme.fill, fontWeight: 800, opacity: theme.opacity },
+            labelBgStyle: { ...e.labelBgStyle, fill: theme.bg, stroke: theme.stroke, strokeWidth: 1.5, opacity: theme.opacity },
+            zIndex: theme.z,
+          };
+        });
+      }
       if (readabilityHighlight && diagramMode === 'flow') {
         const hotEdges = new Set(readabilityHighlight.edgeIds);
         return edges.map(e => {
@@ -1502,11 +1556,12 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         labelBgStyle: { ...e.labelBgStyle, opacity: 0.12 },
       };
     });
-  }, [edges, walkActive, walkActiveEdgeId, walkTrailEdgeIds, flowTokens, archWalkActive, currentArchHop, readabilityHighlight, diagramMode]);
+  }, [edges, walkActive, walkActiveEdgeId, walkTrailEdgeIds, flowTokens, archWalkActive, currentArchHop, readabilityHighlight, compareActive, compareOverlay, diagramMode]);
 
   // DT-AI-READABLE-08: measure rendered Flow boxes, SVG edge paths, and rendered
   // edge labels from the live DOM (falling back to pure layout geometry in jsdom).
   useEffect(() => {
+    if (compareActive) return;
     if (diagramMode !== 'flow' || !parsedDiagram) {
       if (lastReadabilitySigRef.current !== '') {
         lastReadabilitySigRef.current = '';
@@ -1685,7 +1740,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
       window.clearTimeout(settleId);
       window.clearTimeout(lateSettleId);
     };
-  }, [diagramMode, parsedDiagram, nodes, edges, iconStyle, getViewport, setReadabilityReport, setReadabilityHighlight]);
+  }, [compareActive, diagramMode, parsedDiagram, nodes, edges, iconStyle, getViewport, setReadabilityReport, setReadabilityHighlight]);
 
 
   const persistCanvasPositions = useCallback((
@@ -1811,7 +1866,10 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
   // flight, and not on unrelated re-renders. `routedNodes` is a new array
   // every time its memo recomputes, which used to snap dragged nodes back
   // before pin writeback could run.
-  const layoutSyncKey = `${diagramMode}\0${dslText}\0${c4Level}\0${drillParent ?? ''}\0${layoutDirection}\0${iconStyle}`;
+  const compareSyncKey = compareOverlay
+    ? `${compareOverlay.summaryHeadline}:${compareOverlay.overlayDiagram.nodes.map(n => n.id).join(',')}:${compareOverlay.overlayDiagram.edges.map(e => `${e.id}:${e.from}:${e.to}:${e.label ?? ''}`).join(',')}`
+    : '';
+  const layoutSyncKey = `${diagramMode}\0${dslText}\0${c4Level}\0${drillParent ?? ''}\0${layoutDirection}\0${iconStyle}\0${compareSyncKey}`;
   const lastRestoreNonce = useRef(historyRestoreNonce);
   useEffect(() => {
     const isRestore = historyRestoreNonce !== lastRestoreNonce.current;
@@ -1868,6 +1926,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
   }, [parsedDiagram, dslText, diagramMode, setDslText, setParsedDiagram, setError, setSelectedNode]);
 
   const onNodeDoubleClick = useCallback((_e: unknown, node: Node) => {
+    if (compareActive) return;
     if (diagramMode !== 'flow' && parsedDiagram) {
       const meta = parsedDiagram.nodes.find(n => n.id === node.id);
       if (meta && meta.type !== 'annotation') {
@@ -1893,7 +1952,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
     } catch (err) {
       console.error('Reverse toggle parse error:', err);
     }
-  }, [diagramMode, parsedDiagram, dslText, setDslText, setParsedDiagram, setSelectedNode]);
+  }, [compareActive, diagramMode, parsedDiagram, dslText, setDslText, setParsedDiagram, setSelectedNode]);
 
   // Click a parent node to drill into its children at the next C4 level.
   // No-op when there are no children with parent = clicked node id.
@@ -2147,11 +2206,11 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
           : iconStyleOnCanvas && iconStyle === 'blueprint' ? { background: flowTokens.pane } : undefined}
         nodes={displayNodes}
         edges={displayEdges}
-        // DT-AI-14 / DT-SAVE-01: walk-through and shared view are read-only —
-        // no dragging, connecting or selection while active.
-        nodesDraggable={!walkActive && !isReadOnlyShared}
-        nodesConnectable={!walkActive && !isReadOnlyShared}
-        elementsSelectable={!walkActive && !isReadOnlyShared}
+        // DT-AI-14 / DT-SAVE-01 / DT-COMPARE-14: walk-through, shared view,
+        // and Compare overlay are read-only — no dragging, connecting or selection.
+        nodesDraggable={!walkActive && !isReadOnlyShared && !compareActive}
+        nodesConnectable={!walkActive && !isReadOnlyShared && !compareActive}
+        elementsSelectable={!walkActive && !isReadOnlyShared && !compareActive}
         onNodesChange={handleNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
@@ -2339,7 +2398,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
       )}
 
       {/* Shape library palette */}
-      {!isReadOnlyShared && !focusedWalk && <ShapeLibrary />}
+      {!isReadOnlyShared && !focusedWalk && !compareActive && <ShapeLibrary />}
 
       {/* C4 Level Switcher (architecture mode, only when levels are present) */}
       {diagramMode !== 'flow' && (
@@ -2356,7 +2415,27 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
           (DT-STYLE-02): the poster is self-labelled and the pills would
           cover its titles. */}
       {diagramMode !== 'flow' && <ColorLegend />}
-      {diagramMode === 'flow' && iconStyle !== 'card' && <FlowStyleLegend />}
+      {diagramMode === 'flow' && !compareActive && iconStyle !== 'card' && <FlowStyleLegend />}
+      {compareActive && compareOverlay && (
+        <div
+          data-testid="compare-canvas-legend"
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute left-1/2 top-3 z-20 flex -translate-x-1/2 flex-wrap items-center gap-2 rounded-full border border-slate-200 bg-white/95 px-3 py-1.5 text-xs shadow-md backdrop-blur-sm"
+        >
+          <span className="font-semibold text-slate-800">Compare overlay</span>
+          <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800">
+            + Added
+          </span>
+          <span className="rounded-full border border-red-300 bg-red-50 px-2 py-0.5 font-semibold text-red-800">
+            − Removed
+          </span>
+          <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 font-semibold text-amber-900">
+            ~ Modified
+          </span>
+          <span className="font-medium text-slate-600">{compareOverlay.summaryHeadline}</span>
+        </div>
+      )}
 
       {/* Drill-down breadcrumb (architecture mode, only when drilled in) */}
       {diagramMode !== 'flow' && drillParent && (
