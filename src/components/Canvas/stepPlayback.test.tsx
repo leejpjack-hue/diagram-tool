@@ -128,4 +128,74 @@ describe('DT-MOTION-01: Flow step playback tied to typed source lines', () => {
     expect(useDiagramStore.getState().dslText).toBe(dslBefore);
     expect(useDiagramStore.getState().history).toBe(historyBefore);
   });
+
+  it('DT-MOTION-02: pauses at decisions with typed branch labels and continues playback along the chosen branch', () => {
+    vi.useFakeTimers();
+    const { container } = setup();
+    const BRANCHED = [
+      'Human: receive ticket',
+      'If needs escalation',
+      'then Human: page on-call',
+      'else Model: draft reply',
+      'Tool: send reply',
+      'Human: close ticket',
+    ].join('\n');
+
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    const input = screen.getByTestId('type-steps-input') as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: BRANCHED } });
+    fireEvent.click(screen.getByTestId('build-steps'));
+    act(() => { vi.advanceTimersByTime(150); });
+
+    const dslBefore = useDiagramStore.getState().dslText;
+    fireEvent.click(screen.getByTestId('flow-play-steps'));
+    expect(screen.getByTestId('walk-through-caption')).toHaveTextContent('receive ticket');
+
+    // Advances to the decision and auto-pauses with both branch labels shown.
+    act(() => { vi.advanceTimersByTime(1150); });
+    expect(screen.getByTestId('walk-through-caption')).toHaveTextContent('needs escalation');
+    expect(screen.getByTestId('walk-decision-prompt')).toBeInTheDocument();
+    expect(screen.getByTestId('walk-through-play')).toHaveTextContent('Play');
+    expect(screen.getByTestId('flow-playback-marker')).toHaveAttribute('data-decision-pause', 'true');
+    expect(screen.getByTestId('walk-active-typed-line')).toHaveTextContent('If needs escalation');
+    expect(screen.getByTestId('walk-through-choose-0')).toHaveAttribute('data-branch-label', 'Yes');
+    expect(screen.getByTestId('walk-through-choose-0')).toHaveTextContent('Yes→ page on-call');
+    expect(screen.getByTestId('walk-through-choose-1')).toHaveAttribute('data-branch-label', 'No');
+    expect(screen.getByTestId('walk-through-choose-1')).toHaveTextContent('No→ draft reply');
+
+    // Never auto-evaluates a branch even after waiting.
+    act(() => { vi.advanceTimersByTime(3000); });
+    expect(screen.getByTestId('walk-through-caption')).toHaveTextContent('needs escalation');
+
+    // Choosing No resumes playback along the No branch through send reply -> close ticket.
+    fireEvent.click(screen.getByTestId('walk-through-choose-1'));
+    expect(screen.getByTestId('walk-through-caption')).toHaveTextContent('draft reply');
+    expect(screen.getByTestId('walk-active-typed-line')).toHaveAttribute('data-line-index', '3');
+    expect(screen.getByTestId('walk-through-play')).toHaveTextContent('Pause');
+    expect(screen.queryByTestId('walk-decision-prompt')).toBeNull();
+
+    act(() => { vi.advanceTimersByTime(1150); });
+    expect(screen.getByTestId('walk-through-caption')).toHaveTextContent('send reply');
+    expect(screen.getByTestId('walk-active-typed-line')).toHaveAttribute('data-line-index', '4');
+
+    act(() => { vi.advanceTimersByTime(1150); });
+    expect(screen.getByTestId('walk-through-caption')).toHaveTextContent('close ticket');
+    expect(screen.getByTestId('walk-active-typed-line')).toHaveAttribute('data-line-index', '5');
+    expect(screen.getByTestId('walk-through-play')).toHaveTextContent('Play');
+    expect(container.querySelector('[data-testid="walk-through-node-trail"][data-node-id="page_on_call"]')).toBeNull();
+
+    // Replay and choose Yes: stops cleanly at page on-call without jumping into draft reply.
+    fireEvent.click(screen.getByTestId('walk-through-play'));
+    act(() => { vi.advanceTimersByTime(1150); });
+    expect(screen.getByTestId('walk-decision-prompt')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('walk-through-choose-0'));
+    expect(screen.getByTestId('walk-through-caption')).toHaveTextContent('page on-call');
+    expect(screen.getByTestId('walk-active-typed-line')).toHaveAttribute('data-line-index', '2');
+    act(() => { vi.advanceTimersByTime(2500); });
+    expect(screen.getByTestId('walk-through-caption')).toHaveTextContent('page on-call');
+    expect(screen.getByTestId('walk-through-play')).toHaveTextContent('Play');
+
+    expect(input.value).toBe(BRANCHED);
+    expect(useDiagramStore.getState().dslText).toBe(dslBefore);
+  });
 });

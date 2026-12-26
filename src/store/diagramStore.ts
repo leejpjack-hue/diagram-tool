@@ -117,11 +117,17 @@ interface DiagramStore {
   walkPlaying: boolean;
   /** DT-MOTION-01: keep source editor visible when started via Play. */
   walkKeepSourceOpen: boolean;
+  /** DT-MOTION-02: true when playback paused at a decision waiting for the reader's branch choice. */
+  walkPausedAtDecision: boolean;
+  /** DT-MOTION-02: true after the reader chooses a branch so playback follows that branch only. */
+  walkFollowingBranch: boolean;
   /** Set while a walk MP4 is recording so the overlay shows that step's caption. */
   walkCaptionOverride: string | null;
   enterWalkThrough: () => void;
   enterPlayback: () => void;
   setWalkPlaying: (playing: boolean) => void;
+  setWalkPausedAtDecision: (paused: boolean) => void;
+  chooseWalkBranch: (step: number, continuePlaying: boolean) => void;
   setWalkThroughStep: (step: number) => void;
   pushWalkThroughStep: (step: number) => void;
   popWalkThroughStep: () => void;
@@ -405,12 +411,16 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
   walkThroughStack: [],
   walkPlaying: false,
   walkKeepSourceOpen: false,
+  walkPausedAtDecision: false,
+  walkFollowingBranch: false,
   walkCaptionOverride: null,
   enterWalkThrough: () => set({
     walkThroughStep: 0,
     walkThroughStack: [],
     walkPlaying: false,
     walkKeepSourceOpen: false,
+    walkPausedAtDecision: false,
+    walkFollowingBranch: false,
     walkCaptionOverride: null,
     readabilityHighlight: null,
     compareOverlay: null,
@@ -420,11 +430,30 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
     walkThroughStack: [],
     walkPlaying: true,
     walkKeepSourceOpen: true,
+    walkPausedAtDecision: false,
+    walkFollowingBranch: false,
     walkCaptionOverride: null,
     readabilityHighlight: null,
     compareOverlay: null,
   }),
-  setWalkPlaying: (playing) => set({ walkPlaying: playing }),
+  setWalkPlaying: (playing) => set(state => ({
+    walkPlaying: playing,
+    walkPausedAtDecision: playing ? false : state.walkPausedAtDecision,
+  })),
+  setWalkPausedAtDecision: (paused) => set(state => ({
+    walkPausedAtDecision: paused,
+    walkPlaying: paused ? false : state.walkPlaying,
+  })),
+  chooseWalkBranch: (step, continuePlaying) =>
+    set(state => ({
+      walkThroughStep: step,
+      walkThroughStack: state.walkThroughStep === null
+        ? []
+        : [...state.walkThroughStack, state.walkThroughStep],
+      walkPausedAtDecision: false,
+      walkFollowingBranch: true,
+      walkPlaying: continuePlaying,
+    })),
   readabilityReport: null,
   setReadabilityReport: (report) => set({ readabilityReport: report }),
   readabilityHighlight: null,
@@ -448,13 +477,31 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
       if (state.walkThroughStack.length === 0) {
         // No session history (e.g. state seeded by an older path): keep the
         // pre-DT-AI-19 linear Prev behaviour rather than doing nothing.
-        return { walkThroughStep: Math.max(0, state.walkThroughStep - 1), walkThroughStack: [] };
+        return {
+          walkThroughStep: Math.max(0, state.walkThroughStep - 1),
+          walkThroughStack: [],
+          walkPausedAtDecision: false,
+          walkFollowingBranch: false,
+        };
       }
       const stack = state.walkThroughStack.slice();
       const prev = stack.pop()!;
-      return { walkThroughStep: prev, walkThroughStack: stack };
+      return {
+        walkThroughStep: prev,
+        walkThroughStack: stack,
+        walkPausedAtDecision: false,
+        walkFollowingBranch: stack.length > 0 ? state.walkFollowingBranch : false,
+      };
     }),
-  exitWalkThrough: () => set({ walkThroughStep: null, walkThroughStack: [], walkPlaying: false, walkKeepSourceOpen: false, walkCaptionOverride: null }),
+  exitWalkThrough: () => set({
+    walkThroughStep: null,
+    walkThroughStack: [],
+    walkPlaying: false,
+    walkKeepSourceOpen: false,
+    walkPausedAtDecision: false,
+    walkFollowingBranch: false,
+    walkCaptionOverride: null,
+  }),
   
   // Undo/Redo implementation. History stores full snapshots, including the
   // live one at historyIndex, so one style or text edit is a single step
