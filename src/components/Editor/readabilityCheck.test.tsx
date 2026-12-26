@@ -111,6 +111,52 @@ describe('Readability check panel (DT-AI-READABLE-08)', () => {
     expect(useDiagramStore.getState().readabilityHighlight).toBeNull();
   });
 
+  it('jumps to and selects the matching typed line on click and clears highlight + warning after fixing and rebuilding (#205)', () => {
+    setupCleanFlowBoard();
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    const stepsInput = screen.getByTestId('type-steps-input') as HTMLTextAreaElement;
+    fireEvent.change(stepsInput, { target: { value: DECISION_ELSE_STEPS } });
+    fireEvent.click(screen.getByTestId('build-steps'));
+
+    // Introduce overlapping pinned nodes on the branch line (line 4, index 3).
+    const builtDsl = useDiagramStore.getState().dslText;
+    const overlapDsl = `${builtDsl}\nnode retry_once { at: 100, 100 }\nnode flag_for_review { at: 120, 110 }\n`;
+    act(() => {
+      useDiagramStore.setState({
+        dslText: overlapDsl,
+        parsedDiagram: parseDiagram(overlapDsl),
+        readabilityReport: null,
+      });
+    });
+
+    const overlapRow = screen
+      .getAllByTestId('readability-check-row')
+      .find(row => row.getAttribute('data-problem-kind') === 'node-overlap')!;
+    expect(overlapRow).toHaveAttribute('data-line-index', '3');
+    expect(overlapRow).toHaveTextContent('Line 4');
+
+    fireEvent.click(overlapRow);
+    expect(document.activeElement).toBe(stepsInput);
+    expect(stepsInput.value.slice(stepsInput.selectionStart, stepsInput.selectionEnd)).toBe(
+      'If it bounces then Retry once else Flag for review',
+    );
+    expect(useDiagramStore.getState().readabilityHighlight?.nodeIds).toEqual(
+      expect.arrayContaining(['retry_once', 'flag_for_review']),
+    );
+
+    // Fix the selected typed line and rebuild -> highlight and warning clear cleanly.
+    const fixedSteps = DECISION_ELSE_STEPS.replace(
+      'If it bounces then Retry once else Flag for review',
+      'If it bounces then Retry delivery else Escalate to human',
+    );
+    fireEvent.change(stepsInput, { target: { value: fixedSteps } });
+    fireEvent.click(screen.getByTestId('build-steps'));
+
+    expect(useDiagramStore.getState().readabilityHighlight).toBeNull();
+    expect(screen.getByTestId('readability-check-status')).toHaveTextContent(READABLE_SUMMARY);
+    expect(screen.queryAllByTestId('readability-check-row')).toHaveLength(0);
+  });
+
   it('clears readability highlight when entering Walk through', () => {
     setupCleanFlowBoard();
     fireEvent.click(screen.getByTestId('toggle-type-steps'));

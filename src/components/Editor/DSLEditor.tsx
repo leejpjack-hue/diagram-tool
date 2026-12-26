@@ -27,6 +27,7 @@ import { compareStepsToBoard, type DesignCheckRow } from '../../parser/designChe
 import { compareMessagesToBoard } from '../../parser/sequenceDesignCheck';
 import { formatSequenceCorrectionChange, type SequenceCorrectionChange } from '../../parser/sequenceCorrection';
 import { buildAiHandbackMarkdown } from '../../parser/aiHandback';
+import { resolveReadabilityLineTarget } from '../../parser/readabilityLineMap';
 import { insertRolePrefix, type RolePrefixRole } from '../../parser/insertRolePrefix';
 import { nextShowStepsAfterBuild, statsFromPlainStepsDsl, buildFromStepsSuccessMessage } from './buildFromStepsPanel';
 import { AI_PROMPT_TEXT } from './aiPrompt';
@@ -435,6 +436,7 @@ else Flag for review`;
         flowBaselineRef.current = stepsText;
       }
       setDesignCheckSteps(stepsText);
+      setReadabilityHighlight(null);
       applySource(dsl);
       // DT-STYLE-02: an AI reply pasted into Type steps and built with
       // Build board takes the Card default on a fresh flow board.
@@ -463,7 +465,7 @@ else Flag for review`;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not read those steps. Type one step per line.');
     }
-  }, [stepsText, lanesByRole, toast, applySource, diagramMode, enterWalkThrough]);
+  }, [stepsText, lanesByRole, toast, applySource, diagramMode, enterWalkThrough, setReadabilityHighlight]);
 
   // This explicitly sends the workflow to the DT skills host. The existing
   // Build board action remains local; a failed/stale run never changes a board.
@@ -789,8 +791,14 @@ Go live — milestone after Review`;
     const input = stepsInputRef.current;
     if (!input) return;
     const range = stepLineRange(stepsText, lineIndex);
+    input.scrollIntoView?.({ block: 'nearest' });
     input.focus();
     input.setSelectionRange(range.start, range.end);
+    const lineCount = Math.max(1, stepsText.split('\n').length);
+    if (input.scrollHeight > input.clientHeight && lineCount > 1) {
+      const ratio = lineIndex / lineCount;
+      input.scrollTop = Math.max(0, Math.round(ratio * input.scrollHeight - input.clientHeight / 3));
+    }
   }, [stepsText]);
 
   // DT-AI-CORRECT-05: select the flagged line and show a suggestion. Nothing
@@ -860,8 +868,13 @@ Go live — milestone after Review`;
     setCorrectionChanges(null);
   }, [dslText, correctionChanges]);
 
-  // DT-AI-READABLE-08: selecting a readability problem highlights its named
-  // items on the canvas without changing source text or positions.
+  const clearReadabilityHighlight = useCallback(() => {
+    setReadabilityHighlight(null);
+  }, [setReadabilityHighlight]);
+
+  // DT-AI-READABLE-08 + DT-READABLE-FIX-13: selecting a readability problem
+  // highlights its named items on the canvas and jumps to the matching typed
+  // line in Type steps (or DSL line in Monaco) without mutating text/positions.
   const toggleReadabilityProblem = useCallback((problem: FlowReadabilityProblem) => {
     const current = useDiagramStore.getState().readabilityHighlight;
     if (current?.problemId === problem.id) {
@@ -873,7 +886,27 @@ Go live — milestone after Review`;
       nodeIds: problem.nodeIds,
       edgeIds: problem.edgeIds,
     });
-  }, [setReadabilityHighlight]);
+    const target = resolveReadabilityLineTarget(problem, stepsText, dslText, parsedDiagram);
+    const editor = editorRef.current;
+    if (target.typedLineIndex !== null) {
+      setShowSteps(true);
+      focusStepsLine(target.typedLineIndex);
+      if (target.dslLineNumber !== null && editor) {
+        editor.revealLineInCenter?.(target.dslLineNumber);
+      }
+    } else if (target.dslLineNumber !== null && editor) {
+      const model = editor.getModel?.();
+      const maxCol = model ? model.getLineMaxColumn(target.dslLineNumber) : 1;
+      editor.revealLineInCenter?.(target.dslLineNumber);
+      editor.setSelection?.({
+        startLineNumber: target.dslLineNumber,
+        startColumn: 1,
+        endLineNumber: target.dslLineNumber,
+        endColumn: maxCol,
+      });
+      editor.focus?.();
+    }
+  }, [setReadabilityHighlight, stepsText, dslText, parsedDiagram, focusStepsLine]);
 
   const insertRole = useCallback((role: RolePrefixRole) => {
     const input = stepsInputRef.current;
@@ -1324,8 +1357,10 @@ Go live — milestone after Review`;
               report={readabilityReport}
               diagram={parsedDiagram}
               iconStyle={iconStyle}
+              stepsText={stepsText}
               selectedProblemId={readabilityHighlight?.problemId ?? null}
               onSelectProblem={toggleReadabilityProblem}
+              onClearHighlight={clearReadabilityHighlight}
             />
             {correctionDraft && (
               <form
