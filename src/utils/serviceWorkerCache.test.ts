@@ -143,4 +143,52 @@ describe('Service Worker caching isolation (public/sw.js)', () => {
     expect(cache?.has('/opaque.js')).toBe(false);
     expect(cache?.get('/assets/app.js')?.body).toBe('asset');
   });
+
+  it('installs the app shell, handles offline navigation fallbacks, and ignores POST or cross-origin requests', async () => {
+    let offline = false;
+    const fetchMock = vi.fn(async (req: { url: string }) => {
+      if (offline) throw new Error('Network offline');
+      const p = new URL(req.url).pathname;
+      if (p === '/app' || p.startsWith('/app/')) return makeResponse('<html>app-shell</html>');
+      if (p === '/sequence-diagram-from-text.html') return makeResponse('<html>seq-guide</html>');
+      return makeResponse('<html>landing</html>');
+    });
+
+    const { listeners, store } = loadServiceWorker(fetchMock);
+    let installDone: Promise<unknown> | null = null;
+    listeners.get('install')!({ waitUntil: (p: Promise<unknown>) => { installDone = p; } });
+    await installDone;
+    expect(store.get('diagram-tool-shell-v4')?.has('/')).toBe(true);
+    expect(store.get('diagram-tool-shell-v4')?.has('/app/')).toBe(true);
+
+    const onFetch = listeners.get('fetch')!;
+    const runFetch = async (request: { method: string; mode: string; url: string }): Promise<{ intercepted: boolean; response?: FakeResponse }> => {
+      let responded: Promise<FakeResponse | undefined> | undefined;
+      onFetch({ request, respondWith: (p: Promise<FakeResponse | undefined>) => { responded = p; } });
+      if (!responded) return { intercepted: false };
+      const response = await responded;
+      await Promise.resolve();
+      return { intercepted: true, response };
+    };
+
+    // POST and cross-origin requests bypass the SW completely.
+    expect((await runFetch({ method: 'POST', mode: 'cors', url: 'https://diagram-tool.teqcon.uk/app/' })).intercepted).toBe(false);
+    expect((await runFetch({ method: 'GET', mode: 'cors', url: 'https://evil.example/script.js' })).intercepted).toBe(false);
+    expect((await runFetch({ method: 'GET', mode: 'no-cors', url: 'https://diagram-tool.teqcon.uk/google64b6c4e267d551f7.html' })).intercepted).toBe(false);
+
+    // Online navigations populate their isolated cache keys.
+    await runFetch({ method: 'GET', mode: 'navigate', url: 'https://diagram-tool.teqcon.uk/app' });
+    await runFetch({ method: 'GET', mode: 'navigate', url: 'https://diagram-tool.teqcon.uk/sequence-diagram-from-text.html' });
+
+    // Offline fallbacks serve the right route without cross-polluting / and /app/.
+    offline = true;
+    const offlineApp = await runFetch({ method: 'GET', mode: 'navigate', url: 'https://diagram-tool.teqcon.uk/app/board-1' });
+    expect(offlineApp.response?.body).toBe('<html>app-shell</html>');
+
+    const offlineGuide = await runFetch({ method: 'GET', mode: 'navigate', url: 'https://diagram-tool.teqcon.uk/sequence-diagram-from-text.html' });
+    expect(offlineGuide.response?.body).toBe('<html>seq-guide</html>');
+
+    const offlineUnknown = await runFetch({ method: 'GET', mode: 'navigate', url: 'https://diagram-tool.teqcon.uk/unknown-page' });
+    expect(offlineUnknown.response?.body).toBe('shell:/');
+  });
 });
