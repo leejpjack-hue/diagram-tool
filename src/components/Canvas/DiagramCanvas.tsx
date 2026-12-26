@@ -51,6 +51,7 @@ import { applyBoardSource, renameNodeInSource, visibleNodeLabel } from '../../ut
 import { isMermaidFlow } from '../../parser/mermaidFlow';
 import { parseDiagram } from '../../parser/parser';
 import { flowStepList, flowStepNumbers, type FlowStep } from '../../parser/flowToPlainSteps';
+import { playbackDecisionChoices, resolvePlaybackAdvance } from '../../parser/stepPlayback';
 import { architectureHopCaption, architectureWalkSequence } from '../../parser/architectureWalk';
 import { WalkThroughOverlay, type WalkStepExportFormat } from './WalkThroughOverlay';
 import { ArchitectureStepEdge } from './ArchitectureStepEdge';
@@ -1063,9 +1064,13 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
   const walkThroughStep = useDiagramStore(s => s.walkThroughStep);
   const walkThroughStack = useDiagramStore(s => s.walkThroughStack);
   const walkPlaying = useDiagramStore(s => s.walkPlaying);
+  const walkPausedAtDecision = useDiagramStore(s => s.walkPausedAtDecision);
+  const walkFollowingBranch = useDiagramStore(s => s.walkFollowingBranch);
   const walkCaptionOverride = useDiagramStore(s => s.walkCaptionOverride);
   const enterPlayback = useDiagramStore(s => s.enterPlayback);
   const setWalkPlaying = useDiagramStore(s => s.setWalkPlaying);
+  const setWalkPausedAtDecision = useDiagramStore(s => s.setWalkPausedAtDecision);
+  const chooseWalkBranch = useDiagramStore(s => s.chooseWalkBranch);
   const setWalkThroughStep = useDiagramStore(s => s.setWalkThroughStep);
   const pushWalkThroughStep = useDiagramStore(s => s.pushWalkThroughStep);
   const popWalkThroughStep = useDiagramStore(s => s.popWalkThroughStep);
@@ -1103,18 +1108,25 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
     ? currentWalkNode.properties.note?.trim() || undefined
     : undefined;
 
-  // DT-MOTION-01 (#213): auto-advance one step at a time while Play is active.
+  // DT-MOTION-01 + DT-MOTION-02: auto-advance one step at a time while Play is active,
+  // auto-pausing at decision steps so the reader picks which branch to follow.
   useEffect(() => {
     if (!walkActive || !walkPlaying || walkCaptionOverride !== null) return;
-    if (walkIndex >= walkSteps.length - 1) {
+    const next = resolvePlaybackAdvance(parsedDiagram, walkSteps, walkIndex, walkFollowingBranch);
+    if (next.action === 'pause-decision') {
+      setWalkPausedAtDecision(true);
+      return;
+    }
+    if (next.action === 'stop' || next.nextIndex === undefined) {
       setWalkPlaying(false);
       return;
     }
+    const targetIndex = next.nextIndex;
     const timer = window.setTimeout(() => {
-      pushWalkThroughStep(Math.min(walkSteps.length - 1, walkIndex + 1));
+      pushWalkThroughStep(targetIndex);
     }, 1100);
     return () => window.clearTimeout(timer);
-  }, [walkActive, walkPlaying, walkIndex, walkSteps.length, walkCaptionOverride, pushWalkThroughStep, setWalkPlaying]);
+  }, [walkActive, walkPlaying, walkIndex, walkSteps, walkFollowingBranch, parsedDiagram, walkCaptionOverride, pushWalkThroughStep, setWalkPlaying, setWalkPausedAtDecision]);
 
   const playbackMarkerNode = walkActive && walkCurrentId && !walkCaptionOverride
     ? nodes.find(n => n.id === walkCurrentId) ?? null
@@ -1173,35 +1185,12 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
     }
   }
 
-  // DT-AI-19 — choose controls: one button per outgoing edge, in board edge
-  // order, mirroring the fork line's label rule (`label` or `→ <target>`).
-  // The jump target is the edge target node's index in walkSteps — the same
-  // walk-order index Prev/Next move through. Read-only: nothing is edited.
-  // A parallel branch is drawn on the board but folded into the fork's one
-  // Copy-as-steps line, so it has no walk index of its own. Follow its single
-  // outgoing edge (the join, then the next step) so Choose still moves.
-  const walkIndexOf = (targetId: string): number => {
-    const direct = walkSteps.findIndex(s => s.id === targetId);
-    if (direct >= 0 || !parsedDiagram) return direct;
-    const seen = new Set<string>();
-    let current = targetId;
-    while (current && !seen.has(current)) {
-      seen.add(current);
-      const idx = walkSteps.findIndex(s => s.id === current);
-      if (idx >= 0) return idx;
-      const outs = parsedDiagram.edges.filter(e => e.from === current);
-      if (outs.length !== 1) return -1;
-      current = outs[0].to;
-    }
-    return -1;
-  };
-  const walkChoices = walkOutgoing.length >= 2
-    ? walkOutgoing.map(e => {
-        const label = e.label?.trim();
-        const text = label || `→ ${flowLabelOf(e.to)}`;
-        return { label: text, index: walkIndexOf(e.to) };
-      })
-    : undefined;
+  // DT-AI-19 + DT-MOTION-02 — choose controls: one button per outgoing edge in
+  // board edge order carrying the exact typed edge label + target label.
+  const walkChoices = useMemo(
+    () => playbackDecisionChoices(parsedDiagram, walkSteps, walkCurrentId),
+    [parsedDiagram, walkSteps, walkCurrentId],
+  );
 
   // DT-AI-20 — path highlights, derived read-only from the session state. The
   // session path is the start step, every index pushed onto the stack (Next /
@@ -2313,12 +2302,15 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
                 data-step-node-id={walkCurrentId ?? undefined}
                 data-step-index={walkIndex}
                 data-playing={walkPlaying ? 'true' : 'false'}
+                data-decision-pause={walkPausedAtDecision ? 'true' : undefined}
                 aria-hidden="true"
-                className="flow-playback-marker walk-export-hide flex items-center gap-1 rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-md ring-2 ring-white"
+                className={`flow-playback-marker walk-export-hide flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold text-white shadow-md ring-2 ring-white ${
+                  walkPausedAtDecision ? 'bg-amber-600' : 'bg-indigo-600'
+                }`}
                 style={{ transform: `translate(${x}px, ${y}px) translate(-50%, -50%)` }}
               >
                 <span className="inline-block h-1.5 w-1.5 rounded-full bg-white" />
-                <span>Step {walkIndex + 1}</span>
+                <span>{walkPausedAtDecision ? `Step ${walkIndex + 1} · Choose` : `Step ${walkIndex + 1}`}</span>
               </div>
             </ViewportPortal>
           );
@@ -2334,19 +2326,30 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
             arrivedBy={walkArrivedBy}
             paths={walkPaths}
             choices={walkChoices}
+            pausedAtDecision={walkPausedAtDecision}
             onChoose={index => {
               const choice = walkChoices?.[index];
-              if (walkPlaying) setWalkPlaying(false);
-              if (choice && choice.index >= 0) pushWalkThroughStep(choice.index);
+              if (choice && choice.index >= 0) {
+                chooseWalkBranch(choice.index, walkPausedAtDecision || walkPlaying);
+              }
             }}
             pathText={walkCopyPathText}
             captionText={walkCaptionOverride ?? undefined}
             captionFontFamily={walkCaptionOverride ? saturdayCaptionFontFamily() : undefined}
             playing={walkPlaying}
             onTogglePlay={() => {
-              if (walkPlaying) setWalkPlaying(false);
-              else if (walkIndex >= walkSteps.length - 1) enterPlayback();
-              else setWalkPlaying(true);
+              if (walkPlaying) {
+                setWalkPlaying(false);
+                return;
+              }
+              const next = resolvePlaybackAdvance(parsedDiagram, walkSteps, walkIndex, walkFollowingBranch);
+              if (next.action === 'pause-decision') {
+                setWalkPausedAtDecision(true);
+              } else if (next.action === 'stop') {
+                enterPlayback();
+              } else {
+                setWalkPlaying(true);
+              }
             }}
             onPrev={() => {
               if (walkPlaying) setWalkPlaying(false);
@@ -2354,6 +2357,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
             }}
             onNext={() => {
               if (walkPlaying) setWalkPlaying(false);
+              if (walkPausedAtDecision) setWalkPausedAtDecision(false);
               pushWalkThroughStep(Math.min(walkSteps.length - 1, walkIndex + 1));
             }}
             onExit={exitWalkThrough}

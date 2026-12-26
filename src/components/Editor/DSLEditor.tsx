@@ -55,9 +55,11 @@ export function DSLEditor() {
   const walkThroughStep = useDiagramStore(s => s.walkThroughStep);
   const walkThroughStack = useDiagramStore(s => s.walkThroughStack);
   const walkPlaying = useDiagramStore(s => s.walkPlaying);
+  const walkPausedAtDecision = useDiagramStore(s => s.walkPausedAtDecision);
   const enterWalkThrough = useDiagramStore(s => s.enterWalkThrough);
   const enterPlayback = useDiagramStore(s => s.enterPlayback);
   const setWalkPlaying = useDiagramStore(s => s.setWalkPlaying);
+  const setWalkPausedAtDecision = useDiagramStore(s => s.setWalkPausedAtDecision);
   const showStepNumbers = useDiagramStore(s => s.showStepNumbers);
   const setShowStepNumbers = useDiagramStore(s => s.setShowStepNumbers);
   const iconStyle = useDiagramStore(s => s.iconStyle);
@@ -1024,12 +1026,16 @@ Go live — milestone after Review`;
       return;
     }
     if (stepsText.trim()) setShowSteps(true);
+    if (walkThroughStep !== null && walkPausedAtDecision) {
+      setWalkPausedAtDecision(true);
+      return;
+    }
     if (walkThroughStep !== null && walkThroughStep < walkSteps.length - 1) {
       setWalkPlaying(true);
     } else {
       enterPlayback();
     }
-  }, [walkSteps, walkThroughStep, walkPlaying, stepsText, setWalkPlaying, enterPlayback]);
+  }, [walkSteps, walkThroughStep, walkPlaying, walkPausedAtDecision, stepsText, setWalkPlaying, setWalkPausedAtDecision, enterPlayback]);
 
   const archCanWalk = useMemo(() => {
     if (diagramMode !== 'architecture' || !parsedDiagram) return false;
@@ -1378,15 +1384,27 @@ Go live — milestone after Review`;
               data-line-index={activePlaybackStep.target.typedLineIndex}
               data-line-number={activePlaybackStep.target.typedLineIndex + 1}
               data-step-index={activePlaybackStep.index}
+              data-decision-pause={walkPausedAtDecision ? 'true' : undefined}
               aria-live="polite"
-              className="mb-1.5 flex items-baseline gap-2 rounded border border-indigo-300 bg-indigo-100/90 px-2 py-1 text-[11px] text-indigo-950"
+              className={`mb-1.5 flex items-baseline gap-2 rounded border px-2 py-1 text-[11px] ${
+                walkPausedAtDecision
+                  ? 'border-amber-300 bg-amber-50 text-amber-950'
+                  : 'border-indigo-300 bg-indigo-100/90 text-indigo-950'
+              }`}
             >
-              <span className="shrink-0 rounded bg-indigo-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+              <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold text-white ${
+                walkPausedAtDecision ? 'bg-amber-600' : 'bg-indigo-600'
+              }`}>
                 Line {activePlaybackStep.target.typedLineIndex + 1}
               </span>
               <span className="min-w-0 truncate font-mono font-semibold">
                 {activePlaybackStep.target.typedLineText}
               </span>
+              {walkPausedAtDecision && (
+                <span className="ml-auto shrink-0 text-[10px] font-semibold text-amber-800">
+                  Choose branch
+                </span>
+              )}
             </div>
           )}
           <textarea

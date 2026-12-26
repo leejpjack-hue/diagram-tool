@@ -19,8 +19,9 @@ interface WalkThroughOverlayProps {
   note?: string; // DT-AI-15: optional why-note, shown under the caption
   arrivedBy?: string; // DT-AI-18: `If “<source>”: <label>` when this step was reached via a labelled branch edge
   paths?: string; // DT-AI-18: `Yes → Retry once · No → Flag for review` when this step has 2+ outgoing edges
-  choices?: { label: string }[]; // DT-AI-19: one choose button per outgoing edge, board edge order (2+ edges only)
+  choices?: { label: string; edgeLabel?: string; targetLabel?: string }[]; // DT-AI-19 + DT-MOTION-02: one choose button per outgoing edge
   onChoose?: (index: number) => void; // DT-AI-19: jump the walk to the chosen branch target
+  pausedAtDecision?: boolean; // DT-MOTION-02: playback auto-paused at a decision awaiting branch choice
   pathText?: string; // DT-AI-22: numbered session-path labels for Copy path (undefined on non-flow boards)
   captionText?: string; // DT-ARCH-02: replaces the Flow "Step N of M — label" line
   /** CJK stack used while a walk movie is burning the Saturday captions. */
@@ -60,7 +61,7 @@ const STEP_EXPORTS: WalkStepExportFormat[] = ['png', 'svg', 'pdf'];
  * Flow and sequence pass `onExportStep` to save the current view with the
  * existing PNG/SVG/PDF exporters.
  */
-export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, paths, choices, onChoose, pathText, captionText, captionFontFamily, onPrev, onNext, onExit, playing = false, onTogglePlay, onExportStep, onExportWalk, focused = false, sourceOpen = false, onToggleSource, placement = 'panel' }: WalkThroughOverlayProps) {
+export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, paths, choices, onChoose, pausedAtDecision = false, pathText, captionText, captionFontFamily, onPrev, onNext, onExit, playing = false, onTogglePlay, onExportStep, onExportWalk, focused = false, sourceOpen = false, onToggleSource, placement = 'panel' }: WalkThroughOverlayProps) {
   // DT-AI-22 — Copy path: writes the session path text to the clipboard and
   // briefly flips the label to "Copied". Failures are swallowed (silent), and
   // any pending reset timer is cleared on unmount.
@@ -180,7 +181,7 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
         className="walk-through-chrome flex max-w-[calc(100vw-24px)] flex-col items-stretch gap-1 rounded-lg border border-indigo-200 bg-white/95 px-3 py-2 shadow-md backdrop-blur"
       >
         <div className="flex flex-wrap items-center gap-2">
-        {note || arrivedBy || paths ? (
+        {note || arrivedBy || paths || (choices && choices.length >= 2) ? (
           <span className="flex flex-col items-start">
             {caption}
             {note ? (
@@ -206,20 +207,44 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
                 {paths}
               </span>
             ) : null}
+            {pausedAtDecision && choices && choices.length >= 2 ? (
+              <span
+                data-testid="walk-decision-prompt"
+                role="status"
+                aria-live="polite"
+                className="mt-0.5 text-[11px] font-semibold text-amber-800"
+              >
+                Paused at decision — choose a branch to continue:
+              </span>
+            ) : null}
             {choices && choices.length >= 2 && onChoose ? (
               <span data-testid="walk-through-choose" className="mt-0.5 flex flex-wrap items-center gap-1">
-                {choices.map((choice, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    data-testid={`walk-through-choose-${i}`}
-                    title={choice.label}
-                    onClick={() => onChoose(i)}
-                    className="max-w-[160px] truncate rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:border-indigo-300 hover:bg-indigo-100"
-                  >
-                    {choice.label}
-                  </button>
-                ))}
+                {choices.map((choice, i) => {
+                  const fullTitle = choice.edgeLabel && choice.targetLabel
+                    ? `${choice.edgeLabel} → ${choice.targetLabel}`
+                    : choice.label;
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      data-testid={`walk-through-choose-${i}`}
+                      data-branch-label={choice.edgeLabel ?? choice.label}
+                      data-branch-target={choice.targetLabel ?? ''}
+                      title={fullTitle}
+                      onClick={() => onChoose(i)}
+                      className={`max-w-[220px] truncate rounded-full border px-2 py-0.5 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+                        pausedAtDecision
+                          ? 'border-amber-400 bg-amber-50 text-amber-950 hover:border-amber-500 hover:bg-amber-100'
+                          : 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:border-indigo-300 hover:bg-indigo-100'
+                      }`}
+                    >
+                      <span>{choice.label}</span>
+                      {choice.edgeLabel && choice.targetLabel ? (
+                        <span className="ml-1 font-normal opacity-80">→ {choice.targetLabel}</span>
+                      ) : null}
+                    </button>
+                  );
+                })}
               </span>
             ) : null}
           </span>
