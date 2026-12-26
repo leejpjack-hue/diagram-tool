@@ -127,9 +127,11 @@ function RowBody({ row, iconStyle }: { row: TypeStepsPreviewRow; iconStyle: Icon
 export function TypeStepsPreview({
   text,
   onFocusLine,
+  activeLineIndex = null,
 }: {
   text: string;
   onFocusLine: (lineIndex: number) => void;
+  activeLineIndex?: number | null;
 }) {
   const iconStyle = resolveIconStyle(useDiagramStore(s => s.iconStyle));
   const narrow = useNarrowPreview();
@@ -175,7 +177,10 @@ export function TypeStepsPreview({
       {open && (
         <ul id="type-steps-preview-list" aria-label="Understood as" className="mt-1 space-y-1">
           {rows.map(row => {
-            const className = 'flex w-full flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded px-1 py-0.5 text-left text-[11px]';
+            const isActive = activeLineIndex !== null && row.lineIndex === activeLineIndex;
+            const className = `flex w-full flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded px-1 py-0.5 text-left text-[11px] ${
+              isActive ? 'bg-indigo-100 ring-1 ring-indigo-400 font-semibold' : ''
+            }`;
             if (row.warning) {
               return (
                 <li key={row.lineIndex}>
@@ -183,7 +188,10 @@ export function TypeStepsPreview({
                     type="button"
                     data-testid="type-steps-preview-row"
                     data-kind={row.kind}
+                    data-line-index={row.lineIndex}
                     data-warning="true"
+                    data-playback-active={isActive ? 'true' : undefined}
+                    aria-current={isActive ? 'step' : undefined}
                     onClick={() => onFocusLine(row.lineIndex)}
                     className={`${className} hover:bg-amber-50`}
                   >
@@ -197,6 +205,9 @@ export function TypeStepsPreview({
                 key={row.lineIndex}
                 data-testid="type-steps-preview-row"
                 data-kind={row.kind}
+                data-line-index={row.lineIndex}
+                data-playback-active={isActive ? 'true' : undefined}
+                aria-current={isActive ? 'step' : undefined}
                 className={className}
               >
                 <RowBody row={row} iconStyle={iconStyle} />

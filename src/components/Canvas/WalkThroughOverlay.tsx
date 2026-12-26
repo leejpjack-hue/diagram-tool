@@ -28,6 +28,9 @@ interface WalkThroughOverlayProps {
   onPrev: () => void;
   onNext: () => void;
   onExit: () => void;
+  /** DT-MOTION-01: optional Play/Pause auto-advance toggle (Flow boards). */
+  playing?: boolean;
+  onTogglePlay?: () => void;
   /** Local PNG/SVG/PDF of the stepped canvas. Omitted on boards that do not export a step. */
   onExportStep?: (format: WalkStepExportFormat) => void;
   /** Local MP4 of the whole walk, in the shipped step order. */
@@ -57,7 +60,7 @@ const STEP_EXPORTS: WalkStepExportFormat[] = ['png', 'svg', 'pdf'];
  * Flow and sequence pass `onExportStep` to save the current view with the
  * existing PNG/SVG/PDF exporters.
  */
-export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, paths, choices, onChoose, pathText, captionText, captionFontFamily, onPrev, onNext, onExit, onExportStep, onExportWalk, focused = false, sourceOpen = false, onToggleSource, placement = 'panel' }: WalkThroughOverlayProps) {
+export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, paths, choices, onChoose, pathText, captionText, captionFontFamily, onPrev, onNext, onExit, playing = false, onTogglePlay, onExportStep, onExportWalk, focused = false, sourceOpen = false, onToggleSource, placement = 'panel' }: WalkThroughOverlayProps) {
   // DT-AI-22 — Copy path: writes the session path text to the clipboard and
   // briefly flips the label to "Copied". Failures are swallowed (silent), and
   // any pending reset timer is cleared on unmount.
@@ -95,8 +98,8 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
   // Caption kept as one span so steps without a note render exactly as
   // DT-AI-14 did; the note only wraps it in a column when present.
   const captionClass = focused
-    ? 'whitespace-nowrap text-lg font-bold text-slate-900'
-    : 'whitespace-nowrap text-xs font-semibold text-slate-800';
+    ? 'sm:whitespace-nowrap text-lg font-bold text-slate-900'
+    : 'sm:whitespace-nowrap text-xs font-semibold text-slate-800';
   const flowCaption = (
     <span data-testid="walk-through-caption" style={captionStyle} className={captionClass}>
       Step {step} of {total}
@@ -124,6 +127,9 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault();
         onPrev();
+      } else if (event.key === ' ' && onTogglePlay && (!target || !['BUTTON', 'A', 'SELECT'].includes(target.tagName))) {
+        event.preventDefault();
+        onTogglePlay();
       } else if (event.key === 'Escape') {
         event.preventDefault();
         onExit();
@@ -131,7 +137,7 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onNext, onPrev, onExit]);
+  }, [onNext, onPrev, onExit, onTogglePlay]);
 
   const exportRow = (onExportStep || onExportWalk) ? (
     <div className="walk-through-controls flex flex-wrap items-center gap-1 border-t border-slate-100 pt-1">
@@ -171,9 +177,9 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
       <div
         data-testid="walk-through-overlay"
         data-focused-walk={focused ? 'true' : undefined}
-        className="walk-through-chrome flex flex-col items-stretch gap-1 rounded-lg border border-indigo-200 bg-white/95 px-3 py-2 shadow-md backdrop-blur"
+        className="walk-through-chrome flex max-w-[calc(100vw-24px)] flex-col items-stretch gap-1 rounded-lg border border-indigo-200 bg-white/95 px-3 py-2 shadow-md backdrop-blur"
       >
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
         {note || arrivedBy || paths ? (
           <span className="flex flex-col items-start">
             {caption}
@@ -218,7 +224,7 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
             ) : null}
           </span>
         ) : caption}
-        <div className="walk-through-controls flex items-center gap-2">
+        <div className="walk-through-controls flex flex-wrap items-center gap-1.5 sm:gap-2">
         <span className="w-px h-4 bg-slate-200" />
         {onToggleSource ? (
           <button
@@ -240,6 +246,20 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
         >
           {copied ? 'Copied' : 'Copy path'}
         </button>
+        {onTogglePlay ? (
+          <button
+            type="button"
+            data-testid="walk-through-play"
+            onClick={onTogglePlay}
+            className={`rounded-md px-2 py-1 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+              playing
+                ? 'border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                : 'border border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+            }`}
+          >
+            {playing ? 'Pause' : 'Play'}
+          </button>
+        ) : null}
         <button
           type="button"
           data-testid="walk-through-prev"

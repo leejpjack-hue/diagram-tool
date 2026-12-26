@@ -1062,7 +1062,10 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
   // nodes, edges, positions, DSL and undo history are untouched.
   const walkThroughStep = useDiagramStore(s => s.walkThroughStep);
   const walkThroughStack = useDiagramStore(s => s.walkThroughStack);
+  const walkPlaying = useDiagramStore(s => s.walkPlaying);
   const walkCaptionOverride = useDiagramStore(s => s.walkCaptionOverride);
+  const enterPlayback = useDiagramStore(s => s.enterPlayback);
+  const setWalkPlaying = useDiagramStore(s => s.setWalkPlaying);
   const setWalkThroughStep = useDiagramStore(s => s.setWalkThroughStep);
   const pushWalkThroughStep = useDiagramStore(s => s.pushWalkThroughStep);
   const popWalkThroughStep = useDiagramStore(s => s.popWalkThroughStep);
@@ -1099,6 +1102,23 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
   const walkNote = currentWalkNode && currentWalkNode.type === 'flow'
     ? currentWalkNode.properties.note?.trim() || undefined
     : undefined;
+
+  // DT-MOTION-01 (#213): auto-advance one step at a time while Play is active.
+  useEffect(() => {
+    if (!walkActive || !walkPlaying || walkCaptionOverride !== null) return;
+    if (walkIndex >= walkSteps.length - 1) {
+      setWalkPlaying(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      pushWalkThroughStep(Math.min(walkSteps.length - 1, walkIndex + 1));
+    }, 1100);
+    return () => window.clearTimeout(timer);
+  }, [walkActive, walkPlaying, walkIndex, walkSteps.length, walkCaptionOverride, pushWalkThroughStep, setWalkPlaying]);
+
+  const playbackMarkerNode = walkActive && walkCurrentId && !walkCaptionOverride
+    ? nodes.find(n => n.id === walkCurrentId) ?? null
+    : null;
 
   // DT-AI-18 — fork / arrived-by caption lines, read-only views of edges that
   // are already on the board. Nothing is written back to the store or DSL.
@@ -2282,6 +2302,27 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
             )}
           </ViewportPortal>
         )}
+        {playbackMarkerNode && (() => {
+          const w = (playbackMarkerNode.measured?.width ?? Number(playbackMarkerNode.style?.width)) || 180;
+          const x = playbackMarkerNode.position.x + w / 2;
+          const y = playbackMarkerNode.position.y - 16;
+          return (
+            <ViewportPortal>
+              <div
+                data-testid="flow-playback-marker"
+                data-step-node-id={walkCurrentId ?? undefined}
+                data-step-index={walkIndex}
+                data-playing={walkPlaying ? 'true' : 'false'}
+                aria-hidden="true"
+                className="flow-playback-marker walk-export-hide flex items-center gap-1 rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-md ring-2 ring-white"
+                style={{ transform: `translate(${x}px, ${y}px) translate(-50%, -50%)` }}
+              >
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-white" />
+                <span>Step {walkIndex + 1}</span>
+              </div>
+            </ViewportPortal>
+          );
+        })()}
         <Controls className="bg-white border border-slate-200 rounded shadow-md" />
         {walkActive && currentWalkStep && (
           <WalkThroughOverlay
@@ -2295,13 +2336,26 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
             choices={walkChoices}
             onChoose={index => {
               const choice = walkChoices?.[index];
+              if (walkPlaying) setWalkPlaying(false);
               if (choice && choice.index >= 0) pushWalkThroughStep(choice.index);
             }}
             pathText={walkCopyPathText}
             captionText={walkCaptionOverride ?? undefined}
             captionFontFamily={walkCaptionOverride ? saturdayCaptionFontFamily() : undefined}
-            onPrev={popWalkThroughStep}
-            onNext={() => pushWalkThroughStep(Math.min(walkSteps.length - 1, walkIndex + 1))}
+            playing={walkPlaying}
+            onTogglePlay={() => {
+              if (walkPlaying) setWalkPlaying(false);
+              else if (walkIndex >= walkSteps.length - 1) enterPlayback();
+              else setWalkPlaying(true);
+            }}
+            onPrev={() => {
+              if (walkPlaying) setWalkPlaying(false);
+              popWalkThroughStep();
+            }}
+            onNext={() => {
+              if (walkPlaying) setWalkPlaying(false);
+              pushWalkThroughStep(Math.min(walkSteps.length - 1, walkIndex + 1));
+            }}
             onExit={exitWalkThrough}
             onExportStep={exportCurrentStep}
             onExportWalk={() => exportWalkMp4()}

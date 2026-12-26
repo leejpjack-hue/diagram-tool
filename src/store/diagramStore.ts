@@ -113,9 +113,15 @@ interface DiagramStore {
   // Next or Choose, cleared when a walk session starts/ends.
   walkThroughStep: number | null;
   walkThroughStack: number[];
+  /** DT-MOTION-01: auto-advance playback active (pure view state). */
+  walkPlaying: boolean;
+  /** DT-MOTION-01: keep source editor visible when started via Play. */
+  walkKeepSourceOpen: boolean;
   /** Set while a walk MP4 is recording so the overlay shows that step's caption. */
   walkCaptionOverride: string | null;
   enterWalkThrough: () => void;
+  enterPlayback: () => void;
+  setWalkPlaying: (playing: boolean) => void;
   setWalkThroughStep: (step: number) => void;
   pushWalkThroughStep: (step: number) => void;
   popWalkThroughStep: () => void;
@@ -397,14 +403,28 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
 
   walkThroughStep: null,
   walkThroughStack: [],
+  walkPlaying: false,
+  walkKeepSourceOpen: false,
   walkCaptionOverride: null,
   enterWalkThrough: () => set({
     walkThroughStep: 0,
     walkThroughStack: [],
+    walkPlaying: false,
+    walkKeepSourceOpen: false,
     walkCaptionOverride: null,
     readabilityHighlight: null,
     compareOverlay: null,
   }),
+  enterPlayback: () => set({
+    walkThroughStep: 0,
+    walkThroughStack: [],
+    walkPlaying: true,
+    walkKeepSourceOpen: true,
+    walkCaptionOverride: null,
+    readabilityHighlight: null,
+    compareOverlay: null,
+  }),
+  setWalkPlaying: (playing) => set({ walkPlaying: playing }),
   readabilityReport: null,
   setReadabilityReport: (report) => set({ readabilityReport: report }),
   readabilityHighlight: null,
@@ -434,7 +454,7 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
       const prev = stack.pop()!;
       return { walkThroughStep: prev, walkThroughStack: stack };
     }),
-  exitWalkThrough: () => set({ walkThroughStep: null, walkThroughStack: [], walkCaptionOverride: null }),
+  exitWalkThrough: () => set({ walkThroughStep: null, walkThroughStack: [], walkPlaying: false, walkKeepSourceOpen: false, walkCaptionOverride: null }),
   
   // Undo/Redo implementation. History stores full snapshots, including the
   // live one at historyIndex, so one style or text edit is a single step
