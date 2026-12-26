@@ -220,4 +220,36 @@ describe('plainSequenceToMermaid', () => {
     });
     expect(rows[1].warning).toMatch(/wasn't understood/);
   });
+
+  it('supports typed alt/else and loop blocks with or without colons, nesting, and indentation (DT-SEQ-GROUP-16)', () => {
+    const typed = [
+      'loop retry',
+      '  User asks Agent: plan trip',
+      '  alt ok',
+      '    Agent calls Tool: book',
+      '  else fail',
+      '    Agent replies User: try again',
+      '  end',
+      'end',
+    ].join('\n');
+    const understood: PlainSequenceLine[] = [];
+    const { source, model } = built(typed, understood);
+    expect(understood.every(line => !line.warning)).toBe(true);
+    expect(source).toContain('\nloop retry\n  User->>Agent: plan trip\n  alt ok\n    Agent->>Tool: book\n  else fail\n    Agent-->>User: try again\n  end\nend');
+    expect(plainMessagesFromBoardSource(source)).toBe(typed);
+    const frameEvents = model.items.filter(item => item.kind === 'frameStart' || item.kind === 'frameElse' || item.kind === 'frameEnd');
+    expect(frameEvents).toEqual([
+      { kind: 'frameStart', frameType: 'loop', label: 'retry' },
+      { kind: 'frameStart', frameType: 'alt', label: 'ok' },
+      { kind: 'frameElse', label: 'fail' },
+      { kind: 'frameEnd' },
+      { kind: 'frameEnd' },
+    ]);
+
+    const colonForms = built('loop: 3 times\n  alt: valid\n    Alton asks Looper: ping\n  else: invalid\n    Looper replies Alton: err\n  end\nend');
+    expect(colonForms.model.participants.map(p => p.name)).toEqual(['Alton', 'Looper']);
+    expect(colonForms.source).toContain('loop 3 times');
+    expect(colonForms.source).toContain('alt valid');
+    expect(colonForms.source).toContain('else invalid');
+  });
 });

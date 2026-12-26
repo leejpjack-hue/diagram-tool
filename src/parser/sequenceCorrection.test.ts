@@ -102,4 +102,34 @@ describe('sequenceCorrection & formatSequenceFixRequest (DT-SEQ-FIX-10)', () => 
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });
+
+  it('preserves block indentation, restores order inside nested alt/loop blocks, and fixes colonless headers (DT-SEQ-GROUP-16)', () => {
+    const nested = 'loop retry\n  User asks Agent: send query\n  alt ok\n    Agent calls Tool: fetch\n    Tool replies Agent: data\n  else fail\n    Agent replies User: error\n  end\nend';
+    const built = plainSequenceToMermaid(nested);
+    const fixN = (dsl: string, lineIndex: number, nextLine: string, rowKind: SequenceDesignCheckRowKind, messagesText = nested) =>
+      applySequenceLineCorrection({ dsl, messagesText, lineIndex, nextLine, rowKind })!;
+
+    const fixedMsg = fixN(built.replace('    Agent->>Tool: fetch', 'Agent->>Tool: stale'), 3, 'Agent calls Tool: fetch latest', 'changed-message');
+    expect(fixedMsg.messagesText.split('\n')[3]).toBe('    Agent calls Tool: fetch latest');
+    expect(fixedMsg.dsl).toContain('\n    Agent->>Tool: fetch latest\n');
+    expect(compareMessagesToBoard(fixedMsg.messagesText, fixedMsg.dsl)?.matches).toBe(true);
+
+    const restoredFirst = fixN(built.replace('    Agent->>Tool: fetch\n', ''), 3, 'Agent calls Tool: fetch', 'missing-message');
+    expect(restoredFirst.dsl).toContain('  alt ok\n    Agent->>Tool: fetch\n    Tool-->>Agent: data\n');
+    expect(compareMessagesToBoard(restoredFirst.messagesText, restoredFirst.dsl)?.matches).toBe(true);
+
+    const restoredOuter = fixN(built.replace('  User->>Agent: send query\n', ''), 1, 'User asks Agent: send query', 'missing-message');
+    expect(restoredOuter.dsl).toContain('loop retry\n  User->>Agent: send query\n  alt ok\n');
+    expect(compareMessagesToBoard(restoredOuter.messagesText, restoredOuter.dsl)?.matches).toBe(true);
+
+    const driftedHeaders = built.replace('\nloop retry\n', '\nloop poll\n').replace('\n  alt ok\n', '\n  alt ready\n');
+    const fixedLoop = fixN(driftedHeaders, 0, 'loop retry', 'changed-branch');
+    const fixedAlt = fixN(fixedLoop.dsl, 2, 'alt ok', 'changed-branch', fixedLoop.messagesText);
+    expect(fixedAlt.dsl).toContain('\nloop retry\n');
+    expect(fixedAlt.dsl).toContain('\n  alt ok\n');
+    expect(compareMessagesToBoard(fixedAlt.messagesText, fixedAlt.dsl)?.matches).toBe(true);
+
+    const droppedAlt = built.replace('  alt ok\n    Agent->>Tool: fetch\n    Tool-->>Agent: data\n  else fail\n    Agent-->>User: error\n  end\n', '');
+    expect(fixN(droppedAlt, 2, 'alt ok', 'missing-branch').dsl).toContain('loop retry\n  User->>Agent: send query\n  alt ok\n  end\nend');
+  });
 });

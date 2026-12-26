@@ -110,4 +110,42 @@ describe('compareMessagesToBoard (DT-SEQ-CHECK-09)', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });
+
+  it('checks typed alt/else and nested loop blocks with exact line numbers and no false errors (DT-SEQ-GROUP-16)', () => {
+    const typed = [
+      'loop retry',
+      '  User asks Agent: plan trip',
+      '  alt ok',
+      '    Agent calls Tool: book',
+      '  else fail',
+      '    Agent replies User: try again',
+      '  end',
+      'end',
+    ].join('\n');
+    const built = plainSequenceToMermaid(typed);
+    expect(check(built, typed)).toEqual({ matches: true, summary: 'Matches your messages', rows: [] });
+
+    const drifted = built
+      .replace('\nloop retry\n', '\nloop backoff\n')
+      .replace('\n  alt ok\n', '\n  alt ready\n')
+      .replace('\n  else fail\n', '\n  else error\n')
+      .replace('\n    Agent->>Tool: book\n', '\n    Agent->>Tool: reserve\n');
+    const result = check(drifted, typed);
+    expect(result.rows.map(r => [r.kind, r.lineIndex, r.tag])).toEqual([
+      ['changed-branch', 0, 'Line 1'],
+      ['changed-branch', 2, 'Line 3'],
+      ['changed-message', 3, 'Line 4'],
+      ['changed-branch', 4, 'Line 5'],
+    ]);
+
+    // Simultaneous label + message edit in a single loop still pairs as changed-branch + changed-message.
+    const singleLoop = 'loop retry\n  Agent calls Tool: fetch\nend';
+    const singleBuilt = plainSequenceToMermaid(singleLoop)
+      .replace('\nloop retry\n', '\nloop 3 times\n')
+      .replace('  Agent->>Tool: fetch', '  Agent->>Tool: fetch v2');
+    expect(check(singleBuilt, singleLoop).rows.map(r => [r.kind, r.lineIndex])).toEqual([
+      ['changed-branch', 0],
+      ['changed-message', 1],
+    ]);
+  });
 });

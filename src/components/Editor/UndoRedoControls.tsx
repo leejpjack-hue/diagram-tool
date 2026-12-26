@@ -30,20 +30,21 @@ export function UndoRedoControls({ className = '' }: UndoRedoControlsProps) {
       target instanceof HTMLElement && target.closest('.monaco-editor') !== null;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (insideMonaco(e.target)) return;
+      const key = e.key.toLowerCase();
       // Ctrl+Z or Cmd+Z for undo
-      if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+      if ((e.ctrlKey || e.metaKey) && key === 'z' && !e.shiftKey) {
         e.preventDefault();
         handleUndo();
       }
       
       // Ctrl+Shift+Z or Cmd+Shift+Z for redo
-      if ((e.ctrlKey || e.metaKey) && e.key === 'z' && e.shiftKey) {
+      if ((e.ctrlKey || e.metaKey) && key === 'z' && e.shiftKey) {
         e.preventDefault();
         handleRedo();
       }
       
       // Ctrl+Y or Cmd+Y for redo (alternative)
-      if ((e.ctrlKey || e.metaKey) && e.key === 'y') {
+      if ((e.ctrlKey || e.metaKey) && key === 'y') {
         e.preventDefault();
         handleRedo();
       }

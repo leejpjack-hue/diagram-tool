@@ -128,4 +128,54 @@ describe('Sequence Design check panel (DT-SEQ-CHECK-09)', () => {
     fireEvent.click(screen.getByTestId('design-check-copy-fix-request'));
     await waitFor(() => expect(screen.getByTestId('design-check-copy-status')).toHaveTextContent('Copy failed'));
   });
+
+  it('handles Undo and Redo cleanly across alt/loop block builds and Fix-as-text edits (DT-SEQ-GROUP-16)', () => {
+    const V1 = 'loop retry\n  User asks Agent: ping\nend';
+    const V2 = 'loop retry\n  User asks Agent: ping\n  alt ok\n    Agent calls Tool: run\n  else fail\n    Agent replies User: error\n  end\nend';
+    renderSequence();
+    fireEvent.click(screen.getByTestId('toggle-type-messages'));
+    const input = screen.getByTestId('type-messages-input') as HTMLTextAreaElement;
+    const build = (v: string) => { fireEvent.change(input, { target: { value: v } }); fireEvent.click(screen.getByTestId('build-messages')); return useDiagramStore.getState().dslText; };
+    const dslV1 = build(V1);
+    const dslV2 = build(V2);
+    expect(dslV2).toContain('  alt ok\n    Agent->>Tool: run\n  else fail\n    Agent-->>User: error\n  end');
+    expect(screen.getByTestId('design-check-status')).toHaveTextContent('Matches your messages');
+
+    act(() => { useDiagramStore.getState().undo(); });
+    expect(input.value).toBe(V1);
+    expect(useDiagramStore.getState().dslText).toBe(dslV1);
+    act(() => { useDiagramStore.getState().undo(); });
+    expect(useDiagramStore.getState().dslText).toBe(HANDWRITTEN);
+    expect(input.value).toBe('');
+    expect(screen.queryByTestId('design-check')).not.toBeInTheDocument();
+
+    act(() => { useDiagramStore.getState().redo(); });
+    expect(input.value).toBe(V1);
+    expect(screen.getByTestId('design-check-status')).toHaveTextContent('Matches your messages');
+    act(() => { useDiagramStore.getState().redo(); });
+    expect(input.value).toBe(V2);
+    expect(useDiagramStore.getState().dslText).toBe(dslV2);
+
+    const drifted = dslV2.replace('    Agent->>Tool: run', 'Agent->>Tool: stale');
+    act(() => { useDiagramStore.getState().setDslText(drifted); });
+    expect(screen.getByTestId('design-check-status')).toHaveTextContent('1 difference');
+
+    fireEvent.click(screen.getAllByTestId('design-check-fix').find(b => b.getAttribute('data-line-index') === '3')!);
+    fireEvent.change(screen.getByTestId('correction-suggestion'), { target: { value: 'Agent calls Tool: run v2' } });
+    fireEvent.click(screen.getByTestId('correction-apply'));
+    const fixedDsl = useDiagramStore.getState().dslText;
+    expect(input.value.split('\n')[3]).toBe('    Agent calls Tool: run v2');
+    expect(fixedDsl).toContain('\n    Agent->>Tool: run v2\n');
+    expect(screen.getByTestId('design-check-status')).toHaveTextContent('Matches your messages');
+
+    act(() => { useDiagramStore.getState().undo(); });
+    expect(input.value).toBe(V2);
+    expect(useDiagramStore.getState().dslText).toBe(drifted);
+    expect(screen.getByTestId('design-check-status')).toHaveTextContent('1 difference');
+
+    act(() => { useDiagramStore.getState().redo(); });
+    expect(input.value.split('\n')[3]).toBe('    Agent calls Tool: run v2');
+    expect(useDiagramStore.getState().dslText).toBe(fixedDsl);
+    expect(screen.getByTestId('design-check-status')).toHaveTextContent('Matches your messages');
+  });
 });

@@ -103,6 +103,7 @@ export function DSLEditor() {
   const flowBaselineRef = useRef<string | null>(null);
   const sequenceBaselineRef = useRef<string | null>(null);
   const sequenceChangesRef = useRef<SequenceCorrectionChange[] | null>(null);
+  const sequenceMessagesByDslRef = useRef<Map<string, string>>(new Map());
   useEffect(() => useDiagramStore.subscribe((state, prev) => {
     if (prev.diagramMode === 'flow' && state.diagramMode !== 'flow') {
       flowBaselineRef.current = null;
@@ -116,6 +117,20 @@ export function DSLEditor() {
       setDesignCheckMessages(null);
       sequenceBaselineRef.current = null;
       sequenceChangesRef.current = null;
+      sequenceMessagesByDslRef.current.clear();
+      return;
+    }
+    if (state.diagramMode === 'sequence' && state.historyRestoreNonce !== prev.historyRestoreNonce) {
+      const restored = sequenceMessagesByDslRef.current.get(state.dslText) ?? plainMessagesFromBoardSource(state.dslText);
+      if (restored !== null) {
+        setMessagesText(restored);
+        setMessagesHandwritten(false);
+        setDesignCheckMessages(restored);
+      } else {
+        setMessagesText('');
+        setMessagesHandwritten(true);
+        setDesignCheckMessages(null);
+      }
     }
   }), []);
   const messagesInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -634,7 +649,8 @@ end`;
       const next = !open;
       setMessagesError(null);
       if (!next) return next;
-      const loaded = plainMessagesFromBoardSource(useDiagramStore.getState().dslText);
+      const currentDsl = useDiagramStore.getState().dslText;
+      const loaded = sequenceMessagesByDslRef.current.get(currentDsl) ?? plainMessagesFromBoardSource(currentDsl);
       if (loaded == null) {
         setMessagesText('');
         setMessagesHandwritten(true);
@@ -669,6 +685,8 @@ end`;
       if (sequenceBaselineRef.current === null) {
         sequenceBaselineRef.current = messagesText;
       }
+      if (sequenceMessagesByDslRef.current.size > 40) sequenceMessagesByDslRef.current.clear();
+      sequenceMessagesByDslRef.current.set(mermaid, messagesText);
       setDesignCheckMessages(messagesText);
       applySource(mermaid);
       toast.success(typeMessagesSuccessMessage(stats.participants, stats.messages));
@@ -1592,7 +1610,7 @@ Go live — milestone after Review`;
           className="mx-3 mb-2 rounded-md border border-indigo-100 bg-indigo-50/60 p-3"
         >
           <label className="mb-1 block text-[11px] font-semibold text-indigo-700">
-            Type messages — one message per line. asks/calls/sends/tells/uses are solid; replies/returns/answers/responds are dashed; notifies/fires/emits are async. A -&gt; B: text and A =&gt; B: text. Frames: if, else, end, repeat, maybe, at the same time, and. note on User: text. Roles: Human:, AI:, Tool:, Data:.
+            Type messages — one message per line. asks/calls/sends/tells/uses are solid; replies/returns/answers/responds are dashed; notifies/fires/emits are async. A -&gt; B: text and A =&gt; B: text. Frames: alt, else, loop, end (or if, repeat, maybe, at the same time, and). note on User: text. Roles: Human:, AI:, Tool:, Data:.
           </label>
           <textarea
             ref={messagesInputRef}
@@ -1643,6 +1661,10 @@ Go live — milestone after Review`;
               onFocusLine={focusMessagesLine}
               isReadOnlyShared={isReadOnlyShared}
               onCommitFix={(nextMessages, nextDsl, warnings) => {
+                const prevDsl = useDiagramStore.getState().dslText;
+                if (sequenceMessagesByDslRef.current.size > 40) sequenceMessagesByDslRef.current.clear();
+                sequenceMessagesByDslRef.current.set(prevDsl, designCheckMessages);
+                sequenceMessagesByDslRef.current.set(nextDsl, nextMessages);
                 setMessagesText(nextMessages);
                 setDesignCheckMessages(nextMessages);
                 setDslText(nextDsl);
