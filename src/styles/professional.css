@@ -177,7 +177,7 @@ body {
   font-weight: 500;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--text-tertiary, #94a3b8);
+  color: var(--text-secondary, #4B5563);
 }
 
 /* ===== TABS ===== */
@@ -241,9 +241,11 @@ body {
 }
 
 .btn:focus-visible,
-.tab-button:focus-visible {
+.tab-button:focus-visible,
+.header-logo:focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 2px;
+  border-radius: var(--radius-sm);
 }
 
 .btn-primary {
@@ -515,9 +517,13 @@ body {
 }
 
 .input:focus {
-  outline: none;
   border-color: var(--border-focus);
-  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.28);
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
 }
 
 .input::placeholder {
@@ -558,7 +564,8 @@ body {
   margin-bottom: var(--spacing-xs);
 }
 
-.tooltip:hover::after {
+.tooltip:hover::after,
+.tooltip:focus-visible::after {
   opacity: 1;
 }
 
@@ -706,9 +713,13 @@ body {
 }
 
 .filter-input:focus {
-  outline: none;
   border-color: var(--border-focus);
-  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.28);
+}
+
+.filter-input:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
 }
 
 /* Filter Bar Extensions */
@@ -888,6 +899,38 @@ body {
   }
 }
 
+@media (max-width: 640px) {
+  .professional-header {
+    position: static;
+    padding: 4px 8px;
+    gap: 4px 6px;
+  }
+
+  .professional-header .tab-group {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .professional-header .tab-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  .professional-header .tab-button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 4px 6px;
+    font-size: 11px;
+    gap: 3px;
+  }
+
+  .professional-header .tab-button svg {
+    width: 13px;
+    height: 13px;
+  }
+}
+
 /* ===== ANIMATIONS ===== */
 
 @media (prefers-reduced-motion: no-preference) {
@@ -928,6 +971,24 @@ body {
   to {
     opacity: 1;
     transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .tab-button,
+  .input,
+  .filter-input,
+  .card,
+  .task-item,
+  .task-progress-bar,
+  .tooltip::after {
+    transition: none !important;
+  }
+
+  .btn-primary:hover,
+  .task-item:hover {
+    transform: none;
   }
 }
 
