@@ -36,7 +36,15 @@ const HEADER_H = 56;
 const HEADER_GAP = 28; // gap between header cards and first message
 const ROW_H = 48;
 const NOTE_H = 40;
-const FRAME_PAD = 30; // vertical space consumed by frame start/else/end rows
+const FRAME_HEADER_H = 22;
+const FRAME_START_PAD = 48;
+const FRAME_NESTED_START_PAD = 32;
+const FRAME_ELSE_PAD = 48;
+const FRAME_END_INNER_PAD = 14;
+const FRAME_END_AFTER_PAD = 34;
+const FRAME_BASE_LEFT_PAD = 74;
+const FRAME_BASE_RIGHT_PAD = 54;
+const FRAME_DEPTH_STEP = 10;
 const MIN_SPACING = 170;
 const CHAR_W = 7.2; // rough width of a label character at 12px
 
@@ -149,7 +157,20 @@ interface FrameBox {
   endY: number;
   label: string;
   frameType: string;
+  depth: number;
   elses: { y: number; label: string }[];
+}
+
+function frameBounds(f: FrameBox, minX: number, maxX: number, maxDepth: number) {
+  const outset = Math.min(maxDepth - f.depth, 4) * FRAME_DEPTH_STEP;
+  const left = Math.max(12, minX - FRAME_BASE_LEFT_PAD - outset);
+  const pillW = Math.max(46, f.frameType.length * 7.2 + 18);
+  const labelX = Math.max(left + pillW + 8, minX + 14);
+  const labelW = f.label ? Math.max(26, f.label.length * 6 + 14) : 0;
+  const elseW = (label: string) => Math.max(32, (`[${label || 'else'}]`).length * 5.8 + 12);
+  const elseRight = f.elses.reduce((acc, e) => Math.max(acc, labelX + elseW(e.label) + 14), 0);
+  const right = Math.max(maxX + FRAME_BASE_RIGHT_PAD + outset, f.label ? labelX + labelW + 14 : 0, elseRight);
+  return { left, right, pillW, labelX, labelW, elseW };
 }
 
 type Editing =
@@ -219,6 +240,9 @@ export function SequenceCanvas() {
           participants.findIndex(p => p.id === it.to),
         ) || 1;
         spacing = Math.max(spacing, (it.text.length * CHAR_W + 40) / span);
+      } else if (participants.length >= 2 && (it.kind === 'frameStart' || it.kind === 'frameElse') && it.label) {
+        const shown = it.kind === 'frameElse' ? `[${it.label}]` : it.label;
+        spacing = Math.max(spacing, Math.min(shown.length, 28) * 6.8 + 48);
       }
     });
     const xFor = new Map<string, number>();
@@ -233,22 +257,33 @@ export function SequenceCanvas() {
     const stack: FrameBox[] = [];
     const itemY: number[] = [];
     let msgCounter = 0;
+    let prevKind: SequenceItem['kind'] | null = null;
 
     items.forEach((item, index) => {
       itemY[index] = y;
+      const nextKind = items[index + 1]?.kind;
       if (item.kind === 'frameStart') {
-        const box: FrameBox = { startY: y, endY: y, label: item.label, frameType: item.frameType, elses: [] };
+        const box: FrameBox = { startY: y, endY: y, label: item.label, frameType: item.frameType, depth: stack.length, elses: [] };
         stack.push(box);
         frames.push(box);
-        y += FRAME_PAD;
+        y += nextKind === 'frameStart' ? FRAME_NESTED_START_PAD : FRAME_START_PAD;
       } else if (item.kind === 'frameElse') {
         const box = stack[stack.length - 1];
         if (box) box.elses.push({ y, label: item.label });
-        y += FRAME_PAD;
+        y += nextKind === 'frameStart' ? FRAME_NESTED_START_PAD : FRAME_ELSE_PAD;
       } else if (item.kind === 'frameEnd') {
         const box = stack.pop();
-        if (box) box.endY = y;
-        y += FRAME_PAD - 10;
+        if (box) {
+          const bottom = prevKind === 'frameEnd' || prevKind === 'frameStart' || prevKind === 'frameElse'
+            ? y
+            : prevKind === 'note'
+              ? y - 6
+              : y - 16;
+          box.endY = Math.max(box.startY + 34, bottom);
+          y = box.endY + (nextKind === 'frameEnd' ? FRAME_END_INNER_PAD : FRAME_END_AFTER_PAD);
+        } else {
+          y += FRAME_END_INNER_PAD;
+        }
       } else if (item.kind === 'note') {
         rows.push({ item, y, itemIndex: index });
         y += NOTE_H + 14;
@@ -264,12 +299,21 @@ export function SequenceCanvas() {
         rows.push({ item, y, msgIndex: msgCounter++, itemIndex: index });
         y += item.from === item.to ? ROW_H + 14 : ROW_H;
       }
+      prevKind = item.kind;
     });
     // Close any unclosed frames gracefully
-    stack.forEach(box => { box.endY = y; });
+    for (let s = stack.length - 1; s >= 0; s--) {
+      stack[s].endY = Math.max(stack[s].startY + 34, y);
+      y = stack[s].endY + FRAME_END_INNER_PAD;
+    }
+
+    const maxFrameDepth = frames.reduce((acc, f) => Math.max(acc, f.depth), 0);
+    const minX = MARGIN_X + 90;
+    const maxX = minX + Math.max(0, participants.length - 1) * spacing;
+    const frameRightMax = frames.reduce((acc, f) => Math.max(acc, frameBounds(f, minX, maxX, maxFrameDepth).right), 0);
 
     const bodyEnd = y + 16;
-    const width = MARGIN_X * 2 + 180 + Math.max(0, participants.length - 1) * spacing;
+    const width = Math.max(MARGIN_X * 2 + 180 + Math.max(0, participants.length - 1) * spacing, frameRightMax + 24);
     const height = bodyEnd + HEADER_GAP + HEADER_H + 30;
     const lastY = itemY.length > 0 ? itemY[itemY.length - 1] : y;
     const bars = activationSpans(items).flatMap(span => {
@@ -279,7 +323,7 @@ export function SequenceCanvas() {
       const y2 = span.open ? lastY : (itemY[span.to] ?? lastY);
       return [{ id: span.id, x, y1, y2: Math.max(y2, y1), depth: span.depth, from: span.from, to: span.to }];
     });
-    return { xFor, rows, frames, width, height, bodyEnd, spacing, bars, itemY, topHeaderY };
+    return { xFor, rows, frames, maxFrameDepth, width, height, bodyEnd, spacing, bars, itemY, topHeaderY };
   }, [participants, items, model.boxes]);
 
   // DT-SEQ-03 — one message or note at a time. View state only; the Mermaid
@@ -660,66 +704,40 @@ A-->>U: 200 OK`}
         {/* Frames (loop / alt / opt) */}
         {layout.frames.map((f, i) => {
           const xs = participants.map(p => layout.xFor.get(p.id)!);
-          const left = Math.min(...xs) - 46;
-          const right = Math.max(...xs) + 46;
-          const pillW = Math.max(58, f.frameType.length * 8 + 26);
-          if (!styled) {
-            return (
-              <g key={i}>
-                <rect x={left} y={f.startY} width={right - left} height={f.endY - f.startY}
-                  rx={8} fill="#6366f1" fillOpacity={0.03} stroke="#94a3b8" strokeDasharray="4 4" />
-                <rect x={left} y={f.startY} width={pillW} height={20} rx={6}
-                  fill="#475569" />
-                <text x={left + 10} y={f.startY + 10.5} dominantBaseline="central" fontSize={10.5}
-                  fontWeight={700} fill="#fff" fontFamily="Inter, sans-serif">
-                  {f.frameType.toUpperCase()}
-                </text>
-                {f.label && (
-                  <text x={left + pillW + 8} y={f.startY + 10.5}
-                    dominantBaseline="central" fontSize={11} fill="#475569" fontStyle="italic"
-                    fontFamily="Inter, sans-serif">
-                    {f.label}
-                  </text>
-                )}
-                {f.elses.map((e, j) => (
-                  <g key={j}>
-                    <line x1={left} y1={e.y} x2={right} y2={e.y} stroke="#94a3b8" strokeDasharray="4 4" />
-                    <text x={left + 10} y={e.y + 12} fontSize={10.5} fontStyle="italic" fill="#475569"
-                      fontFamily="Inter, sans-serif">
-                      [{e.label || 'else'}]
-                    </text>
-                  </g>
-                ))}
-              </g>
-            );
-          }
+          const { left, right, pillW, labelX, labelW, elseW } = frameBounds(f, Math.min(...xs), Math.max(...xs), layout.maxFrameDepth);
+          const chipBg = iconStyle === 'blueprint' ? ICON_STYLES.blueprint.canvas : '#ffffff';
+          const chipStroke = iconStyle === 'blueprint' ? framePaint.stroke : '#cbd5e1';
           return (
-            <g key={i}>
+            <g key={i} data-testid="seq-frame" data-frame-type={f.frameType} data-frame-depth={f.depth}>
               <rect x={left} y={f.startY} width={right - left} height={f.endY - f.startY}
                 rx={framePaint.radius} fill={framePaint.fill} fillOpacity={framePaint.fillOpacity}
                 stroke={framePaint.stroke} strokeWidth={framePaint.strokeWidth}
                 strokeDasharray={framePaint.dash} />
-              <rect x={left} y={f.startY} width={pillW} height={20} rx={framePaint.pillRadius}
+              <rect data-testid="seq-frame-pill" x={left} y={f.startY} width={pillW} height={FRAME_HEADER_H} rx={framePaint.pillRadius}
                 fill={framePaint.pillFill}
                 stroke={framePaint.pillStrokeWidth > 0 ? framePaint.pillStroke : undefined}
                 strokeWidth={framePaint.pillStrokeWidth > 0 ? framePaint.pillStrokeWidth : undefined} />
-              <text x={left + 10} y={f.startY + 10.5} dominantBaseline="central" fontSize={10.5}
+              <text x={left + pillW / 2} y={f.startY + FRAME_HEADER_H / 2} textAnchor="middle" dominantBaseline="central" fontSize={10.5}
                 fontWeight={700} fill={framePaint.pillLabel} fontFamily={framePaint.fontFamily}>
                 {f.frameType.toUpperCase()}
               </text>
               {f.label && (
-                <text x={left + pillW + 8} y={f.startY + 10.5}
-                  dominantBaseline="central" fontSize={11} fill={framePaint.label} fontStyle="italic"
-                  fontFamily={framePaint.fontFamily}>
-                  {f.label}
-                </text>
+                <g data-testid="seq-frame-label-chip">
+                  <rect x={labelX} y={f.startY + 2} width={labelW} height={FRAME_HEADER_H - 4} rx={4}
+                    fill={chipBg} stroke={chipStroke} strokeWidth={0.75} />
+                  <text data-testid="seq-frame-label" x={labelX + 7} y={f.startY + FRAME_HEADER_H / 2}
+                    dominantBaseline="central" fontSize={11} fill={framePaint.label} fontStyle="italic"
+                    fontFamily={framePaint.fontFamily}>
+                    {f.label}
+                  </text>
+                </g>
               )}
               {f.elses.map((e, j) => (
-                <g key={j}>
-                  <line x1={left} y1={e.y} x2={right} y2={e.y} stroke={framePaint.elseStroke}
-                    strokeDasharray={framePaint.elseDash} />
-                  <text x={left + 10} y={e.y + 12} fontSize={10.5} fontStyle="italic" fill={framePaint.label}
-                    fontFamily={framePaint.fontFamily}>
+                <g key={j} data-testid="seq-frame-else">
+                  <line x1={left} y1={e.y} x2={right} y2={e.y} stroke={framePaint.elseStroke} strokeDasharray={framePaint.elseDash} />
+                  <rect x={labelX} y={e.y + 4} width={elseW(e.label)} height={18} rx={4} fill={chipBg} stroke={chipStroke} strokeWidth={0.75} />
+                  <text data-testid="seq-frame-else-label" x={labelX + 7} y={e.y + 13} dominantBaseline="central"
+                    fontSize={10.5} fontStyle="italic" fill={framePaint.label} fontFamily={framePaint.fontFamily}>
                     [{e.label || 'else'}]
                   </text>
                 </g>
@@ -854,7 +872,7 @@ A-->>U: 200 OK`}
                     {editorInput('Edit message')}
                   </foreignObject>
                 ) : (
-                  <text x={x1 + loopW + 8} y={y + 12} fontSize={12} fill={messagePaint.label}
+                  <text data-testid="seq-message-label" x={x1 + loopW + 8} y={y + 12} fontSize={12} fill={messagePaint.label}
                     fontFamily={messagePaint.fontFamily} style={{ cursor: 'text' }}
                     onClick={() => startMessageEdit(msgIndex, item.text, x1 + loopW + 8, y)}>
                     {item.text}
@@ -904,7 +922,7 @@ A-->>U: 200 OK`}
                   {editorInput('Edit message')}
                 </foreignObject>
               ) : (
-                <text x={midX} y={y - 8} textAnchor="middle" fontSize={12}
+                <text data-testid="seq-message-label" x={midX} y={y - 8} textAnchor="middle" fontSize={12}
                   fontWeight={500} fill={messagePaint.label} fontFamily={messagePaint.fontFamily}
                   style={{ cursor: 'text' }}
                   onClick={() => startMessageEdit(msgIndex, item.text, midX, y)}>

@@ -29,7 +29,7 @@ type ArrowKind = 'call' | 'reply' | 'async' | 'dashed-async' | 'lost';
 export type SequenceArrowStyle = ArrowKind;
 type BranchRef = { frameIndex: number; sectionIndex: number };
 type Section = { sectionIndex: number; keyword: string; label: string; lineIndex: number };
-type Frame = { frameIndex: number; frameType: string; label: string; lineIndex: number; sections: Section[] };
+type Frame = { frameIndex: number; frameType: string; label: string; lineIndex: number; parent?: BranchRef; sections: Section[] };
 type Message = { index: number; from: string; to: string; text: string; kind: ArrowKind; lineIndex: number; branchStack: BranchRef[] };
 type LineQueues = {
   starts: number[];
@@ -38,7 +38,7 @@ type LineQueues = {
   notes: Array<{ lineIndex: number; text: string }>;
 };
 
-const FRAME_START_RE = /^(if|repeat|maybe|at the same time)\b/i;
+const FRAME_START_RE = /^(alt|loop|if|repeat|maybe|at the same time)\b/i;
 const arrowOf = (m: Extract<SequenceItem, { kind: 'message' }>): ArrowKind =>
   m.arrow === 'lost' ? 'lost' : m.arrow === 'async' ? (m.dashed ? 'dashed-async' : 'async') : m.dashed ? 'reply' : 'call';
 const quote = (t: string) => (t ? ` "${t}"` : '');
@@ -86,7 +86,8 @@ function parseStructure(source: string, queues?: LineQueues) {
   for (const item of model.items) {
     if (item.kind === 'frameStart') {
       const frameIndex = frames.length, label = item.label.trim(), lineIndex = queues ? (queues.starts[startIdx++] ?? 0) : 0;
-      frames.push({ frameIndex, frameType: item.frameType, label, lineIndex, sections: [{ sectionIndex: 0, keyword: item.frameType, label, lineIndex }] });
+      const parent = openStack[openStack.length - 1];
+      frames.push({ frameIndex, frameType: item.frameType, label, lineIndex, parent: parent ? { ...parent } : undefined, sections: [{ sectionIndex: 0, keyword: item.frameType, label, lineIndex }] });
       openStack.push({ frameIndex, sectionIndex: 0 });
     } else if (item.kind === 'frameElse') {
       const info = queues ? queues.elses[elseIdx++] : undefined;
@@ -155,7 +156,7 @@ function pairByOverlap<E extends { label: string }, A extends { label: string }>
       let top = sameLabel ? -1 : 0;
       for (const c of cands) { const s = multisetOverlap(target, actTexts(c)); if (s > top) { top = s; best = c; } }
       if (!best && !sameLabel) {
-        if (allowSoleFallback && pending.length === 1 && cands.length === 1) best = cands[0];
+        if (allowSoleFallback && cands.length === 1 && pending.filter(p => canPair(p, cands[0])).length === 1) best = cands[0];
         else if (!allowSoleFallback && target.length === 0) best = cands.find(c => actTexts(c).length === 0);
       }
       if (best) { matched.add(e); used.add(best); onPair(e, best, sameLabel); }
@@ -229,7 +230,7 @@ export function analyzeMessagesToBoard(messagesText: string, boardSource: string
       matchedFrame.set(ef.frameIndex, af.frameIndex);
       if (!same) addLine('changed-branch', `${ef.frameIndex}:0`, ef.lineIndex, branchChangeMessage(ef.frameType, ef.label, af.label));
     },
-    false,
+    true,
   );
   for (const ef of exp.frames) {
     const afIdx = matchedFrame.get(ef.frameIndex);

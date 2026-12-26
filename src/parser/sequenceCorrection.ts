@@ -146,14 +146,47 @@ function ensureParticipant(dsl: string, name: string, analysis: BoardAnalysis, c
 function findMessageInsertionPoint(dsl: string, expectedMsg: BoardAnalysis['expected']['messages'][number], analysis: BoardAnalysis) {
   const lines = dsl.split('\n');
   const frameLines = locateFrameLines(dsl);
+  const rawLines = messageLineIndices(dsl);
   const topBranch = expectedMsg.branchStack[expectedMsg.branchStack.length - 1];
   const mappedSection = topBranch ? analysis.matchedSections.get(`${topBranch.frameIndex}:${topBranch.sectionIndex}`) : undefined;
   if (mappedSection) {
     const [frameIdx, sectionIdx] = mappedSection.split(':').map(Number);
     const frame = frameLines[frameIdx];
-    if (frame?.sections[sectionIdx]) return { insertAt: frame.sections[sectionIdx].endLine, indent: `${frame.indent}  ` };
+    const section = frame?.sections[sectionIdx];
+    if (frame && section) {
+      const sectionIndent = `${frame.indent}  `;
+      const targetSig = expectedMsg.branchStack.map(r => analysis.matchedSections.get(`${r.frameIndex}:${r.sectionIndex}`)).join('/');
+      const actualSig = (stack: BoardAnalysis['actual']['messages'][number]['branchStack']) =>
+        stack.map(r => `${r.frameIndex}:${r.sectionIndex}`).join('/');
+      for (let i = expectedMsg.index - 1; i >= 0; i--) {
+        const actualIdx = analysis.matchedMessages.get(i);
+        if (actualIdx === undefined || rawLines[actualIdx] === undefined) continue;
+        const prevActual = analysis.actual.messages[actualIdx];
+        if (prevActual && actualSig(prevActual.branchStack) === targetSig) {
+          return { insertAt: rawLines[actualIdx] + 1, indent: sectionIndent };
+        }
+      }
+      for (let i = expectedMsg.index + 1; i < analysis.expected.messages.length; i++) {
+        const actualIdx = analysis.matchedMessages.get(i);
+        if (actualIdx === undefined || rawLines[actualIdx] === undefined) continue;
+        const nextActual = analysis.actual.messages[actualIdx];
+        if (nextActual && actualSig(nextActual.branchStack) === targetSig) {
+          return { insertAt: rawLines[actualIdx], indent: sectionIndent };
+        }
+      }
+      const nextNested = analysis.expected.frames.find(f =>
+        f.parent?.frameIndex === topBranch.frameIndex
+        && f.parent.sectionIndex === topBranch.sectionIndex
+        && f.lineIndex > expectedMsg.lineIndex
+        && analysis.matchedFrames.has(f.frameIndex),
+      );
+      if (nextNested) {
+        const nestedLine = frameLines[analysis.matchedFrames.get(nextNested.frameIndex)!]?.sections[0]?.headerLine;
+        if (nestedLine !== undefined) return { insertAt: nestedLine, indent: sectionIndent };
+      }
+      return { insertAt: section.endLine, indent: sectionIndent };
+    }
   }
-  const rawLines = messageLineIndices(dsl);
   for (let i = expectedMsg.index - 1; i >= 0; i--) {
     const actualIdx = analysis.matchedMessages.get(i);
     if (actualIdx === undefined || rawLines[actualIdx] === undefined) continue;
@@ -184,7 +217,9 @@ export function applySequenceLineCorrection(input: {
   if (/[\r\n]/.test(input.nextLine) || !input.nextLine.trim()) return null;
   const originalLines = input.messagesText.split('\n');
   if (input.lineIndex < 0 || input.lineIndex >= originalLines.length) return null;
-  const nextMessagesText = originalLines.map((line, i) => (i === input.lineIndex ? input.nextLine : line)).join('\n');
+  const origIndent = leadingIndent(originalLines[input.lineIndex]);
+  const nextTypedLine = origIndent && !leadingIndent(input.nextLine) ? `${origIndent}${input.nextLine}` : input.nextLine;
+  const nextMessagesText = originalLines.map((line, i) => (i === input.lineIndex ? nextTypedLine : line)).join('\n');
 
   const understood: PlainSequenceLine[] = [];
   try { plainSequenceToMermaid(nextMessagesText, { understood }); } catch { return null; }
@@ -245,7 +280,17 @@ export function applySequenceLineCorrection(input: {
       nextDsl = spliceLines(nextDsl, frameLines[frameIdx].sections[sectionIdx].headerLine, 1, `${frameLines[frameIdx].indent}${header}`);
       changes.push({ op: 'changed', target: 'branch', keyword, label, beforeLabel: actualLabel !== label ? actualLabel : (beforeFrame?.label ?? beforeElse?.section.label) });
     } else if (expectedFrame) {
-      nextDsl = spliceLines(nextDsl, nonBlankEnd(nextDsl.split('\n')), 0, header, 'end');
+      const parentRef = beforeFrame?.parent ?? expectedFrame.parent;
+      const mappedParent = parentRef ? before.matchedSections.get(`${parentRef.frameIndex}:${parentRef.sectionIndex}`) : undefined;
+      const [parentFrameIdx, parentSectionIdx] = mappedParent ? mappedParent.split(':').map(Number) : [-1, -1];
+      const parentFrame = parentFrameIdx >= 0 ? frameLines[parentFrameIdx] : undefined;
+      const parentSection = parentFrame?.sections[parentSectionIdx];
+      if (parentFrame && parentSection) {
+        const nestedIndent = `${parentFrame.indent}  `;
+        nextDsl = spliceLines(nextDsl, parentSection.endLine, 0, `${nestedIndent}${header}`, `${nestedIndent}end`);
+      } else {
+        nextDsl = spliceLines(nextDsl, nonBlankEnd(nextDsl.split('\n')), 0, header, 'end');
+      }
       changes.push({ op: 'added', target: 'branch', keyword, label });
     } else {
       const ownerFrame = beforeElse && before.matchedFrames.has(beforeElse.frame.frameIndex) ? frameLines[before.matchedFrames.get(beforeElse.frame.frameIndex)!] : undefined;
@@ -278,7 +323,12 @@ export function applySequenceLineCorrection(input: {
         const point = findMessageInsertionPoint(withoutOld, expectedMsg, before);
         nextDsl = spliceLines(withoutOld, point.insertAt, 0, `${point.indent}${body}`);
       } else {
-        nextDsl = spliceLines(nextDsl, rawLineIdx, 1, `${leadingIndent(nextDsl.split('\n')[rawLineIdx])}${body}`);
+        const currentIndent = leadingIndent(nextDsl.split('\n')[rawLineIdx]);
+        const topActual = actualMsg.branchStack[actualMsg.branchStack.length - 1];
+        const enclosing = topActual ? locateFrameLines(nextDsl)[topActual.frameIndex] : undefined;
+        const minIndent = enclosing ? `${enclosing.indent}  ` : '';
+        const indent = currentIndent.length >= minIndent.length ? currentIndent : minIndent;
+        nextDsl = spliceLines(nextDsl, rawLineIdx, 1, `${indent}${body}`);
       }
 
       const fromName = before.actual.participants.find(p => p.id === fromRef.id)?.name ?? expectedMsg.from;

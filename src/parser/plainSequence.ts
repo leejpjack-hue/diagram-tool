@@ -13,7 +13,9 @@ import { stripListMarker } from './plainSteps';
 //     notifies / fires / emits → async -)
 //   A -> B: text and A => B: text → solid ->>
 //   if <cond>: … else: … end → alt
+//   alt <cond> … else <cond> … end → alt
 //   repeat <cond>: … end → loop
+//   loop <cond> … end → loop
 //   maybe <cond>: … end → opt
 //   at the same time: … and: … end → par
 //   note on A: text → Note over A
@@ -31,11 +33,13 @@ const SOURCE_END = '%% @type-messages-end';
 
 const ROLE_RE = /^(human|ai|tool|data):\s*/i;
 const VERB_RE = /^(.+?)\s+(asks|calls|sends|tells|uses|replies|returns|answers|responds|notifies|fires|emits)\s+(.+)$/i;
+const ALT_RE = /^alt\b\s*:?\s*(.*?)\s*:?\s*$/i;
+const LOOP_RE = /^loop\b\s*:?\s*(.*?)\s*:?\s*$/i;
 const IF_RE = /^if\b\s*(.*?)\s*:\s*$/i;
 const REPEAT_RE = /^repeat\b\s*(.*?)\s*:\s*$/i;
 const MAYBE_RE = /^maybe\b\s*(.*?)\s*:\s*$/i;
 const PAR_RE = /^at the same time\b\s*(.*?)\s*:\s*$/i;
-const ELSE_RE = /^else\b\s*(.*?)\s*:?\s*$/i;
+const ELSE_RE = /^else\b\s*:?\s*(.*?)\s*:?\s*$/i;
 const AND_RE = /^and\b\s*(.*?)\s*:?\s*$/i;
 const END_RE = /^end\b\s*:?\s*$/i;
 const NOTE_RE = /^note\s+on\s+(.+)$/i;
@@ -49,8 +53,8 @@ const RESERVED = new Set([
   'break', 'else', 'and', 'end',
 ]);
 
-const UNKNOWN = 'This line wasn\'t understood. Use "User asks Agent: text", if/else/end, or note on User: text.';
-const NO_FRAME = 'This line wasn\'t understood. There is no open if, repeat, maybe, or at the same time.';
+const UNKNOWN = 'This line wasn\'t understood. Use "User asks Agent: text", alt/else/end, loop/end, if/else/end, or note on User: text.';
+const NO_FRAME = 'This line wasn\'t understood. There is no open alt, loop, if, repeat, maybe, or at the same time.';
 
 export type SequenceRole = 'human' | 'ai' | 'tool' | 'data';
 export type SequenceArrowKind = 'call' | 'reply' | 'async';
@@ -87,12 +91,18 @@ function splitRole(raw: string): { role?: SequenceRole; rest: string } {
 }
 
 function splitEndpoint(raw: string): Endpoint | null {
-  const { role, rest } = splitRole(raw.trim());
-  const colon = rest.indexOf(':');
+  const trimmed = raw.trim();
+  const { role, rest } = splitRole(trimmed);
+  if (role && rest.includes(':')) {
+    const colon = rest.indexOf(':');
+    const name = rest.slice(0, colon).trim();
+    if (name) return { role, name, text: rest.slice(colon + 1).trim() };
+  }
+  const colon = trimmed.indexOf(':');
   if (colon < 0) return null;
-  const name = rest.slice(0, colon).trim();
+  const name = trimmed.slice(0, colon).trim();
   if (!name) return null;
-  return { role, name, text: rest.slice(colon + 1).trim() };
+  return { name, text: trimmed.slice(colon + 1).trim() };
 }
 
 function verbKind(verb: string): SequenceArrowKind {
@@ -296,15 +306,15 @@ export function plainSequenceToMermaid(
       continue;
     }
 
-    const frame = IF_RE.exec(unmarked) ?? REPEAT_RE.exec(unmarked) ?? MAYBE_RE.exec(unmarked) ?? PAR_RE.exec(unmarked);
-    if (/^(if|repeat|maybe|at the same time)\b/i.test(unmarked)) {
+    const frame = ALT_RE.exec(unmarked) ?? LOOP_RE.exec(unmarked) ?? IF_RE.exec(unmarked) ?? REPEAT_RE.exec(unmarked) ?? MAYBE_RE.exec(unmarked) ?? PAR_RE.exec(unmarked);
+    if (/^(alt|loop|if|repeat|maybe|at the same time)\b/i.test(unmarked)) {
       if (!frame) {
         fail();
         continue;
       }
-      const keyword = /^if\b/i.test(unmarked)
+      const keyword = /^(alt|if)\b/i.test(unmarked)
         ? 'alt'
-        : /^repeat\b/i.test(unmarked)
+        : /^(loop|repeat)\b/i.test(unmarked)
           ? 'loop'
           : /^maybe\b/i.test(unmarked)
             ? 'opt'
