@@ -29,6 +29,7 @@ import { compareMessagesToBoard } from '../../parser/sequenceDesignCheck';
 import { formatSequenceCorrectionChange, type SequenceCorrectionChange } from '../../parser/sequenceCorrection';
 import { buildAiHandbackMarkdown } from '../../parser/aiHandback';
 import { resolveReadabilityLineTarget } from '../../parser/readabilityLineMap';
+import { buildStepPlaybackLineMap } from '../../parser/stepPlayback';
 import { insertRolePrefix, type RolePrefixRole } from '../../parser/insertRolePrefix';
 import { nextShowStepsAfterBuild, statsFromPlainStepsDsl, buildFromStepsSuccessMessage } from './buildFromStepsPanel';
 import { AI_PROMPT_TEXT } from './aiPrompt';
@@ -51,7 +52,12 @@ export function DSLEditor() {
   const { dslText, setDslText, setParsedDiagram, setError, setSourceWarning, setLoading, diagramMode, setDiagramMode, error, sourceWarning, parsedDiagram, isReadOnlyShared } = useDiagramStore();
   // DT-157: typed-steps edits commit as undo steps (coalesced in the store).
   const commitTypedStepsDsl = useDiagramStore(s => s.commitTypedStepsDsl);
+  const walkThroughStep = useDiagramStore(s => s.walkThroughStep);
+  const walkThroughStack = useDiagramStore(s => s.walkThroughStack);
+  const walkPlaying = useDiagramStore(s => s.walkPlaying);
   const enterWalkThrough = useDiagramStore(s => s.enterWalkThrough);
+  const enterPlayback = useDiagramStore(s => s.enterPlayback);
+  const setWalkPlaying = useDiagramStore(s => s.setWalkPlaying);
   const showStepNumbers = useDiagramStore(s => s.showStepNumbers);
   const setShowStepNumbers = useDiagramStore(s => s.setShowStepNumbers);
   const iconStyle = useDiagramStore(s => s.iconStyle);
@@ -970,6 +976,61 @@ Go live — milestone after Review`;
     }
   }, [diagramMode, parsedDiagram]);
 
+  // DT-MOTION-01 (#213): resolve active step to its typed source line and DSL line (read-only).
+  const playbackLineMap = useMemo(
+    () => (diagramMode === 'flow' && walkThroughStep !== null ? buildStepPlaybackLineMap(stepsText, dslText, parsedDiagram) : null),
+    [diagramMode, walkThroughStep, stepsText, dslText, parsedDiagram],
+  );
+  const activePlaybackStep = useMemo(() => {
+    if (diagramMode !== 'flow' || walkThroughStep === null || !walkSteps || walkSteps.length === 0) return null;
+    const index = Math.min(walkThroughStep, walkSteps.length - 1);
+    const prevIndex = walkThroughStack.length > 0 ? walkThroughStack[walkThroughStack.length - 1] : null;
+    const target = playbackLineMap?.resolveStep(walkSteps[index], prevIndex !== null ? walkSteps[prevIndex] : null) ?? null;
+    return { index, total: walkSteps.length, step: walkSteps[index], target };
+  }, [diagramMode, walkThroughStep, walkThroughStack, walkSteps, playbackLineMap]);
+
+  const playbackDecorationsRef = useRef<string[]>([]);
+  const activeTypedLineRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const typedLine = activePlaybackStep?.target?.typedLineIndex ?? null;
+    if (typedLine !== null) {
+      activeTypedLineRef.current?.scrollIntoView?.({ block: 'nearest' });
+    }
+    const input = stepsInputRef.current;
+    if (typedLine !== null && input && input.scrollHeight > input.clientHeight) {
+      const lineCount = Math.max(1, stepsText.split('\n').length);
+      input.scrollTop = Math.max(0, Math.round((typedLine / lineCount) * input.scrollHeight - input.clientHeight / 3));
+    }
+    const editor = editorRef.current;
+    const dslLine = activePlaybackStep?.target?.dslLineNumber ?? null;
+    if (editor && typeof editor.deltaDecorations === 'function') {
+      playbackDecorationsRef.current = editor.deltaDecorations(
+        playbackDecorationsRef.current,
+        dslLine !== null
+          ? [{
+              range: { startLineNumber: dslLine, startColumn: 1, endLineNumber: dslLine, endColumn: 1 },
+              options: { isWholeLine: true, className: 'playback-active-dsl-line' },
+            }]
+          : [],
+      );
+      if (dslLine !== null) editor.revealLineInCenterIfOutsideViewport?.(dslLine);
+    }
+  }, [activePlaybackStep, stepsText]);
+
+  const toggleFlowPlayback = useCallback(() => {
+    if (!walkSteps || walkSteps.length === 0) return;
+    if (walkThroughStep !== null && walkPlaying) {
+      setWalkPlaying(false);
+      return;
+    }
+    if (stepsText.trim()) setShowSteps(true);
+    if (walkThroughStep !== null && walkThroughStep < walkSteps.length - 1) {
+      setWalkPlaying(true);
+    } else {
+      enterPlayback();
+    }
+  }, [walkSteps, walkThroughStep, walkPlaying, stepsText, setWalkPlaying, enterPlayback]);
+
   const archCanWalk = useMemo(() => {
     if (diagramMode !== 'architecture' || !parsedDiagram) return false;
     return architectureWalkSequence(parsedDiagram).length > 0;
@@ -1249,6 +1310,20 @@ Go live — milestone after Review`;
                 )}
                 <button
                   type="button"
+                  data-testid="flow-play-steps"
+                  disabled={!walkSteps}
+                  title={walkSteps ? undefined : 'No steps on this board yet. Add a few nodes, or use Type steps to build one.'}
+                  onClick={toggleFlowPlayback}
+                  className={`rounded-md border px-2 py-1 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-white disabled:text-slate-400 ${
+                    walkThroughStep !== null && walkPlaying
+                      ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                      : 'border-indigo-300 bg-indigo-600 text-white hover:bg-indigo-700'
+                  }`}
+                >
+                  {walkThroughStep !== null && walkPlaying ? 'Pause' : 'Play'}
+                </button>
+                <button
+                  type="button"
                   data-testid="walk-through"
                   disabled={!walkSteps}
                   title={walkSteps ? undefined : 'No steps on this board yet. Add a few nodes, or use Type steps to build one.'}
@@ -1296,9 +1371,28 @@ Go live — milestone after Review`;
           <label className="mb-1 block text-[11px] font-semibold text-indigo-700">
             Type steps — one step per line. Optional words: then, if, else, go back to, and at the same time, Human:/User:, Model:/Assistant:/AI:, Tool:, Check:/System:, Data:/Memory:/DB:/File:. Optional note: Step — why
           </label>
+          {activePlaybackStep?.target && activePlaybackStep.target.typedLineIndex !== null && (
+            <div
+              ref={activeTypedLineRef}
+              data-testid="walk-active-typed-line"
+              data-line-index={activePlaybackStep.target.typedLineIndex}
+              data-line-number={activePlaybackStep.target.typedLineIndex + 1}
+              data-step-index={activePlaybackStep.index}
+              aria-live="polite"
+              className="mb-1.5 flex items-baseline gap-2 rounded border border-indigo-300 bg-indigo-100/90 px-2 py-1 text-[11px] text-indigo-950"
+            >
+              <span className="shrink-0 rounded bg-indigo-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                Line {activePlaybackStep.target.typedLineIndex + 1}
+              </span>
+              <span className="min-w-0 truncate font-mono font-semibold">
+                {activePlaybackStep.target.typedLineText}
+              </span>
+            </div>
+          )}
           <textarea
             ref={stepsInputRef}
             data-testid="type-steps-input"
+            data-active-line={activePlaybackStep?.target?.typedLineIndex ?? undefined}
             value={stepsText}
             onPaste={event => {
               const text = event.clipboardData?.getData('text/plain');
@@ -1345,7 +1439,11 @@ Go live — milestone after Review`;
               onEditNoTarget={editAmbiguityNoTarget}
             />
           )}
-          <TypeStepsPreview text={stepsText} onFocusLine={focusStepsLine} />
+          <TypeStepsPreview
+            text={stepsText}
+            onFocusLine={focusStepsLine}
+            activeLineIndex={activePlaybackStep?.target?.typedLineIndex ?? null}
+          />
           {/* DT-AI-08: role prefix inserts (#37) — plain buttons, tab-reachable, no shortcuts. */}
           <div className="mt-1 flex flex-wrap items-center gap-1">
             <span className="text-[11px] font-medium text-slate-500">Add role:</span>

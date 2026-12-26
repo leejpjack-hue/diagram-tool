@@ -71,6 +71,27 @@ body {
   outline-offset: 6px;
 }
 
+/* DT-MOTION-01 (#213) — compositor-only step playback marker + active DSL line highlight. */
+.flow-playback-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 40;
+  pointer-events: none;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .flow-playback-marker {
+    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+.playback-active-dsl-line {
+  background: rgba(99, 102, 241, 0.24);
+  border-left: 3px solid #6366f1;
+}
+
 .react-flow__node:hover .flow-handle,
 .react-flow__node.selected .flow-handle,
 .react-flow__node .flow-handle.connectingfrom,

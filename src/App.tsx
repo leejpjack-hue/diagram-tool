@@ -452,12 +452,13 @@ function App() {
   const [showDelayImpactPanel, setShowDelayImpactPanel] = useState(false);
   const [showEditor, setShowEditor] = useState(true);
   const walkThroughStep = useDiagramStore(s => s.walkThroughStep);
+  const walkKeepSourceOpen = useDiagramStore(s => s.walkKeepSourceOpen);
   const walkFocused = view === 'editor' && diagramMode === 'flow' && walkThroughStep !== null;
   const [walkSourceOpen, setWalkSourceOpen] = useState(false);
   const [trackedWalk, setTrackedWalk] = useState(walkFocused);
   if (trackedWalk !== walkFocused) {
     setTrackedWalk(walkFocused);
-    setWalkSourceOpen(false);
+    setWalkSourceOpen(walkFocused && walkKeepSourceOpen);
   }
   const editorPanelRef = useRef<HTMLDivElement>(null);
   const walkSourceClosed = walkFocused && !walkSourceOpen;
