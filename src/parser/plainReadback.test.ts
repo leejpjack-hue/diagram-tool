@@ -126,6 +126,60 @@ Tier ->|"flagged"| Hold
     expect(singleBranch.sentences[0].text).toBe('If invalid (Yes), then Retry.');
   });
 
+  it('handles multiline if/then/else, standalone loops, trailing punctuation, and unlabelled decision branches', () => {
+    const multiline = [
+      'Human: ask a question?',
+      'Model: draft reply!',
+      'go back to ask a question?',
+    ].join('\n');
+    const loopResult = buildPlainReadback({ stepsText: multiline, preferStepsText: true });
+    expect(loopResult.sentences.map(s => `${s.number}. ${s.text}`)).toEqual([
+      '1. Human: ask a question?',
+      '2. Model: draft reply!, then go back to ask a question?',
+    ]);
+
+    const multilineIf = [
+      'Human: submit ticket',
+      'If urgent',
+      'then Tool: page on-call',
+      'else Human: add to backlog.',
+    ].join('\n');
+    const ifResult = buildPlainReadback({ stepsText: multilineIf, preferStepsText: true });
+    expect(ifResult.sentences.map(s => `${s.number}. ${s.text}`)).toEqual([
+      '1. Human: submit ticket.',
+      '2. If urgent (Yes), then Tool: page on-call; otherwise (No), Human: add to backlog.',
+      '3. Tool: page on-call.',
+      '4. Human: add to backlog.',
+    ]);
+
+    const unlabelledDecision = parseDiagram(`diagram: flow
+title: Unlabelled
+node Gate {
+  type: decision
+  label: "Ready"
+}
+node A {
+  label: "Ship"
+}
+node B {
+  label: "Hold"
+}
+Gate -> A
+Gate -> B
+`);
+    expect(buildPlainReadback({ diagram: unlabelledDecision }).sentences[0].text).toBe(
+      'If Ready, then Ship; otherwise, Hold.',
+    );
+
+    // Partial/unparseable stepsText falls back cleanly to the current diagram.
+    const fallback = buildPlainReadback({
+      stepsText: 'If   ',
+      diagram: unlabelledDecision,
+      preferStepsText: true,
+    });
+    expect(fallback.sentences).toHaveLength(3);
+  });
+
   it('returns an empty readback for empty or non-flow boards', () => {
     expect(buildPlainReadback({ stepsText: '', diagram: null })).toEqual({ sentences: [], plainText: '' });
     const arch = parseDiagram(`diagram: architecture

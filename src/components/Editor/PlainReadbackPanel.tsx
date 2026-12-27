@@ -1,20 +1,39 @@
-import { useState } from 'react';
-import type { PlainReadbackResult } from '../../parser/plainReadback';
+import { useDeferredValue, useMemo, useState } from 'react';
+import { buildPlainReadback } from '../../parser/plainReadback';
+import type { ParsedDiagram } from '../../store/types';
 
 // DT-PLAIN-01 (#216): local-only numbered plain-language readback panel for
 // Flow boards. Lists each step in its own words and reads decisions as
 // "If … then … otherwise …" using the typed branch labels.
-export function PlainReadbackPanel({ readback }: { readback: PlainReadbackResult }) {
+export function PlainReadbackPanel({
+  stepsText,
+  diagram,
+  preferStepsText,
+}: {
+  stepsText: string;
+  diagram: ParsedDiagram | null;
+  preferStepsText: boolean;
+}) {
   const [open, setOpen] = useState(true);
-  const count = readback.sentences.length;
+  const deferredStepsText = useDeferredValue(stepsText);
 
+  const readback = useMemo(
+    () => buildPlainReadback({
+      stepsText: deferredStepsText,
+      diagram,
+      preferStepsText,
+    }),
+    [deferredStepsText, diagram, preferStepsText],
+  );
+
+  const count = readback.sentences.length;
   if (count === 0) return null;
 
   return (
     <section
       data-testid="plain-readback-panel"
       aria-label="Plain-language readback"
-      className="mx-3 mb-2 rounded-md border border-slate-200 bg-white/95 p-2.5 shadow-xs"
+      className="mx-3 mb-2 rounded-md border border-slate-200 bg-white/95 px-2.5 py-2 shadow-xs"
     >
       <div className="flex items-center justify-between gap-2">
         <button
@@ -40,7 +59,7 @@ export function PlainReadbackPanel({ readback }: { readback: PlainReadbackResult
           id="plain-readback-list"
           data-testid="plain-readback-list"
           aria-label="Readback steps"
-          className="mt-1.5 max-h-48 space-y-1 overflow-y-auto pr-1"
+          className="mt-1.5 max-h-36 space-y-1 overflow-y-auto pr-1"
         >
           {readback.sentences.map(item => (
             <li
@@ -50,7 +69,7 @@ export function PlainReadbackPanel({ readback }: { readback: PlainReadbackResult
               data-node-id={item.nodeId}
               data-line-index={item.lineIndex ?? undefined}
               data-step-kind={item.kind}
-              className="flex items-baseline gap-2 rounded border border-slate-100 bg-slate-50/70 px-2 py-1 text-xs leading-relaxed text-slate-800"
+              className="flex items-baseline gap-1.5 rounded border border-slate-100 bg-slate-50/70 px-2 py-0.5 text-[11px] leading-snug text-slate-800"
             >
               <span className="shrink-0 font-semibold text-indigo-700 tabular-nums">
                 {item.number}.

@@ -268,10 +268,21 @@ function buildFromDiagram(
       continue;
     }
 
+    // Skip standalone synthetic parallel gateways that did not collapse above.
+    if (node.properties.nodeType === 'gatewayparallel') {
+      emitted.add(id);
+      continue;
+    }
+
     const outs = outgoing.get(id) ?? [];
+    const isLoopOnlyStep =
+      outs.length === 1 &&
+      outs[0].label?.trim().toLowerCase() === 'loop' &&
+      (emitted.has(outs[0].to) || outs[0].to === id);
     const isDecision =
-      node.properties.nodeType === 'decision' ||
-      (outs.length >= 2 && outs.every(edge => Boolean(edge.label?.trim())));
+      !isLoopOnlyStep &&
+      (node.properties.nodeType === 'decision' ||
+        (outs.length >= 2 && outs.every(edge => Boolean(edge.label?.trim()))));
 
     const lineIndex = nodeLines.get(id) ?? null;
 

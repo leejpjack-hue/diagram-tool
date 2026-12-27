@@ -15,7 +15,6 @@ import { DesignCheck } from './DesignCheck';
 import { ReadabilityCheck } from './ReadabilityCheck';
 import { WorkflowComparePanel } from './WorkflowComparePanel';
 import { PlainReadbackPanel } from './PlainReadbackPanel';
-import { buildPlainReadback } from '../../parser/plainReadback';
 import type { FlowReadabilityProblem } from '../../utils/flowReadability';
 import { TypePartsPreview } from './TypePartsPreview';
 import { TypeMessagesPreview } from './TypeMessagesPreview';
@@ -1196,17 +1195,6 @@ Go live — milestone after Review`;
     setCompareOverlay(null);
   }, [setCompareOverlay]);
 
-  const plainReadback = useMemo(
-    () => (diagramMode === 'flow'
-      ? buildPlainReadback({
-          stepsText,
-          diagram: parsedDiagram,
-          preferStepsText: stepsText.trim().length > 0 && stepsEditDslSnapshot === dslText,
-        })
-      : { sentences: [], plainText: '' }),
-    [diagramMode, stepsText, parsedDiagram, stepsEditDslSnapshot, dslText],
-  );
-
   return (
     <div className="editor-panel" style={{ height: '100%', minHeight: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto', overflowX: 'hidden' }}>
       <div className="editor-header">
@@ -1683,7 +1671,11 @@ Go live — milestone after Review`;
       )}
 
       {diagramMode === 'flow' && (
-        <PlainReadbackPanel readback={plainReadback} />
+        <PlainReadbackPanel
+          stepsText={stepsText}
+          diagram={parsedDiagram}
+          preferStepsText={stepsText.trim().length > 0 && stepsEditDslSnapshot === dslText}
+        />
       )}
 
       {diagramMode === 'architecture' && showParts && (
@@ -1887,6 +1879,7 @@ Go live — milestone after Review`;
             loading={<div style={{ padding: '20px', color: '#666' }}>Loading editor...</div>}
             options={{
               minimap: { enabled: false },
+              stickyScroll: { enabled: false },
               fontSize: 14,
               fontFamily: 'JetBrains Mono, Consolas, monospace',
               lineNumbers: 'on',

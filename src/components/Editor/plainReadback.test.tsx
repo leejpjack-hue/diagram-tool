@@ -119,5 +119,17 @@ Check ->|"resolved"| Close
     expect(items[0]).toHaveTextContent(
       'If Needs specialist (escalate), then Tool: Assign specialist; otherwise (resolved), Model: Auto resolve.',
     );
+
+    // Editing the board DSL updates the readback immediately.
+    const updatedDsl = customDsl.replace('"resolved"', '"closed"').replace('Auto resolve', 'Close ticket');
+    act(() => {
+      useDiagramStore.setState({
+        dslText: updatedDsl,
+        parsedDiagram: parseDiagram(updatedDsl),
+      });
+    });
+    expect(screen.getAllByTestId('plain-readback-item')[0]).toHaveTextContent(
+      'If Needs specialist (escalate), then Tool: Assign specialist; otherwise (closed), Model: Close ticket.',
+    );
   });
 });

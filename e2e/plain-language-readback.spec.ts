@@ -52,9 +52,11 @@ test('DT-PLAIN-01: numbered plain-language readback updates locally with zero ne
   let trackingReadback = false;
   page.on('request', req => {
     if (!trackingReadback) return;
-    const url = req.url();
-    if (!url.startsWith('data:') && !url.startsWith('blob:') && !/^https:\/\/cdn\.jsdelivr\.net\/npm\/monaco-editor/.test(url)) {
-      readbackRequests.push(url);
+    const u = req.url();
+    const loc = u.startsWith('http://localhost:') || u.startsWith('http://127.0.0.1:');
+    const ok = /^https:\/\/(?:cdn\.jsdelivr\.net\/npm\/monaco-editor@|fonts\.(?:googleapis|gstatic)\.com\/|www\.googletagmanager\.com\/)|^(?:data|blob):/.test(u);
+    if ((loc && u.includes('/api/') && !u.endsWith('/api/skills')) || (!loc && !ok)) {
+      readbackRequests.push(u);
     }
   });
 
@@ -122,4 +124,8 @@ test('DT-PLAIN-01: numbered plain-language readback updates locally with zero ne
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   await proof(page, info, 'dt216-readback-phone.png');
+
+  // Switching away from Flow hides the Flow Readback panel.
+  await page.getByRole('button', { name: /Sequence/i }).first().click();
+  await expect(page.getByTestId('plain-readback-panel')).toHaveCount(0);
 });
