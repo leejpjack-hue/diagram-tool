@@ -1,6 +1,7 @@
-// DT-DIFF-EXPORT-12 (#204): build a compact, local-only markdown handback block
-// containing the current typed workflow, bulleted human edits since last
-// load/check, and any remaining Design-check flags for Flow and Sequence boards.
+// DT-DIFF-EXPORT-12 (#204) + DT-HAND-02 (#221): build a compact, local-only
+// markdown handback block starting with one fixed instruction line naming the
+// number of changes, followed immediately by the bulleted human edits, the
+// current typed workflow, and any remaining Design-check flags.
 
 export type HandbackMode = 'flow' | 'sequence';
 
@@ -23,9 +24,23 @@ export interface BuildAiHandbackInput {
 
 export interface AiHandbackResult {
   markdown: string;
+  /** DT-HAND-02 (#221): fixed single-line opening instruction naming changeCount. */
+  instructionLine: string;
   hasLocalEdits: boolean;
   changeCount: number;
   flagCount: number;
+}
+
+/**
+ * DT-HAND-02 (#221): fixed first line telling the chat AI how many changes to
+ * apply from the list below. Pure local formatting — never calls any AI.
+ */
+export function formatAiHandbackInstruction(changeCount: number): string {
+  const count = Math.max(0, Math.floor(changeCount));
+  if (count === 0) {
+    return 'Update the workflow using the version below (0 changes).';
+  }
+  return `Update the workflow with the ${count} ${count === 1 ? 'change' : 'changes'} listed below.`;
 }
 
 const MAX_LCS_LINES = 400;
@@ -199,11 +214,13 @@ export function buildAiHandbackMarkdown(input: BuildAiHandbackInput): AiHandback
     .map(flag => ({ tag: flag.tag.trim(), message: flag.message.trim() }))
     .filter(flag => flag.message.length > 0);
 
+  const instructionLine = formatAiHandbackInstruction(edits.length);
   const sections: string[] = [
-    `## Current workflow (${modeLabel})`,
-    `${fence}text\n${workflow}\n${fence}`,
+    instructionLine,
     '## Human edits',
     edits.length > 0 ? edits.map(item => `- ${item}`).join('\n') : 'No local edits',
+    `## Current workflow (${modeLabel})`,
+    `${fence}text\n${workflow}\n${fence}`,
   ];
 
   if (flags.length > 0) {
@@ -215,6 +232,7 @@ export function buildAiHandbackMarkdown(input: BuildAiHandbackInput): AiHandback
 
   return {
     markdown: sections.join('\n\n'),
+    instructionLine,
     hasLocalEdits: edits.length > 0,
     changeCount: edits.length,
     flagCount: flags.length,

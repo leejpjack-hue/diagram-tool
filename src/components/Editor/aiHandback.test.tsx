@@ -83,11 +83,14 @@ describe('DT-DIFF-EXPORT-12: Copy for AI markdown handback (#204)', () => {
     fireEvent.click(screen.getByTestId('copy-for-ai'));
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const initialMd = writeText.mock.calls[0][0] as string;
+    expect(initialMd.split('\n')[0]).toBe('Update the workflow using the version below (0 changes).');
+    expect(initialMd.indexOf('## Human edits')).toBeLessThan(initialMd.indexOf('## Current workflow (Flow)'));
     expect(initialMd).toContain('## Current workflow (Flow)');
     expect(initialMd).toContain(FLOW_STEPS);
     expect(initialMd).toContain('## Human edits\n\nNo local edits');
     expect(initialMd).not.toContain('## Remaining Design-check flags');
     expect(await screen.findByText('Copied workflow for AI (no local edits).')).toBeInTheDocument();
+    expect(screen.getByTestId('editor-copy-status')).toHaveTextContent('Copied for AI (0 changes)');
 
     // 2. Drift the board on two steps, apply Fix as text on line 2, and copy from Changes panel.
     const drifted = useDiagramStore
@@ -111,6 +114,13 @@ describe('DT-DIFF-EXPORT-12: Copy for AI markdown handback (#204)', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
 
     const editedMd = writeText.mock.calls[1][0] as string;
+    const flowBulletCount = editedMd
+      .split('## Current workflow')[0]
+      .split('\n')
+      .filter(line => line.startsWith('- ')).length;
+    expect(flowBulletCount).toBe(3);
+    expect(editedMd.split('\n')[0]).toBe(`Update the workflow with the ${flowBulletCount} changes listed below.`);
+    expect(editedMd.indexOf('## Human edits')).toBeLessThan(editedMd.indexOf('## Current workflow (Flow)'));
     expect(editedMd).toContain('## Current workflow (Flow)');
     expect(editedMd).toContain('Model: Draft final reply');
     expect(editedMd).toContain('## Human edits');
@@ -118,6 +128,7 @@ describe('DT-DIFF-EXPORT-12: Copy for AI markdown handback (#204)', () => {
     expect(editedMd).toContain('## Remaining Design-check flags');
     expect(editedMd).toContain('Send reply');
     expect(await screen.findByText('Copied workflow and change list for AI.')).toBeInTheDocument();
+    expect(screen.getByTestId('editor-copy-status')).toHaveTextContent(`Copied for AI (${flowBulletCount} changes)`);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -139,6 +150,7 @@ describe('DT-DIFF-EXPORT-12: Copy for AI markdown handback (#204)', () => {
     fireEvent.click(screen.getByTestId('copy-for-ai'));
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const initialMd = writeText.mock.calls[0][0] as string;
+    expect(initialMd.split('\n')[0]).toBe('Update the workflow using the version below (0 changes).');
     expect(initialMd).toContain('## Current workflow (Sequence)');
     expect(initialMd).toContain('User asks Agent: plan my trip');
     expect(initialMd).toContain('No local edits');
@@ -164,15 +176,19 @@ describe('DT-DIFF-EXPORT-12: Copy for AI markdown handback (#204)', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
 
     const editedMd = writeText.mock.calls[1][0] as string;
+    expect(editedMd.split('\n')[0]).toBe('Update the workflow with the 2 changes listed below.');
+    expect(editedMd.indexOf('## Human edits')).toBeLessThan(editedMd.indexOf('## Current workflow (Sequence)'));
     expect(editedMd).toContain('## Current workflow (Sequence)');
     expect(editedMd).toContain('User asks Agent: book a flight');
     expect(editedMd).toContain('- Line 1: "User asks Agent: plan my trip" → "User asks Agent: book a flight"');
     expect(editedMd).toContain('changed message User → Agent ("book my hotel" → "book a flight")');
     expect(editedMd).toContain('## Remaining Design-check flags');
     expect(editedMd).toContain('Line 4:');
+    expect(screen.getByTestId('editor-copy-status')).toHaveTextContent('Copied for AI (2 changes)');
 
-    // 3. Clipboard failure shows honest error toast.
+    // 3. Clipboard failure shows honest error toast and inline failure status.
     fireEvent.click(screen.getByTestId('copy-for-ai'));
     expect(await screen.findByText('Could not copy for AI. Check clipboard permissions.')).toBeInTheDocument();
+    expect(screen.getByTestId('editor-copy-status')).toHaveTextContent('Copy failed');
   });
 });
