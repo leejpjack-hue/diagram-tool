@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DSLEditor } from './DSLEditor';
+import { groupReadabilityProblems } from './readabilityGroups';
 import { useDiagramStore } from '../../store/diagramStore';
 import { parseDiagram } from '../../parser/parser';
-import { READABLE_SUMMARY } from '../../utils/flowReadability';
+import { READABLE_SUMMARY, type FlowReadabilityProblem } from '../../utils/flowReadability';
 
 vi.mock('@monaco-editor/react', () => ({
   default: () => <div data-testid="monaco-stub" />,
@@ -191,5 +192,120 @@ describe('Readability check panel (DT-AI-READABLE-08)', () => {
     });
     expect(useDiagramStore.getState().walkThroughStep).toBe(0);
     expect(useDiagramStore.getState().readabilityHighlight).toBeNull();
+  });
+
+  it('groups findings into Overlaps, Arrows through nodes, and Colliding labels with counts, keeps rows clickable, and hides empty groups (DT-FIX-02)', () => {
+    const sampleProblems: FlowReadabilityProblem[] = [
+      {
+        id: 'label-on-node:e1:n2',
+        kind: 'label-on-node',
+        tag: 'Label',
+        message: 'Label on node: "Yes" covers "Retry once"',
+        nodeIds: ['retry_once'],
+        edgeIds: ['e1'],
+      },
+      {
+        id: 'node-overlap:n1:n2',
+        kind: 'node-overlap',
+        tag: 'Nodes',
+        message: 'Nodes overlap: "Retry once" and "Flag for review"',
+        nodeIds: ['retry_once', 'flag_for_review'],
+        edgeIds: [],
+      },
+      {
+        id: 'arrow-through-node:e2:n3',
+        kind: 'arrow-through-node',
+        tag: 'Arrow',
+        message: 'Arrow through node: "Send the reply" → "log the outcome" runs through "Retry once"',
+        nodeIds: ['retry_once'],
+        edgeIds: ['e2'],
+      },
+      {
+        id: 'label-on-label:e1:e2',
+        kind: 'label-on-label',
+        tag: 'Label',
+        message: 'Labels collide: "Yes" and "No"',
+        nodeIds: [],
+        edgeIds: ['e1', 'e2'],
+      },
+      {
+        id: 'label-on-arrow:e3:e4',
+        kind: 'label-on-arrow',
+        tag: 'Label',
+        message: 'Label on arrow: "No" touches arrow',
+        nodeIds: [],
+        edgeIds: ['e3', 'e4'],
+      },
+    ];
+
+    // Unit check: deterministic group order + exact counts + empty omission.
+    expect(groupReadabilityProblems([])).toEqual([]);
+    expect(groupReadabilityProblems([sampleProblems[1]]).map(g => [g.key, g.label, g.count])).toEqual([
+      ['overlaps', 'Overlaps', 1],
+    ]);
+    expect(groupReadabilityProblems(sampleProblems).map(g => [g.key, g.label, g.count])).toEqual([
+      ['overlaps', 'Overlaps', 1],
+      ['arrows-through-nodes', 'Arrows through nodes', 1],
+      ['colliding-labels', 'Colliding labels', 3],
+    ]);
+
+    setupCleanFlowBoard();
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    fireEvent.change(screen.getByTestId('type-steps-input'), { target: { value: DECISION_ELSE_STEPS } });
+    fireEvent.click(screen.getByTestId('build-steps'));
+
+    // Clean board hides all groups.
+    expect(screen.queryAllByTestId('readability-check-group')).toHaveLength(0);
+
+    // Report with all 3 types renders all 3 groups in fixed order with counts, and every row stays clickable.
+    act(() => {
+      useDiagramStore.setState({
+        readabilityReport: {
+          readable: false,
+          summary: '5 problems',
+          problems: sampleProblems,
+        },
+      });
+    });
+
+    const renderedGroups = screen.getAllByTestId('readability-check-group');
+    expect(renderedGroups.map(el => el.getAttribute('data-group-kind'))).toEqual([
+      'overlaps',
+      'arrows-through-nodes',
+      'colliding-labels',
+    ]);
+    expect(screen.getAllByTestId('readability-check-group-count').map(el => el.textContent)).toEqual([
+      '1',
+      '1',
+      '3',
+    ]);
+    expect(renderedGroups[0]).toHaveTextContent('Overlaps');
+    expect(renderedGroups[1]).toHaveTextContent('Arrows through nodes');
+    expect(renderedGroups[2]).toHaveTextContent('Colliding labels');
+
+    const rows = screen.getAllByTestId('readability-check-row');
+    expect(rows).toHaveLength(5);
+    fireEvent.click(rows[1]);
+    expect(rows[1]).toHaveAttribute('aria-pressed', 'true');
+    expect(useDiagramStore.getState().readabilityHighlight?.problemId).toBe('arrow-through-node:e2:n3');
+    fireEvent.click(rows[2]);
+    expect(rows[2]).toHaveAttribute('aria-pressed', 'true');
+    expect(useDiagramStore.getState().readabilityHighlight?.problemId).toBe('label-on-node:e1:n2');
+
+    // Report with only 1 type hides the other two empty groups completely.
+    act(() => {
+      useDiagramStore.setState({
+        readabilityReport: {
+          readable: false,
+          summary: '1 problem',
+          problems: [sampleProblems[1]],
+        },
+      });
+    });
+    const singleGroup = screen.getAllByTestId('readability-check-group');
+    expect(singleGroup).toHaveLength(1);
+    expect(singleGroup[0]).toHaveAttribute('data-group-kind', 'overlaps');
+    expect(screen.queryByText('Arrows through nodes')).not.toBeInTheDocument();
+    expect(screen.queryByText('Colliding labels')).not.toBeInTheDocument();
   });
 });
