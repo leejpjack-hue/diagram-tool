@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DSLEditor } from './DSLEditor';
 import { useDiagramStore } from '../../store/diagramStore';
@@ -179,5 +179,57 @@ Check ->|"resolved"| Close
     });
     expect(useDiagramStore.getState().readbackHighlight).toBeNull();
     expect(screen.queryByTestId('plain-readback-panel')).toBeNull();
+  });
+
+  it('copies only the numbered readback sentences to clipboard and shows confirmation (DT-PLAIN-03)', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    seedFlow(BLANK_FLOW);
+    render(<DSLEditor />);
+    fetchSpy.mockClear();
+
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    fireEvent.change(screen.getByTestId('type-steps-input'), {
+      target: {
+        value: 'Human: ask question\nIf confident then Model: send reply else Human: review draft',
+      },
+    });
+
+    const copyBtn = screen.getByTestId('plain-readback-copy');
+    expect(copyBtn).toHaveTextContent('Copy');
+    fireEvent.click(copyBtn);
+
+    const expectedPlainText = [
+      '1. Human: ask question.',
+      '2. If confident (Yes), then Model: send reply; otherwise (No), Human: review draft.',
+      '3. Model: send reply.',
+      '4. Human: review draft.',
+    ].join('\n');
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(expectedPlainText);
+      expect(copyBtn).toHaveTextContent('Copied');
+      expect(screen.getByTestId('plain-readback-copy-status')).toHaveTextContent('Copied readback');
+    });
+
+    // Copied text contains strictly the numbered readback sentences (no headers or fences).
+    const copiedPayload = writeText.mock.calls[0][0] as string;
+    expect(copiedPayload).not.toContain('```');
+    expect(copiedPayload).not.toContain('##');
+    expect(copiedPayload.split('\n')).toHaveLength(4);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Clipboard rejection shows clear failure confirmation without throwing.
+    writeText.mockRejectedValueOnce(new Error('denied'));
+    fireEvent.click(copyBtn);
+    await waitFor(() => {
+      expect(copyBtn).toHaveTextContent('Copy failed');
+      expect(screen.getByTestId('plain-readback-copy-status')).toHaveTextContent('Could not copy readback');
+    });
   });
 });

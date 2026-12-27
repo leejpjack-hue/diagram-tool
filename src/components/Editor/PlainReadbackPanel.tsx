@@ -1,25 +1,34 @@
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { buildPlainReadback, type PlainReadbackSentence } from '../../parser/plainReadback';
 import type { ParsedDiagram } from '../../store/types';
 
-// DT-PLAIN-01 (#216) + DT-PLAIN-02 (#217): local-only numbered plain-language
-// readback panel for Flow boards. Clicking a sentence highlights its matching
-// node(s) on the canvas and selects its typed line without editing source.
+// DT-PLAIN-01 (#216) + DT-PLAIN-02 (#217) + DT-PLAIN-03 (#218): local-only
+// numbered plain-language readback panel for Flow boards. Clicking a sentence
+// highlights its matching node(s) and selects its typed line; Copy puts only
+// the numbered readback sentences on the clipboard with local confirmation.
 export function PlainReadbackPanel({
   stepsText,
   diagram,
   preferStepsText,
   selectedSentenceNumber = null,
   onSelectSentence,
+  onNotify,
 }: {
   stepsText: string;
   diagram: ParsedDiagram | null;
   preferStepsText: boolean;
   selectedSentenceNumber?: number | null;
   onSelectSentence?: (sentence: PlainReadbackSentence) => void;
+  onNotify?: (kind: 'success' | 'error', message: string) => void;
 }) {
   const [open, setOpen] = useState(true);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
+  const copyTimerRef = useRef<number | null>(null);
   const deferredStepsText = useDeferredValue(stepsText);
+
+  useEffect(() => () => {
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+  }, []);
 
   const readback = useMemo(
     () => buildPlainReadback({
@@ -33,13 +42,34 @@ export function PlainReadbackPanel({
   const count = readback.sentences.length;
   if (count === 0) return null;
 
+  const scheduleCopyReset = () => {
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopyState('idle');
+      copyTimerRef.current = null;
+    }, 2000);
+  };
+
+  const handleCopy = async () => {
+    if (!readback.plainText) return;
+    try {
+      await navigator.clipboard.writeText(readback.plainText);
+      setCopyState('copied');
+      onNotify?.('success', 'Copied readback.');
+    } catch {
+      setCopyState('error');
+      onNotify?.('error', 'Could not copy readback.');
+    }
+    scheduleCopyReset();
+  };
+
   return (
     <section
       data-testid="plain-readback-panel"
       aria-label="Plain-language readback"
       className="mx-3 mb-2 rounded-md border border-slate-200 bg-white/95 px-2.5 py-2 shadow-xs"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           data-testid="plain-readback-toggle"
@@ -50,13 +80,42 @@ export function PlainReadbackPanel({
         >
           {open ? '▾' : '▸'} Readback
         </button>
-        <span
-          data-testid="plain-readback-count"
-          aria-live="polite"
-          className="text-[11px] font-medium text-slate-500 tabular-nums"
-        >
-          {count} {count === 1 ? 'step' : 'steps'}
-        </span>
+        <div className="flex items-center gap-2">
+          <span
+            data-testid="plain-readback-count"
+            aria-live="polite"
+            className="text-[11px] font-medium text-slate-500 tabular-nums"
+          >
+            {count} {count === 1 ? 'step' : 'steps'}
+          </span>
+          <button
+            type="button"
+            data-testid="plain-readback-copy"
+            aria-label="Copy readback as plain text"
+            onClick={() => void handleCopy()}
+            className={`min-h-6 rounded border px-2 py-0.5 text-[11px] font-semibold transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+              copyState === 'copied'
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                : copyState === 'error'
+                  ? 'border-red-300 bg-red-50 text-red-700'
+                  : 'border-indigo-200 bg-white text-indigo-700 hover:border-indigo-400 hover:bg-indigo-50/60'
+            }`}
+          >
+            {copyState === 'copied' ? 'Copied' : copyState === 'error' ? 'Copy failed' : 'Copy'}
+          </button>
+          <span
+            data-testid="plain-readback-copy-status"
+            role="status"
+            aria-live="polite"
+            className="sr-only"
+          >
+            {copyState === 'copied'
+              ? 'Copied readback'
+              : copyState === 'error'
+                ? 'Could not copy readback'
+                : ''}
+          </span>
+        </div>
       </div>
       {open && (
         <ol
