@@ -1362,11 +1362,11 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
     });
   }, [currentArchHop, fitView, reducedMotion]);
 
-  const unreachableNodeIds = useMemo((): Set<string> | null => {
+  const logicNodeGaps = useMemo(() => {
     if (diagramMode !== 'flow' || compareActive || !parsedDiagram) return null;
-    const ids = analyzeWorkflowLogic({ diagram: parsedDiagram }).unreachableNodeIds;
-    return ids.length > 0 ? new Set(ids) : null;
-  }, [diagramMode, compareActive, parsedDiagram]);
+    const gaps = analyzeWorkflowLogic({ diagram: parsedDiagram, dslText }).nodeGapKind;
+    return Object.keys(gaps).length > 0 ? gaps : null;
+  }, [diagramMode, compareActive, parsedDiagram, dslText]);
 
   // View-only dimming (DT-AI-21): three opacity tiers while walk-through is
   // on — current = 1, session-path trail = mid readable, everything else =
@@ -1413,24 +1413,28 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
           };
         });
       }
-      const markUnreachable = (list: Node[], withOutline: boolean): Node[] => {
-        if (!unreachableNodeIds || diagramMode !== 'flow') return list;
+      const markLogicGaps = (list: Node[], withOutline: boolean): Node[] => {
+        if (!logicNodeGaps || diagramMode !== 'flow') return list;
         const radius = iconStyle === 'clean' ? 10 : flowTokens.shape.radius;
         return list.map(n => {
-          if (!unreachableNodeIds.has(n.id)) return n;
+          const gapKind = logicNodeGaps[n.id];
+          if (!gapKind) return n;
+          const attrVal = gapKind === 'unreachable-step' ? 'unreachable' : gapKind;
+          const kindClass = gapKind === 'unreachable-step' ? '' : `logic-gap-${gapKind}`;
+          const outlineColor = gapKind === 'missing-branch' ? '#d97706' : '#e11d48';
           return {
             ...n,
-            className: [n.className, 'logic-gap-node'].filter(Boolean).join(' '),
-            domAttributes: { ...n.domAttributes, 'data-logic-gap': 'unreachable' } as Node['domAttributes'],
+            className: [n.className, 'logic-gap-node', kindClass].filter(Boolean).join(' '),
+            domAttributes: { ...n.domAttributes, 'data-logic-gap': attrVal } as Node['domAttributes'],
             style: withOutline
-              ? { ...n.style, outline: '2px dashed #e11d48', outlineOffset: 3, borderRadius: radius }
+              ? { ...n.style, outline: `2px dashed ${outlineColor}`, outlineOffset: 3, borderRadius: radius }
               : n.style,
           };
         });
       };
       if (readabilityHighlight && diagramMode === 'flow') {
         const hotNodes = new Set(readabilityHighlight.nodeIds);
-        return markUnreachable(nodes.map(n => {
+        return markLogicGaps(nodes.map(n => {
           const isHot = hotNodes.has(n.id);
           const className = [n.className, isHot ? 'readability-highlight-node' : ''].filter(Boolean).join(' ');
           return {
@@ -1459,7 +1463,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
       }
       if (readbackHighlight && diagramMode === 'flow') {
         const hotNodes = new Set(readbackHighlight.nodeIds);
-        return markUnreachable(nodes.map(n => {
+        return markLogicGaps(nodes.map(n => {
           const isHot = hotNodes.has(n.id);
           const className = [n.className, isHot ? 'readback-highlight-node' : ''].filter(Boolean).join(' ');
           return {
@@ -1490,7 +1494,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         const hotNodes = new Set(logicHighlight.nodeIds);
         if (nodes.some(n => hotNodes.has(n.id))) {
           const radius = iconStyle === 'clean' ? 10 : flowTokens.shape.radius;
-          return markUnreachable(nodes.map(n => {
+          return markLogicGaps(nodes.map(n => {
             const isHot = hotNodes.has(n.id);
             const className = [n.className, isHot ? 'logic-highlight-node' : ''].filter(Boolean).join(' ');
             return {
@@ -1515,7 +1519,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
           }), false);
         }
       }
-      return markUnreachable(nodes, true);
+      return markLogicGaps(nodes, true);
     }
     return nodes.map(n => {
       const isCurrent = n.id === walkCurrentId;
@@ -1548,7 +1552,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         },
       };
     });
-  }, [nodes, walkActive, walkCurrentId, walkTrailNodeIds, flowTokens, archWalkActive, currentArchHop, iconStyle, readabilityHighlight, readbackHighlight, logicHighlight, unreachableNodeIds, compareActive, compareOverlay, diagramMode]);
+  }, [nodes, walkActive, walkCurrentId, walkTrailNodeIds, flowTokens, archWalkActive, currentArchHop, iconStyle, readabilityHighlight, readbackHighlight, logicHighlight, logicNodeGaps, compareActive, compareOverlay, diagramMode]);
 
   // View-only dimming: everything except the current step fades. Edges on the
   // path the human took are emphasized — the arrived-by edge of the current

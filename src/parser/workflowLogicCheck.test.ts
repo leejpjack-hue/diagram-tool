@@ -4,7 +4,7 @@ import { plainStepsToDSL } from './plainSteps';
 import { analyzeWorkflowLogic } from './workflowLogicCheck';
 import { TEMPLATES } from '../components/TemplatePicker/templates';
 
-describe('analyzeWorkflowLogic (DT-LOGIC-01)', () => {
+describe('analyzeWorkflowLogic (DT-LOGIC-01 & DT-LOGIC-02)', () => {
   it('returns no findings on clean connected Flow boards (explicit start or implicit start)', () => {
     const explicitStartDsl = `diagram: flow
 title: Support
@@ -18,6 +18,9 @@ node Send { label: "Send reply" }
     expect(analyzeWorkflowLogic({ diagram: parseDiagram(explicitStartDsl), dslText: explicitStartDsl })).toEqual({
       findings: [],
       unreachableNodeIds: [],
+      missingBranchNodeIds: [],
+      noExitLoopNodeIds: [],
+      nodeGapKind: {},
     });
 
     const typedSteps = [
@@ -26,10 +29,7 @@ node Send { label: "Send reply" }
       'If confident then Human: send reply else Human: review draft',
     ].join('\n');
     const typedDsl = plainStepsToDSL(typedSteps);
-    expect(analyzeWorkflowLogic({ diagram: parseDiagram(typedDsl), stepsText: typedSteps, dslText: typedDsl })).toEqual({
-      findings: [],
-      unreachableNodeIds: [],
-    });
+    expect(analyzeWorkflowLogic({ diagram: parseDiagram(typedDsl), stepsText: typedSteps, dslText: typedDsl }).findings).toEqual([]);
   });
 
   it('detects unreachable steps with explicit start or eventstart (trailing, leading, and disconnected chains)', () => {
@@ -83,14 +83,32 @@ node LoopB { label: "Isolated loop B" }
     expect(report.unreachableNodeIds).toEqual(['earlyorphan', 'lateorphan', 'loopa', 'loopb']);
   });
 
-  it('returns zero findings for connected retry loops, parallel fork/join, and all shipped Flow templates', () => {
-    const loopBackToFirst = `diagram: flow
+  it('returns zero findings for retry loops with an exit, parallel fork/join, and all shipped Flow templates', () => {
+    const loopWithExit = `diagram: flow
+Ask -> Draft
+Draft ->|"retry"| Ask
+Draft ->|"ok"| Send
+node Ask { label: "Ask" }
+node Draft { type: decision label: "Draft ready?" }
+node Send { label: "Send" }
+`;
+    expect(analyzeWorkflowLogic({ diagram: parseDiagram(loopWithExit), dslText: loopWithExit }).findings).toEqual([]);
+
+    // Pure cycle has 0 unreachable steps, but IS flagged as a loop with no exit (DT-LOGIC-02).
+    const pureCycle = `diagram: flow
 Ask -> Draft
 Draft -> Ask
 node Ask { label: "Ask" }
 node Draft { label: "Draft" }
 `;
-    expect(analyzeWorkflowLogic({ diagram: parseDiagram(loopBackToFirst), dslText: loopBackToFirst }).findings).toEqual([]);
+    const pureCycleReport = analyzeWorkflowLogic({ diagram: parseDiagram(pureCycle), dslText: pureCycle });
+    expect(pureCycleReport.unreachableNodeIds).toEqual([]);
+    expect(pureCycleReport.findings).toHaveLength(1);
+    expect(pureCycleReport.findings[0]).toMatchObject({
+      kind: 'loop-no-exit',
+      tag: 'No loop exit',
+      nodeIds: ['ask', 'draft'],
+    });
 
     const parallelSteps = [
       'Human: ask question',
@@ -105,8 +123,122 @@ node Draft { label: "Draft" }
     for (const template of flowTemplates) {
       const parsed = parseDiagram(template.dsl);
       const report = analyzeWorkflowLogic({ diagram: parsed, dslText: template.dsl });
-      expect(report.findings, `Template "${template.id}" should have no unreachable steps`).toEqual([]);
+      expect(report.findings, `Template "${template.id}" should have no logic gaps`).toEqual([]);
     }
+  });
+
+  it('flags decisions with fewer than two outgoing branches and ignores BPMN merge gateways and standalone loop steps (DT-LOGIC-02)', () => {
+    const missingElseSteps = [
+      'Human: ask a question',
+      'If confident then Human: send reply',
+    ].join('\n');
+    const missingElseDsl = plainStepsToDSL(missingElseSteps);
+    const report = analyzeWorkflowLogic({
+      diagram: parseDiagram(missingElseDsl),
+      stepsText: missingElseSteps,
+      dslText: missingElseDsl,
+    });
+    expect(report.missingBranchNodeIds).toEqual(['confident']);
+    expect(report.findings).toHaveLength(1);
+    expect(report.findings[0]).toMatchObject({
+      id: 'missing-branch:confident',
+      kind: 'missing-branch',
+      tag: 'Missing branch',
+      nodeId: 'confident',
+      nodeIds: ['confident'],
+      typedLineIndex: 1,
+    });
+    expect(report.nodeGapKind.confident).toBe('missing-branch');
+
+    // Zero-branch explicit decision (even on a 1-node board) is also flagged.
+    const zeroBranch = 'diagram: flow\nnode Gate { type: decision label: "Approved?" }\n';
+    const zeroReport = analyzeWorkflowLogic({ diagram: parseDiagram(zeroBranch), dslText: zeroBranch });
+    expect(zeroReport.missingBranchNodeIds).toEqual(['gate']);
+    expect(zeroReport.findings[0].message).toContain('no outgoing branches');
+
+    // BPMN merge gateway (2 incoming, 1 outgoing) is valid and not flagged.
+    const bpmnMerge = `diagram: flow
+start S
+S -> Split
+Split ->|A| Left
+Split ->|B| Right
+Left -> Merge
+Right -> Merge
+Merge -> Done
+node Split { type: gatewayexclusive label: "Route?" }
+node Merge { type: gatewayexclusive label: "Merge" }
+`;
+    expect(analyzeWorkflowLogic({ diagram: parseDiagram(bpmnMerge), dslText: bpmnMerge }).findings).toEqual([]);
+  });
+
+  it('flags cycles with no exit edge (2-step, self-loop, nested trap) and links to the typed loop line (DT-LOGIC-02)', () => {
+    const endlessTyped = [
+      'Human: ask a question',
+      'Model: draft a reply',
+      'go back to ask a question',
+    ].join('\n');
+    const endlessDsl = plainStepsToDSL(endlessTyped);
+    const report = analyzeWorkflowLogic({
+      diagram: parseDiagram(endlessDsl),
+      stepsText: endlessTyped,
+      dslText: endlessDsl,
+    });
+    // Standalone `go back to` step must NOT be falsely flagged as missing-branch.
+    expect(report.missingBranchNodeIds).toEqual([]);
+    expect(report.noExitLoopNodeIds).toEqual(['ask_a_question', 'draft_a_reply']);
+    expect(report.findings).toHaveLength(1);
+    expect(report.findings[0]).toMatchObject({
+      kind: 'loop-no-exit',
+      tag: 'No loop exit',
+      nodeIds: ['ask_a_question', 'draft_a_reply'],
+      typedLineIndex: 2,
+    });
+
+    // Self-loop without exit is flagged; self-loop with exit is clean.
+    const selfTrap = 'diagram: flow\nStart -> Poll\nPoll -> Poll\nnode Start { label: "Start" }\nnode Poll { label: "Poll API" }\n';
+    const selfTrapReport = analyzeWorkflowLogic({ diagram: parseDiagram(selfTrap), dslText: selfTrap });
+    expect(selfTrapReport.noExitLoopNodeIds).toEqual(['poll']);
+    expect(selfTrapReport.findings[0].message).toBe('Loop on "Poll API" has no exit path.');
+
+    const selfWithExit = `diagram: flow
+Start -> Poll
+Poll ->|"wait"| Poll
+Poll ->|"ready"| Done
+node Start { label: "Start" }
+node Poll { type: decision label: "Ready?" }
+node Done { label: "Done" }
+`;
+    expect(analyzeWorkflowLogic({ diagram: parseDiagram(selfWithExit), dslText: selfWithExit }).findings).toEqual([]);
+
+    // Nested figure-8 trap with no exit reports one sink-SCC finding covering all 3 nodes.
+    const nestedTrap = `diagram: flow
+start Begin
+Begin -> A
+A -> B
+B -> A
+B -> C
+C -> B
+node A { label: "Step A" }
+node B { label: "Step B" }
+node C { label: "Step C" }
+`;
+    const nestedReport = analyzeWorkflowLogic({ diagram: parseDiagram(nestedTrap), dslText: nestedTrap });
+    expect(nestedReport.findings).toHaveLength(1);
+    expect(nestedReport.findings[0]).toMatchObject({
+      kind: 'loop-no-exit',
+      nodeIds: ['a', 'b', 'c'],
+    });
+  });
+
+  it('ignores decorative Card-style chrome widgets when checking reachability', () => {
+    const cardChromeDsl = `diagram: flow
+A -> B
+node A { label: "Start" }
+node B { label: "Finish" }
+node Header { type: columnhead label: "Column" }
+node Cite { type: citation label: "Footer note" }
+`;
+    expect(analyzeWorkflowLogic({ diagram: parseDiagram(cardChromeDsl), dslText: cardChromeDsl }).findings).toEqual([]);
   });
 
   it('resolves typedLineIndex (by ID or label) and Mermaid flowchart DSL lines accurately', () => {
@@ -157,22 +289,16 @@ node audit_node { label: "audit log" }
   });
 
   it('returns no findings for non-flow diagrams, null diagrams, or single-step flows', () => {
-    expect(analyzeWorkflowLogic({ diagram: null })).toEqual({ findings: [], unreachableNodeIds: [] });
+    expect(analyzeWorkflowLogic({ diagram: null }).findings).toEqual([]);
 
     const singleStep = 'diagram: flow\nnode Only { label: "Only step" }\n';
-    expect(analyzeWorkflowLogic({ diagram: parseDiagram(singleStep), dslText: singleStep })).toEqual({
-      findings: [],
-      unreachableNodeIds: [],
-    });
+    expect(analyzeWorkflowLogic({ diagram: parseDiagram(singleStep), dslText: singleStep }).findings).toEqual([]);
 
     const archDsl = `diagram: architecture
 service A { connects: B }
 service B {}
 service Isolated {}
 `;
-    expect(analyzeWorkflowLogic({ diagram: parseDiagram(archDsl), dslText: archDsl })).toEqual({
-      findings: [],
-      unreachableNodeIds: [],
-    });
+    expect(analyzeWorkflowLogic({ diagram: parseDiagram(archDsl), dslText: archDsl }).findings).toEqual([]);
   });
 });

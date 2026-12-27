@@ -1008,7 +1008,7 @@ Go live — milestone after Review`;
     }
     setReadabilityHighlight(null);
     setReadbackHighlight(null);
-    setLogicHighlight({ findingId: finding.id, nodeIds: [finding.nodeId] });
+    setLogicHighlight({ findingId: finding.id, nodeIds: finding.nodeIds });
     jumpToSourceLine(finding.typedLineIndex, finding.dslLineNumber);
   }, [jumpToSourceLine, setLogicHighlight, setReadabilityHighlight, setReadbackHighlight]);
 

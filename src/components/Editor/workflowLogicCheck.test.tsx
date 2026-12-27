@@ -189,4 +189,64 @@ describe('WorkflowLogicCheck in DSLEditor (DT-LOGIC-01)', () => {
     expect(useDiagramStore.getState().logicHighlight).toBeNull();
     expect(screen.queryByTestId('workflow-logic-check')).toBeNull();
   });
+
+  it('flags missing decision branches and loops with no exit, highlights all cycle nodes, and selects typed lines without rewriting (DT-LOGIC-02)', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+    seedFlow(CLEAN_FLOW_DSL);
+    render(<DSLEditor />);
+    fetchSpy.mockClear();
+
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    const input = screen.getByTestId('type-steps-input') as HTMLTextAreaElement;
+
+    // 1. Single-branch decision -> Missing branch finding links to Line 2 without mutating text.
+    const missingBranchSteps = 'Human: ask question\nIf confident then Human: send reply';
+    fireEvent.change(input, { target: { value: missingBranchSteps } });
+    fireEvent.click(screen.getByTestId('build-steps'));
+
+    const dslAfterBranchBuild = useDiagramStore.getState().dslText;
+    const branchRow = screen.getByTestId('logic-check-row');
+    expect(branchRow).toHaveAttribute('data-finding-kind', 'missing-branch');
+    expect(branchRow).toHaveTextContent('Missing branch');
+    expect(branchRow).toHaveTextContent('Line 2');
+    fireEvent.click(branchRow);
+    expect(useDiagramStore.getState().logicHighlight).toEqual({
+      findingId: 'missing-branch:confident',
+      nodeIds: ['confident'],
+    });
+    expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('If confident then Human: send reply');
+    expect(input.value).toBe(missingBranchSteps);
+    expect(useDiagramStore.getState().dslText).toBe(dslAfterBranchBuild);
+
+    // Adding the missing else branch clears the finding.
+    fireEvent.change(input, {
+      target: { value: `${missingBranchSteps}\nelse Human: review draft` },
+    });
+    fireEvent.click(screen.getByTestId('build-steps'));
+    expect(screen.queryByTestId('workflow-logic-check')).toBeNull();
+
+    // 2. Exitless loop -> No loop exit finding highlights all cycle nodes and links to Line 3.
+    const loopSteps = 'Human: ask question\nModel: draft reply\ngo back to ask question';
+    fireEvent.change(input, { target: { value: loopSteps } });
+    fireEvent.click(screen.getByTestId('build-steps'));
+
+    const dslAfterLoopBuild = useDiagramStore.getState().dslText;
+    const loopRow = screen.getByTestId('logic-check-row');
+    expect(loopRow).toHaveAttribute('data-finding-kind', 'loop-no-exit');
+    expect(loopRow).toHaveTextContent('No loop exit');
+    expect(loopRow).toHaveTextContent('Line 3');
+    fireEvent.click(loopRow);
+    expect(useDiagramStore.getState().logicHighlight?.nodeIds).toEqual(['ask_question', 'draft_reply']);
+    expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('go back to ask question');
+    expect(input.value).toBe(loopSteps);
+    expect(useDiagramStore.getState().dslText).toBe(dslAfterLoopBuild);
+
+    // Adding an exit path clears the loop finding cleanly.
+    fireEvent.change(input, {
+      target: { value: 'Human: ask question\nModel: draft reply\nIf needs polish then go back to draft reply\nelse Human: send reply' },
+    });
+    fireEvent.click(screen.getByTestId('build-steps'));
+    expect(screen.queryByTestId('workflow-logic-check')).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });

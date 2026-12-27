@@ -5,9 +5,11 @@ import {
 } from '../../parser/workflowLogicCheck';
 import type { ParsedDiagram } from '../../store/types';
 
-// DT-LOGIC-01 (#219): local-only workflow logic gap list for Flow boards.
+// DT-LOGIC-01 (#219) + DT-LOGIC-02 (#220): local-only workflow logic gap list
+// for Flow boards (unreachable steps, missing decision branches, exitless loops).
 // Renders nothing when the board has no logic gaps; clicking a finding
-// highlights the node on the canvas and selects its typed/DSL line.
+// highlights the node(s) on the canvas and selects its typed/DSL line without
+// rewriting any source text.
 export function WorkflowLogicCheck({
   diagram,
   stepsText,
@@ -40,7 +42,7 @@ export function WorkflowLogicCheck({
     <section
       data-testid="workflow-logic-check"
       aria-label="Workflow logic check"
-      className="mx-3 mb-2 rounded-md border border-rose-200 bg-rose-50/60 px-2.5 py-2 shadow-xs"
+      className="mx-3 mb-2 shrink-0 rounded-md border border-rose-200 bg-rose-50/60 px-2.5 py-2 shadow-xs"
     >
       <div className="flex items-center justify-between gap-2">
         <button
@@ -82,6 +84,7 @@ export function WorkflowLogicCheck({
                   data-testid="logic-check-row"
                   data-finding-kind={finding.kind}
                   data-node-id={finding.nodeId}
+                  data-node-ids={finding.nodeIds.join(',')}
                   data-line-index={finding.typedLineIndex ?? undefined}
                   data-dsl-line={finding.dslLineNumber ?? undefined}
                   aria-pressed={isSelected}
@@ -92,7 +95,13 @@ export function WorkflowLogicCheck({
                       : 'border-rose-200/70 bg-white/90 text-rose-900 hover:border-rose-300 hover:bg-rose-50'
                   }`}
                 >
-                  <span className="shrink-0 rounded border border-rose-300 bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-800">
+                  <span
+                    className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                      finding.kind === 'missing-branch'
+                        ? 'border-amber-300 bg-amber-50 text-amber-900'
+                        : 'border-rose-300 bg-rose-50 text-rose-800'
+                    }`}
+                  >
                     {finding.tag}
                   </span>
                   {lineLabel && (
