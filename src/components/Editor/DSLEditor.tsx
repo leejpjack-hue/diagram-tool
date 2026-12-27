@@ -14,6 +14,7 @@ import { TypeStepsPreview } from './TypeStepsPreview';
 import { DesignCheck } from './DesignCheck';
 import { ReadabilityCheck } from './ReadabilityCheck';
 import { WorkflowComparePanel } from './WorkflowComparePanel';
+import { PlainReadbackPanel } from './PlainReadbackPanel';
 import type { FlowReadabilityProblem } from '../../utils/flowReadability';
 import { TypePartsPreview } from './TypePartsPreview';
 import { TypeMessagesPreview } from './TypeMessagesPreview';
@@ -73,6 +74,10 @@ export function DSLEditor() {
   // DT-AI-01: thin "Type steps" box for plain sentences (Flow boards only).
   const [showSteps, setShowSteps] = useState(false);
   const [stepsText, setStepsText] = useState('');
+  // DT-PLAIN-01: tracks which dslText snapshot was active when the user edited
+  // Type steps, so live typing updates Readback immediately while subsequent
+  // Build/Monaco/Undo edits automatically read from the updated board diagram.
+  const [stepsEditDslSnapshot, setStepsEditDslSnapshot] = useState<string | null>(null);
   // DT-AI-FIDELITY-04: steps snapshot that Design check compares against the
   // board. Starts null until a build runs (Build board or Run type-to-flow)
   // and keeps the user's typed steps even if skill-authored board sync later
@@ -804,6 +809,7 @@ Go live — milestone after Review`;
     stepsEditedByUser.current = true;
     setAiReplyError(null);
     flowBaselineRef.current = result.steps;
+    setStepsEditDslSnapshot(useDiagramStore.getState().dslText);
     setStepsText(result.steps);
     setDesignCheckSteps(prev => (prev !== null ? (result.steps.trim() ? result.steps : null) : null));
     setAiReplySize({ pasted: raw.length, steps: result.steps.length });
@@ -947,6 +953,7 @@ Go live — milestone after Review`;
     if (!input) return;
     const next = insertRolePrefix(stepsText, input.selectionStart, input.selectionEnd, role);
     stepsEditedByUser.current = true;
+    setStepsEditDslSnapshot(useDiagramStore.getState().dslText);
     setStepsText(next.text);
     setDesignCheckSteps(prev => (prev !== null ? next.text : null));
     requestAnimationFrame(() => {
@@ -1401,6 +1408,14 @@ Go live — milestone after Review`;
         />
       )}
 
+      {diagramMode === 'flow' && (
+        <PlainReadbackPanel
+          stepsText={stepsText}
+          diagram={parsedDiagram}
+          preferStepsText={stepsText.trim().length > 0 && stepsEditDslSnapshot === dslText}
+        />
+      )}
+
       {diagramMode === 'flow' && showSteps && (
         <div
           data-testid="type-steps-box"
@@ -1456,6 +1471,7 @@ Go live — milestone after Review`;
             onChange={e => {
               const next = e.target.value;
               stepsEditedByUser.current = true;
+              setStepsEditDslSnapshot(dslText);
               setStepsText(next);
               setAiReplyError(null);
               setAiReplySize(null);
@@ -1863,6 +1879,7 @@ Go live — milestone after Review`;
             loading={<div style={{ padding: '20px', color: '#666' }}>Loading editor...</div>}
             options={{
               minimap: { enabled: false },
+              stickyScroll: { enabled: false },
               fontSize: 14,
               fontFamily: 'JetBrains Mono, Consolas, monospace',
               lineNumbers: 'on',
