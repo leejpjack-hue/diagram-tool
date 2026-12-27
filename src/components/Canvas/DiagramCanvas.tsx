@@ -52,6 +52,7 @@ import { isMermaidFlow } from '../../parser/mermaidFlow';
 import { parseDiagram } from '../../parser/parser';
 import { flowStepList, flowStepNumbers, type FlowStep } from '../../parser/flowToPlainSteps';
 import { playbackDecisionChoices, resolvePlaybackAdvance } from '../../parser/stepPlayback';
+import { analyzeWorkflowLogic } from '../../parser/workflowLogicCheck';
 import { architectureHopCaption, architectureWalkSequence } from '../../parser/architectureWalk';
 import { WalkThroughOverlay, type WalkStepExportFormat } from './WalkThroughOverlay';
 import { ArchitectureStepEdge } from './ArchitectureStepEdge';
@@ -161,6 +162,8 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
   const setReadabilityHighlight = useDiagramStore(s => s.setReadabilityHighlight);
   const readbackHighlight = useDiagramStore(s => s.readbackHighlight);
   const setReadbackHighlight = useDiagramStore(s => s.setReadbackHighlight);
+  const logicHighlight = useDiagramStore(s => s.logicHighlight);
+  const setLogicHighlight = useDiagramStore(s => s.setLogicHighlight);
   const flowTokens = ICON_STYLES[iconStyle];
   const iconStyleOnCanvas = diagramMode === 'flow' || diagramMode === 'architecture';
   // DT-STYLE-02: Card draws a thick warm mat around a near-white warm panel.
@@ -1359,6 +1362,12 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
     });
   }, [currentArchHop, fitView, reducedMotion]);
 
+  const unreachableNodeIds = useMemo((): Set<string> | null => {
+    if (diagramMode !== 'flow' || compareActive || !parsedDiagram) return null;
+    const ids = analyzeWorkflowLogic({ diagram: parsedDiagram }).unreachableNodeIds;
+    return ids.length > 0 ? new Set(ids) : null;
+  }, [diagramMode, compareActive, parsedDiagram]);
+
   // View-only dimming (DT-AI-21): three opacity tiers while walk-through is
   // on — current = 1, session-path trail = mid readable, everything else =
   // heavy dim. Never written back to state.
@@ -1404,9 +1413,24 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
           };
         });
       }
+      const markUnreachable = (list: Node[], withOutline: boolean): Node[] => {
+        if (!unreachableNodeIds || diagramMode !== 'flow') return list;
+        const radius = iconStyle === 'clean' ? 10 : flowTokens.shape.radius;
+        return list.map(n => {
+          if (!unreachableNodeIds.has(n.id)) return n;
+          return {
+            ...n,
+            className: [n.className, 'logic-gap-node'].filter(Boolean).join(' '),
+            domAttributes: { ...n.domAttributes, 'data-logic-gap': 'unreachable' } as Node['domAttributes'],
+            style: withOutline
+              ? { ...n.style, outline: '2px dashed #e11d48', outlineOffset: 3, borderRadius: radius }
+              : n.style,
+          };
+        });
+      };
       if (readabilityHighlight && diagramMode === 'flow') {
         const hotNodes = new Set(readabilityHighlight.nodeIds);
-        return nodes.map(n => {
+        return markUnreachable(nodes.map(n => {
           const isHot = hotNodes.has(n.id);
           const className = [n.className, isHot ? 'readability-highlight-node' : ''].filter(Boolean).join(' ');
           return {
@@ -1431,11 +1455,11 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
                 : {}),
             },
           };
-        });
+        }), false);
       }
       if (readbackHighlight && diagramMode === 'flow') {
         const hotNodes = new Set(readbackHighlight.nodeIds);
-        return nodes.map(n => {
+        return markUnreachable(nodes.map(n => {
           const isHot = hotNodes.has(n.id);
           const className = [n.className, isHot ? 'readback-highlight-node' : ''].filter(Boolean).join(' ');
           return {
@@ -1460,9 +1484,38 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
                 : {}),
             },
           };
-        });
+        }), false);
       }
-      return nodes;
+      if (logicHighlight && diagramMode === 'flow') {
+        const hotNodes = new Set(logicHighlight.nodeIds);
+        if (nodes.some(n => hotNodes.has(n.id))) {
+          const radius = iconStyle === 'clean' ? 10 : flowTokens.shape.radius;
+          return markUnreachable(nodes.map(n => {
+            const isHot = hotNodes.has(n.id);
+            const className = [n.className, isHot ? 'logic-highlight-node' : ''].filter(Boolean).join(' ');
+            return {
+              ...n,
+              className: className || undefined,
+              zIndex: isHot ? 20 : n.zIndex,
+              domAttributes: isHot
+                ? ({ ...n.domAttributes, 'data-logic-highlight': 'true' } as Node['domAttributes'])
+                : n.domAttributes,
+              style: {
+                ...n.style,
+                opacity: isHot ? 1 : 0.4,
+                ...(isHot
+                  ? {
+                      boxShadow: '0 0 0 3px #e11d48, 0 0 0 6px rgba(225, 29, 72, 0.24)',
+                      borderRadius: radius,
+                      zIndex: 20,
+                    }
+                  : {}),
+              },
+            };
+          }), false);
+        }
+      }
+      return markUnreachable(nodes, true);
     }
     return nodes.map(n => {
       const isCurrent = n.id === walkCurrentId;
@@ -1495,7 +1548,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         },
       };
     });
-  }, [nodes, walkActive, walkCurrentId, walkTrailNodeIds, flowTokens, archWalkActive, currentArchHop, iconStyle, readabilityHighlight, readbackHighlight, compareActive, compareOverlay, diagramMode]);
+  }, [nodes, walkActive, walkCurrentId, walkTrailNodeIds, flowTokens, archWalkActive, currentArchHop, iconStyle, readabilityHighlight, readbackHighlight, logicHighlight, unreachableNodeIds, compareActive, compareOverlay, diagramMode]);
 
   // View-only dimming: everything except the current step fades. Edges on the
   // path the human took are emphasized — the arrived-by edge of the current
@@ -2267,6 +2320,9 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
           }
           if (state.readbackHighlight) {
             setReadbackHighlight(null);
+          }
+          if (state.logicHighlight) {
+            setLogicHighlight(null);
           }
         }}
         onNodeDoubleClick={onNodeDoubleClick}
