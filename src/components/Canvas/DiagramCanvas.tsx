@@ -159,6 +159,8 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
   const readabilityHighlight = useDiagramStore(s => s.readabilityHighlight);
   const setReadabilityReport = useDiagramStore(s => s.setReadabilityReport);
   const setReadabilityHighlight = useDiagramStore(s => s.setReadabilityHighlight);
+  const readbackHighlight = useDiagramStore(s => s.readbackHighlight);
+  const setReadbackHighlight = useDiagramStore(s => s.setReadbackHighlight);
   const flowTokens = ICON_STYLES[iconStyle];
   const iconStyleOnCanvas = diagramMode === 'flow' || diagramMode === 'architecture';
   // DT-STYLE-02: Card draws a thick warm mat around a near-white warm panel.
@@ -1431,6 +1433,35 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
           };
         });
       }
+      if (readbackHighlight && diagramMode === 'flow') {
+        const hotNodes = new Set(readbackHighlight.nodeIds);
+        return nodes.map(n => {
+          const isHot = hotNodes.has(n.id);
+          const className = [n.className, isHot ? 'readback-highlight-node' : ''].filter(Boolean).join(' ');
+          return {
+            ...n,
+            className: className || undefined,
+            zIndex: isHot ? 20 : n.zIndex,
+            domAttributes: isHot
+              ? ({
+                  ...n.domAttributes,
+                  'data-readback-highlight': 'true',
+                } as Node['domAttributes'])
+              : n.domAttributes,
+            style: {
+              ...n.style,
+              opacity: isHot ? 1 : 0.4,
+              ...(isHot
+                ? {
+                    boxShadow: '0 0 0 3px #4f46e5, 0 0 0 6px rgba(79, 70, 229, 0.24)',
+                    borderRadius: iconStyle === 'clean' ? 10 : flowTokens.shape.radius,
+                    zIndex: 20,
+                  }
+                : {}),
+            },
+          };
+        });
+      }
       return nodes;
     }
     return nodes.map(n => {
@@ -1464,7 +1495,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         },
       };
     });
-  }, [nodes, walkActive, walkCurrentId, walkTrailNodeIds, flowTokens, archWalkActive, currentArchHop, iconStyle, readabilityHighlight, compareActive, compareOverlay, diagramMode]);
+  }, [nodes, walkActive, walkCurrentId, walkTrailNodeIds, flowTokens, archWalkActive, currentArchHop, iconStyle, readabilityHighlight, readbackHighlight, compareActive, compareOverlay, diagramMode]);
 
   // View-only dimming: everything except the current step fades. Edges on the
   // path the human took are emphasized — the arrived-by edge of the current
@@ -2230,8 +2261,12 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         onSelectionChange={onSelectionChange}
         onNodeClick={onNodeClick}
         onPaneClick={() => {
-          if (useDiagramStore.getState().readabilityHighlight) {
+          const state = useDiagramStore.getState();
+          if (state.readabilityHighlight) {
             setReadabilityHighlight(null);
+          }
+          if (state.readbackHighlight) {
+            setReadbackHighlight(null);
           }
         }}
         onNodeDoubleClick={onNodeDoubleClick}

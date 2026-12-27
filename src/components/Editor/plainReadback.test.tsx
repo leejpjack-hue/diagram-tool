@@ -132,4 +132,52 @@ Check ->|"resolved"| Close
       'If Needs specialist (escalate), then Tool: Assign specialist; otherwise (closed), Model: Close ticket.',
     );
   });
+
+  it('highlights the matching node and selects the typed line on click, then clears on next edit (DT-PLAIN-02)', () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+    seedFlow(BLANK_FLOW);
+    render(<DSLEditor />);
+
+    fireEvent.click(screen.getByTestId('toggle-type-steps'));
+    const input = screen.getByTestId('type-steps-input') as HTMLTextAreaElement;
+    const steps = 'Human: ask question\nModel: draft reply\nHuman: send reply';
+    fireEvent.change(input, { target: { value: steps } });
+    fireEvent.click(screen.getByTestId('build-steps'));
+
+    const dslBefore = useDiagramStore.getState().dslText;
+    const buttons = screen.getAllByTestId('plain-readback-button');
+    expect(buttons).toHaveLength(3);
+
+    // Click sentence 2 -> highlights matching node and selects exact line 2 without mutating source.
+    fireEvent.click(buttons[1]);
+    expect(buttons[1]).toHaveAttribute('aria-pressed', 'true');
+    const highlight = useDiagramStore.getState().readbackHighlight;
+    expect(highlight).not.toBeNull();
+    expect(highlight?.sentenceNumber).toBe(2);
+    expect(highlight?.nodeIds).toEqual(['draft_reply']);
+    expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('Model: draft reply');
+    expect(input.value).toBe(steps);
+    expect(useDiagramStore.getState().dslText).toBe(dslBefore);
+
+    // Next edit in Type steps immediately clears the highlight.
+    fireEvent.change(input, { target: { value: `${steps}\nTool: log audit` } });
+    expect(useDiagramStore.getState().readbackHighlight).toBeNull();
+    expect(screen.getAllByTestId('plain-readback-button')[1]).toHaveAttribute('aria-pressed', 'false');
+
+    // Click sentence 1, then edit board DSL -> highlight clears; switching mode hides panel & clears highlight.
+    fireEvent.click(screen.getAllByTestId('plain-readback-button')[0]);
+    expect(useDiagramStore.getState().readbackHighlight?.sentenceNumber).toBe(1);
+    act(() => {
+      useDiagramStore.getState().setDslText(`${dslBefore}\n`);
+    });
+    expect(useDiagramStore.getState().readbackHighlight).toBeNull();
+
+    fireEvent.click(screen.getAllByTestId('plain-readback-button')[0]);
+    expect(useDiagramStore.getState().readbackHighlight?.sentenceNumber).toBe(1);
+    act(() => {
+      useDiagramStore.getState().setDiagramMode('sequence');
+    });
+    expect(useDiagramStore.getState().readbackHighlight).toBeNull();
+    expect(screen.queryByTestId('plain-readback-panel')).toBeNull();
+  });
 });

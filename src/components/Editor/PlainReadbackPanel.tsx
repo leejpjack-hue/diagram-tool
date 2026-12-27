@@ -1,18 +1,22 @@
 import { useDeferredValue, useMemo, useState } from 'react';
-import { buildPlainReadback } from '../../parser/plainReadback';
+import { buildPlainReadback, type PlainReadbackSentence } from '../../parser/plainReadback';
 import type { ParsedDiagram } from '../../store/types';
 
-// DT-PLAIN-01 (#216): local-only numbered plain-language readback panel for
-// Flow boards. Lists each step in its own words and reads decisions as
-// "If … then … otherwise …" using the typed branch labels.
+// DT-PLAIN-01 (#216) + DT-PLAIN-02 (#217): local-only numbered plain-language
+// readback panel for Flow boards. Clicking a sentence highlights its matching
+// node(s) on the canvas and selects its typed line without editing source.
 export function PlainReadbackPanel({
   stepsText,
   diagram,
   preferStepsText,
+  selectedSentenceNumber = null,
+  onSelectSentence,
 }: {
   stepsText: string;
   diagram: ParsedDiagram | null;
   preferStepsText: boolean;
+  selectedSentenceNumber?: number | null;
+  onSelectSentence?: (sentence: PlainReadbackSentence) => void;
 }) {
   const [open, setOpen] = useState(true);
   const deferredStepsText = useDeferredValue(stepsText);
@@ -61,22 +65,37 @@ export function PlainReadbackPanel({
           aria-label="Readback steps"
           className="mt-1.5 max-h-36 space-y-1 overflow-y-auto pr-1"
         >
-          {readback.sentences.map(item => (
-            <li
-              key={`${item.number}-${item.nodeId}`}
-              data-testid="plain-readback-item"
-              data-step-number={item.number}
-              data-node-id={item.nodeId}
-              data-line-index={item.lineIndex ?? undefined}
-              data-step-kind={item.kind}
-              className="flex items-baseline gap-1.5 rounded border border-slate-100 bg-slate-50/70 px-2 py-0.5 text-[11px] leading-snug text-slate-800"
-            >
-              <span className="shrink-0 font-semibold text-indigo-700 tabular-nums">
-                {item.number}.
-              </span>
-              <span className="min-w-0 break-words">{item.text}</span>
-            </li>
-          ))}
+          {readback.sentences.map(item => {
+            const isSelected = selectedSentenceNumber === item.number;
+            return (
+              <li
+                key={`${item.number}-${item.nodeId}`}
+                data-testid="plain-readback-item"
+                data-step-number={item.number}
+                data-node-id={item.nodeId}
+                data-line-index={item.lineIndex ?? undefined}
+                data-step-kind={item.kind}
+                data-readback-selected={isSelected ? 'true' : undefined}
+              >
+                <button
+                  type="button"
+                  data-testid="plain-readback-button"
+                  aria-pressed={isSelected}
+                  onClick={() => onSelectSentence?.(item)}
+                  className={`flex w-full min-w-0 items-baseline gap-1.5 rounded border px-2 py-1 text-left text-[11px] leading-snug transition-colors motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+                    isSelected
+                      ? 'border-indigo-400 bg-indigo-50 text-indigo-950'
+                      : 'border-slate-100 bg-slate-50/70 text-slate-800 hover:border-indigo-200 hover:bg-indigo-50/40'
+                  }`}
+                >
+                  <span className="shrink-0 font-semibold text-indigo-700 tabular-nums">
+                    {item.number}.
+                  </span>
+                  <span className="min-w-0 break-words">{item.text}</span>
+                </button>
+              </li>
+            );
+          })}
         </ol>
       )}
     </section>
