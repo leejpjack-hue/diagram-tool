@@ -15,7 +15,9 @@ import { DesignCheck } from './DesignCheck';
 import { ReadabilityCheck } from './ReadabilityCheck';
 import { WorkflowComparePanel } from './WorkflowComparePanel';
 import { PlainReadbackPanel } from './PlainReadbackPanel';
+import { WorkflowLogicCheck } from './WorkflowLogicCheck';
 import { resolveReadbackDslLine, type PlainReadbackSentence } from '../../parser/plainReadback';
+import type { WorkflowLogicFinding } from '../../parser/workflowLogicCheck';
 import type { FlowReadabilityProblem } from '../../utils/flowReadability';
 import { TypePartsPreview } from './TypePartsPreview';
 import { TypeMessagesPreview } from './TypeMessagesPreview';
@@ -70,6 +72,8 @@ export function DSLEditor() {
   const setReadabilityHighlight = useDiagramStore(s => s.setReadabilityHighlight);
   const readbackHighlight = useDiagramStore(s => s.readbackHighlight);
   const setReadbackHighlight = useDiagramStore(s => s.setReadbackHighlight);
+  const logicHighlight = useDiagramStore(s => s.logicHighlight);
+  const setLogicHighlight = useDiagramStore(s => s.setLogicHighlight);
   const setCompareOverlay = useDiagramStore(s => s.setCompareOverlay);
   const [showCompare, setShowCompare] = useState(false);
   const [compareSeed, setCompareSeed] = useState<{ baseline: string; revised: string }>({ baseline: '', revised: '' });
@@ -478,6 +482,7 @@ else Flag for review`;
       setDesignCheckSteps(stepsText);
       setReadabilityHighlight(null);
       setReadbackHighlight(null);
+      setLogicHighlight(null);
       applySource(dsl);
       // DT-STYLE-02: an AI reply pasted into Type steps and built with
       // Build board takes the Card default on a fresh flow board.
@@ -506,7 +511,7 @@ else Flag for review`;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not read those steps. Type one step per line.');
     }
-  }, [stepsText, lanesByRole, toast, applySource, diagramMode, enterWalkThrough, setReadabilityHighlight, setReadbackHighlight]);
+  }, [stepsText, lanesByRole, toast, applySource, diagramMode, enterWalkThrough, setReadabilityHighlight, setReadbackHighlight, setLogicHighlight]);
 
   // This explicitly sends the workflow to the DT skills host. The existing
   // Build board action remains local; a failed/stale run never changes a board.
@@ -816,10 +821,11 @@ Go live — milestone after Review`;
     flowBaselineRef.current = result.steps;
     setStepsEditDslSnapshot(useDiagramStore.getState().dslText);
     setReadbackHighlight(null);
+    setLogicHighlight(null);
     setStepsText(result.steps);
     setDesignCheckSteps(prev => (prev !== null ? (result.steps.trim() ? result.steps : null) : null));
     setAiReplySize({ pasted: raw.length, steps: result.steps.length });
-  }, [setReadbackHighlight]);
+  }, [setReadbackHighlight, setLogicHighlight]);
 
   const pasteAiReply = useCallback(async () => {
     try {
@@ -928,6 +934,7 @@ Go live — milestone after Review`;
       return;
     }
     setReadbackHighlight(null);
+    setLogicHighlight(null);
     setReadabilityHighlight({
       problemId: problem.id,
       nodeIds: problem.nodeIds,
@@ -953,7 +960,33 @@ Go live — milestone after Review`;
       });
       editor.focus?.();
     }
-  }, [setReadabilityHighlight, setReadbackHighlight, stepsText, dslText, parsedDiagram, focusStepsLine]);
+  }, [setReadabilityHighlight, setReadbackHighlight, setLogicHighlight, stepsText, dslText, parsedDiagram, focusStepsLine]);
+
+  const jumpToSourceLine = useCallback((typedLineIndex: number | null, dslLineNumber: number | null) => {
+    const editor = editorRef.current;
+    if (typedLineIndex !== null) {
+      if (showSteps && stepsInputRef.current) {
+        focusStepsLine(typedLineIndex);
+      } else {
+        pendingReadbackLineRef.current = typedLineIndex;
+        setShowSteps(true);
+      }
+      if (dslLineNumber !== null && editor) {
+        editor.revealLineInCenter?.(dslLineNumber);
+      }
+    } else if (dslLineNumber !== null && editor) {
+      const model = editor.getModel?.();
+      const maxCol = model ? model.getLineMaxColumn(dslLineNumber) : 1;
+      editor.revealLineInCenter?.(dslLineNumber);
+      editor.setSelection?.({
+        startLineNumber: dslLineNumber,
+        startColumn: 1,
+        endLineNumber: dslLineNumber,
+        endColumn: maxCol,
+      });
+      editor.focus?.();
+    }
+  }, [showSteps, focusStepsLine]);
 
   const selectReadbackSentence = useCallback((sentence: PlainReadbackSentence) => {
     const current = useDiagramStore.getState().readbackHighlight;
@@ -962,35 +995,22 @@ Go live — milestone after Review`;
       return;
     }
     setReadabilityHighlight(null);
-    setReadbackHighlight({
-      sentenceNumber: sentence.number,
-      nodeIds: sentence.nodeIds,
-    });
-    const dslLine = resolveReadbackDslLine(sentence.nodeIds, dslText);
-    const editor = editorRef.current;
-    if (sentence.lineIndex !== null) {
-      if (showSteps && stepsInputRef.current) {
-        focusStepsLine(sentence.lineIndex);
-      } else {
-        pendingReadbackLineRef.current = sentence.lineIndex;
-        setShowSteps(true);
-      }
-      if (dslLine !== null && editor) {
-        editor.revealLineInCenter?.(dslLine);
-      }
-    } else if (dslLine !== null && editor) {
-      const model = editor.getModel?.();
-      const maxCol = model ? model.getLineMaxColumn(dslLine) : 1;
-      editor.revealLineInCenter?.(dslLine);
-      editor.setSelection?.({
-        startLineNumber: dslLine,
-        startColumn: 1,
-        endLineNumber: dslLine,
-        endColumn: maxCol,
-      });
-      editor.focus?.();
+    setLogicHighlight(null);
+    setReadbackHighlight({ sentenceNumber: sentence.number, nodeIds: sentence.nodeIds });
+    jumpToSourceLine(sentence.lineIndex, resolveReadbackDslLine(sentence.nodeIds, dslText));
+  }, [dslText, jumpToSourceLine, setReadbackHighlight, setReadabilityHighlight, setLogicHighlight]);
+
+  const selectLogicFinding = useCallback((finding: WorkflowLogicFinding) => {
+    const current = useDiagramStore.getState().logicHighlight;
+    if (current?.findingId === finding.id) {
+      setLogicHighlight(null);
+      return;
     }
-  }, [dslText, showSteps, focusStepsLine, setReadbackHighlight, setReadabilityHighlight]);
+    setReadabilityHighlight(null);
+    setReadbackHighlight(null);
+    setLogicHighlight({ findingId: finding.id, nodeIds: [finding.nodeId] });
+    jumpToSourceLine(finding.typedLineIndex, finding.dslLineNumber);
+  }, [jumpToSourceLine, setLogicHighlight, setReadabilityHighlight, setReadbackHighlight]);
 
   useEffect(() => {
     if (!showSteps || pendingReadbackLineRef.current === null) return;
@@ -1006,13 +1026,14 @@ Go live — milestone after Review`;
     stepsEditedByUser.current = true;
     setStepsEditDslSnapshot(useDiagramStore.getState().dslText);
     setReadbackHighlight(null);
+    setLogicHighlight(null);
     setStepsText(next.text);
     setDesignCheckSteps(prev => (prev !== null ? next.text : null));
     requestAnimationFrame(() => {
       input.focus();
       input.setSelectionRange(next.selectionStart, next.selectionEnd);
     });
-  }, [stepsText, setReadbackHighlight]);
+  }, [stepsText, setReadbackHighlight, setLogicHighlight]);
 
   useEffect(() => {
     applySource(dslText);
@@ -1240,8 +1261,9 @@ Go live — milestone after Review`;
     setCompareSeed({ baseline, revised: stepsText.trim() ? stepsText : baseline });
     setReadabilityHighlight(null);
     setReadbackHighlight(null);
+    setLogicHighlight(null);
     setShowCompare(true);
-  }, [showCompare, stepsText, setCompareOverlay, setReadabilityHighlight, setReadbackHighlight]);
+  }, [showCompare, stepsText, setCompareOverlay, setReadabilityHighlight, setReadbackHighlight, setLogicHighlight]);
 
   const exitCompare = useCallback(() => {
     setShowCompare(false);
@@ -1472,6 +1494,16 @@ Go live — milestone after Review`;
         />
       )}
 
+      {diagramMode === 'flow' && !showCompare && (
+        <WorkflowLogicCheck
+          diagram={parsedDiagram}
+          stepsText={stepsText}
+          dslText={dslText}
+          selectedFindingId={logicHighlight?.findingId ?? null}
+          onSelectFinding={selectLogicFinding}
+        />
+      )}
+
       {diagramMode === 'flow' && showSteps && (
         <div
           data-testid="type-steps-box"
@@ -1529,6 +1561,7 @@ Go live — milestone after Review`;
               stepsEditedByUser.current = true;
               setStepsEditDslSnapshot(dslText);
               setReadbackHighlight(null);
+              setLogicHighlight(null);
               setStepsText(next);
               setAiReplyError(null);
               setAiReplySize(null);

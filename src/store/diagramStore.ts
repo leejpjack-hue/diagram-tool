@@ -16,6 +16,11 @@ export interface ReadbackHighlight {
   nodeIds: string[];
 }
 
+export interface LogicHighlight {
+  findingId: string;
+  nodeIds: string[];
+}
+
 export interface WorkflowCompareOverlay {
   overlayDiagram: ParsedDiagram;
   nodeStatus: Record<string, WorkflowDiffStatus>;
@@ -150,6 +155,11 @@ interface DiagramStore {
   // never persisted and cleared on the next edit or mode switch.
   readbackHighlight: ReadbackHighlight | null;
   setReadbackHighlight: (highlight: ReadbackHighlight | null) => void;
+
+  // DT-LOGIC-01: transient workflow logic finding highlight — pure view state,
+  // never persisted and cleared on the next edit or mode switch.
+  logicHighlight: LogicHighlight | null;
+  setLogicHighlight: (highlight: LogicHighlight | null) => void;
 
   // DT-COMPARE-14: transient read-only workflow comparison overlay — never
   // persisted and never written to board source or undo history.
@@ -323,17 +333,23 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
   // Actions
   setDslText: (text, trackHistory = true) => {
     if (!trackHistory) {
-      set(state => (text === state.dslText ? { dslText: text } : { dslText: text, readbackHighlight: null }));
+      set(state => (text === state.dslText
+        ? { dslText: text }
+        : { dslText: text, readbackHighlight: null, logicHighlight: null }));
       return;
     }
     if (text === get().dslText) return;
-    if (get().readbackHighlight) set({ readbackHighlight: null });
+    if (get().readbackHighlight || get().logicHighlight) {
+      set({ readbackHighlight: null, logicHighlight: null });
+    }
     commitHistory(set, get, { dslText: text });
   },
 
   commitTypedStepsDsl: (text) => {
     if (text === get().dslText) return;
-    if (get().readbackHighlight) set({ readbackHighlight: null });
+    if (get().readbackHighlight || get().logicHighlight) {
+      set({ readbackHighlight: null, logicHighlight: null });
+    }
     commitHistory(set, get, { dslText: text }, { typedAt: Date.now() });
   },
 
@@ -388,7 +404,13 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
   setDiagramMode: (mode) => {
     if (get().diagramMode === mode) return;
     const clearReadability = mode !== 'flow'
-      ? { readabilityReport: null, readabilityHighlight: null, readbackHighlight: null, compareOverlay: null }
+      ? {
+          readabilityReport: null,
+          readabilityHighlight: null,
+          readbackHighlight: null,
+          logicHighlight: null,
+          compareOverlay: null,
+        }
       : {};
     const { history, historyIndex } = get();
     if (historyIndex >= 0 && history[historyIndex]) {
@@ -437,6 +459,7 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
     walkCaptionOverride: null,
     readabilityHighlight: null,
     readbackHighlight: null,
+    logicHighlight: null,
     compareOverlay: null,
   }),
   enterPlayback: () => set({
@@ -449,6 +472,7 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
     walkCaptionOverride: null,
     readabilityHighlight: null,
     readbackHighlight: null,
+    logicHighlight: null,
     compareOverlay: null,
   }),
   setWalkPlaying: (playing) => set(state => ({
@@ -475,6 +499,8 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
   setReadabilityHighlight: (highlight) => set({ readabilityHighlight: highlight }),
   readbackHighlight: null,
   setReadbackHighlight: (highlight) => set({ readbackHighlight: highlight }),
+  logicHighlight: null,
+  setLogicHighlight: (highlight) => set({ logicHighlight: highlight }),
   compareOverlay: null,
   setCompareOverlay: (overlay) => set({ compareOverlay: overlay }),
   setWalkThroughStep: (step) => set({ walkThroughStep: step }),
@@ -534,6 +560,7 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
       iconStyle: entry.iconStyle ?? 'clean',
       showStepNumbers: entry.showStepNumbers === true,
       readbackHighlight: null,
+      logicHighlight: null,
       historyIndex: historyIndex - 1,
       historyRestoreNonce: historyRestoreNonce + 1,
     });
@@ -550,6 +577,7 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
       iconStyle: entry.iconStyle ?? 'clean',
       showStepNumbers: entry.showStepNumbers === true,
       readbackHighlight: null,
+      logicHighlight: null,
       historyIndex: historyIndex + 1,
       historyRestoreNonce: historyRestoreNonce + 1,
     });
