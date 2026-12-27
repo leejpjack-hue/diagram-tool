@@ -1408,6 +1408,14 @@ Go live — milestone after Review`;
         />
       )}
 
+      {diagramMode === 'flow' && (
+        <PlainReadbackPanel
+          stepsText={stepsText}
+          diagram={parsedDiagram}
+          preferStepsText={stepsText.trim().length > 0 && stepsEditDslSnapshot === dslText}
+        />
+      )}
+
       {diagramMode === 'flow' && showSteps && (
         <div
           data-testid="type-steps-box"
@@ -1668,14 +1676,6 @@ Go live — milestone after Review`;
             </div>
           )}
         </div>
-      )}
-
-      {diagramMode === 'flow' && (
-        <PlainReadbackPanel
-          stepsText={stepsText}
-          diagram={parsedDiagram}
-          preferStepsText={stepsText.trim().length > 0 && stepsEditDslSnapshot === dslText}
-        />
       )}
 
       {diagramMode === 'architecture' && showParts && (
