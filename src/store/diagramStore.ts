@@ -10,6 +10,12 @@ export interface ReadabilityHighlight {
   edgeIds: string[];
 }
 
+export interface ReadbackHighlight {
+  /** 1-based sentence number in PlainReadbackPanel. */
+  sentenceNumber: number;
+  nodeIds: string[];
+}
+
 export interface WorkflowCompareOverlay {
   overlayDiagram: ParsedDiagram;
   nodeStatus: Record<string, WorkflowDiffStatus>;
@@ -139,6 +145,11 @@ interface DiagramStore {
   setReadabilityReport: (report: FlowReadabilityReport | null) => void;
   readabilityHighlight: ReadabilityHighlight | null;
   setReadabilityHighlight: (highlight: ReadabilityHighlight | null) => void;
+
+  // DT-PLAIN-02: transient readback sentence highlight — pure view state,
+  // never persisted and cleared on the next edit or mode switch.
+  readbackHighlight: ReadbackHighlight | null;
+  setReadbackHighlight: (highlight: ReadbackHighlight | null) => void;
 
   // DT-COMPARE-14: transient read-only workflow comparison overlay — never
   // persisted and never written to board source or undo history.
@@ -312,15 +323,17 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
   // Actions
   setDslText: (text, trackHistory = true) => {
     if (!trackHistory) {
-      set({ dslText: text });
+      set(state => (text === state.dslText ? { dslText: text } : { dslText: text, readbackHighlight: null }));
       return;
     }
     if (text === get().dslText) return;
+    if (get().readbackHighlight) set({ readbackHighlight: null });
     commitHistory(set, get, { dslText: text });
   },
 
   commitTypedStepsDsl: (text) => {
     if (text === get().dslText) return;
+    if (get().readbackHighlight) set({ readbackHighlight: null });
     commitHistory(set, get, { dslText: text }, { typedAt: Date.now() });
   },
 
@@ -375,7 +388,7 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
   setDiagramMode: (mode) => {
     if (get().diagramMode === mode) return;
     const clearReadability = mode !== 'flow'
-      ? { readabilityReport: null, readabilityHighlight: null, compareOverlay: null }
+      ? { readabilityReport: null, readabilityHighlight: null, readbackHighlight: null, compareOverlay: null }
       : {};
     const { history, historyIndex } = get();
     if (historyIndex >= 0 && history[historyIndex]) {
@@ -423,6 +436,7 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
     walkFollowingBranch: false,
     walkCaptionOverride: null,
     readabilityHighlight: null,
+    readbackHighlight: null,
     compareOverlay: null,
   }),
   enterPlayback: () => set({
@@ -434,6 +448,7 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
     walkFollowingBranch: false,
     walkCaptionOverride: null,
     readabilityHighlight: null,
+    readbackHighlight: null,
     compareOverlay: null,
   }),
   setWalkPlaying: (playing) => set(state => ({
@@ -458,6 +473,8 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
   setReadabilityReport: (report) => set({ readabilityReport: report }),
   readabilityHighlight: null,
   setReadabilityHighlight: (highlight) => set({ readabilityHighlight: highlight }),
+  readbackHighlight: null,
+  setReadbackHighlight: (highlight) => set({ readbackHighlight: highlight }),
   compareOverlay: null,
   setCompareOverlay: (overlay) => set({ compareOverlay: overlay }),
   setWalkThroughStep: (step) => set({ walkThroughStep: step }),
@@ -516,6 +533,7 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
       diagramMode: entry.diagramMode,
       iconStyle: entry.iconStyle ?? 'clean',
       showStepNumbers: entry.showStepNumbers === true,
+      readbackHighlight: null,
       historyIndex: historyIndex - 1,
       historyRestoreNonce: historyRestoreNonce + 1,
     });
@@ -531,6 +549,7 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
       diagramMode: entry.diagramMode,
       iconStyle: entry.iconStyle ?? 'clean',
       showStepNumbers: entry.showStepNumbers === true,
+      readbackHighlight: null,
       historyIndex: historyIndex + 1,
       historyRestoreNonce: historyRestoreNonce + 1,
     });

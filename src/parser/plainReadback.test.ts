@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseDiagram } from './parser';
-import { buildPlainReadback } from './plainReadback';
+import { buildPlainReadback, resolveReadbackDslLine } from './plainReadback';
 
 describe('buildPlainReadback (DT-PLAIN-01)', () => {
   it('turns each typed step into one numbered sentence using the step’s own words', () => {
@@ -94,6 +94,7 @@ Quality ->|"retry"| Draft
       '3. Model: summarize answer.',
     ]);
     expect(parallelResult.sentences[1].kind).toBe('parallel');
+    expect(parallelResult.sentences[1].nodeIds).toHaveLength(2);
 
     const multiBranch = parseDiagram(`diagram: flow
 title: Routing
@@ -190,5 +191,35 @@ node Web {
 }
 `);
     expect(buildPlainReadback({ diagram: arch })).toEqual({ sentences: [], plainText: '' });
+  });
+
+  it('resolves typed lines by label fallback and locates Flow DSL lines for readback linking (DT-PLAIN-02)', () => {
+    const dsl = `diagram: flow
+title: Linked board
+Ask -> Draft
+node Ask {
+  label: "ask a question"
+  role: human
+}
+node Draft {
+  label: "draft reply"
+  role: model
+}
+`;
+    const diagram = parseDiagram(dsl);
+    const stepsText = 'Human: ask a question\nModel: draft reply';
+    const result = buildPlainReadback({ stepsText, diagram });
+
+    expect(result.sentences[0].nodeIds).toEqual(['ask']);
+    expect(result.sentences[0].lineIndex).toBe(0);
+    expect(result.sentences[1].nodeIds).toEqual(['draft']);
+    expect(result.sentences[1].lineIndex).toBe(1);
+
+    // Prefers node declaration lines over earlier edge lines (case-insensitive), falls back to mention.
+    expect(resolveReadbackDslLine(['ask'], dsl)).toBe(4);
+    expect(resolveReadbackDslLine(['draft'], dsl)).toBe(8);
+    expect(resolveReadbackDslLine(['nextstep'], 'diagram: flow\nStart -> NextStep\n')).toBe(2);
+    expect(resolveReadbackDslLine(['Missing'], dsl)).toBeNull();
+    expect(resolveReadbackDslLine([], dsl)).toBeNull();
   });
 });

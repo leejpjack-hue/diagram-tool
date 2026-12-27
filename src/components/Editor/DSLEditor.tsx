@@ -15,6 +15,7 @@ import { DesignCheck } from './DesignCheck';
 import { ReadabilityCheck } from './ReadabilityCheck';
 import { WorkflowComparePanel } from './WorkflowComparePanel';
 import { PlainReadbackPanel } from './PlainReadbackPanel';
+import { resolveReadbackDslLine, type PlainReadbackSentence } from '../../parser/plainReadback';
 import type { FlowReadabilityProblem } from '../../utils/flowReadability';
 import { TypePartsPreview } from './TypePartsPreview';
 import { TypeMessagesPreview } from './TypeMessagesPreview';
@@ -67,6 +68,8 @@ export function DSLEditor() {
   const readabilityReport = useDiagramStore(s => s.readabilityReport);
   const readabilityHighlight = useDiagramStore(s => s.readabilityHighlight);
   const setReadabilityHighlight = useDiagramStore(s => s.setReadabilityHighlight);
+  const readbackHighlight = useDiagramStore(s => s.readbackHighlight);
+  const setReadbackHighlight = useDiagramStore(s => s.setReadbackHighlight);
   const setCompareOverlay = useDiagramStore(s => s.setCompareOverlay);
   const [showCompare, setShowCompare] = useState(false);
   const [compareSeed, setCompareSeed] = useState<{ baseline: string; revised: string }>({ baseline: '', revised: '' });
@@ -78,6 +81,7 @@ export function DSLEditor() {
   // Type steps, so live typing updates Readback immediately while subsequent
   // Build/Monaco/Undo edits automatically read from the updated board diagram.
   const [stepsEditDslSnapshot, setStepsEditDslSnapshot] = useState<string | null>(null);
+  const pendingReadbackLineRef = useRef<number | null>(null);
   // DT-AI-FIDELITY-04: steps snapshot that Design check compares against the
   // board. Starts null until a build runs (Build board or Run type-to-flow)
   // and keeps the user's typed steps even if skill-authored board sync later
@@ -473,6 +477,7 @@ else Flag for review`;
       }
       setDesignCheckSteps(stepsText);
       setReadabilityHighlight(null);
+      setReadbackHighlight(null);
       applySource(dsl);
       // DT-STYLE-02: an AI reply pasted into Type steps and built with
       // Build board takes the Card default on a fresh flow board.
@@ -501,7 +506,7 @@ else Flag for review`;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not read those steps. Type one step per line.');
     }
-  }, [stepsText, lanesByRole, toast, applySource, diagramMode, enterWalkThrough, setReadabilityHighlight]);
+  }, [stepsText, lanesByRole, toast, applySource, diagramMode, enterWalkThrough, setReadabilityHighlight, setReadbackHighlight]);
 
   // This explicitly sends the workflow to the DT skills host. The existing
   // Build board action remains local; a failed/stale run never changes a board.
@@ -810,10 +815,11 @@ Go live — milestone after Review`;
     setAiReplyError(null);
     flowBaselineRef.current = result.steps;
     setStepsEditDslSnapshot(useDiagramStore.getState().dslText);
+    setReadbackHighlight(null);
     setStepsText(result.steps);
     setDesignCheckSteps(prev => (prev !== null ? (result.steps.trim() ? result.steps : null) : null));
     setAiReplySize({ pasted: raw.length, steps: result.steps.length });
-  }, []);
+  }, [setReadbackHighlight]);
 
   const pasteAiReply = useCallback(async () => {
     try {
@@ -921,6 +927,7 @@ Go live — milestone after Review`;
       setReadabilityHighlight(null);
       return;
     }
+    setReadbackHighlight(null);
     setReadabilityHighlight({
       problemId: problem.id,
       nodeIds: problem.nodeIds,
@@ -946,7 +953,51 @@ Go live — milestone after Review`;
       });
       editor.focus?.();
     }
-  }, [setReadabilityHighlight, stepsText, dslText, parsedDiagram, focusStepsLine]);
+  }, [setReadabilityHighlight, setReadbackHighlight, stepsText, dslText, parsedDiagram, focusStepsLine]);
+
+  const selectReadbackSentence = useCallback((sentence: PlainReadbackSentence) => {
+    const current = useDiagramStore.getState().readbackHighlight;
+    if (current?.sentenceNumber === sentence.number) {
+      setReadbackHighlight(null);
+      return;
+    }
+    setReadabilityHighlight(null);
+    setReadbackHighlight({
+      sentenceNumber: sentence.number,
+      nodeIds: sentence.nodeIds,
+    });
+    const dslLine = resolveReadbackDslLine(sentence.nodeIds, dslText);
+    const editor = editorRef.current;
+    if (sentence.lineIndex !== null) {
+      if (showSteps && stepsInputRef.current) {
+        focusStepsLine(sentence.lineIndex);
+      } else {
+        pendingReadbackLineRef.current = sentence.lineIndex;
+        setShowSteps(true);
+      }
+      if (dslLine !== null && editor) {
+        editor.revealLineInCenter?.(dslLine);
+      }
+    } else if (dslLine !== null && editor) {
+      const model = editor.getModel?.();
+      const maxCol = model ? model.getLineMaxColumn(dslLine) : 1;
+      editor.revealLineInCenter?.(dslLine);
+      editor.setSelection?.({
+        startLineNumber: dslLine,
+        startColumn: 1,
+        endLineNumber: dslLine,
+        endColumn: maxCol,
+      });
+      editor.focus?.();
+    }
+  }, [dslText, showSteps, focusStepsLine, setReadbackHighlight, setReadabilityHighlight]);
+
+  useEffect(() => {
+    if (!showSteps || pendingReadbackLineRef.current === null) return;
+    const lineIndex = pendingReadbackLineRef.current;
+    pendingReadbackLineRef.current = null;
+    focusStepsLine(lineIndex);
+  }, [showSteps, focusStepsLine]);
 
   const insertRole = useCallback((role: RolePrefixRole) => {
     const input = stepsInputRef.current;
@@ -954,13 +1005,14 @@ Go live — milestone after Review`;
     const next = insertRolePrefix(stepsText, input.selectionStart, input.selectionEnd, role);
     stepsEditedByUser.current = true;
     setStepsEditDslSnapshot(useDiagramStore.getState().dslText);
+    setReadbackHighlight(null);
     setStepsText(next.text);
     setDesignCheckSteps(prev => (prev !== null ? next.text : null));
     requestAnimationFrame(() => {
       input.focus();
       input.setSelectionRange(next.selectionStart, next.selectionEnd);
     });
-  }, [stepsText]);
+  }, [stepsText, setReadbackHighlight]);
 
   useEffect(() => {
     applySource(dslText);
@@ -1187,8 +1239,9 @@ Go live — milestone after Review`;
       : (boardSteps.trim() ? boardSteps : stepsText);
     setCompareSeed({ baseline, revised: stepsText.trim() ? stepsText : baseline });
     setReadabilityHighlight(null);
+    setReadbackHighlight(null);
     setShowCompare(true);
-  }, [showCompare, stepsText, setCompareOverlay, setReadabilityHighlight]);
+  }, [showCompare, stepsText, setCompareOverlay, setReadabilityHighlight, setReadbackHighlight]);
 
   const exitCompare = useCallback(() => {
     setShowCompare(false);
@@ -1413,6 +1466,8 @@ Go live — milestone after Review`;
           stepsText={stepsText}
           diagram={parsedDiagram}
           preferStepsText={stepsText.trim().length > 0 && stepsEditDslSnapshot === dslText}
+          selectedSentenceNumber={readbackHighlight?.sentenceNumber ?? null}
+          onSelectSentence={selectReadbackSentence}
         />
       )}
 
@@ -1472,6 +1527,7 @@ Go live — milestone after Review`;
               const next = e.target.value;
               stepsEditedByUser.current = true;
               setStepsEditDslSnapshot(dslText);
+              setReadbackHighlight(null);
               setStepsText(next);
               setAiReplyError(null);
               setAiReplySize(null);

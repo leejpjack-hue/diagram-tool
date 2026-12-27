@@ -15,6 +15,8 @@ export interface PlainReadbackSentence {
   number: number;
   /** Primary Flow node ID on the board for this step. */
   nodeId: string;
+  /** All Flow node IDs represented by this sentence (multiple for parallel lines). */
+  nodeIds: string[];
   /** 0-based line index in the Type steps source when known, else null. */
   lineIndex: number | null;
   kind: ReadbackStepKind;
@@ -166,20 +168,45 @@ function createEmptyTrace(): PlainStepsTrace {
   };
 }
 
-function traceStepsLines(stepsText: string): Map<string, number> {
-  if (!stepsText.trim()) return new Map();
+interface StepsLineLookup {
+  byId: Map<string, number>;
+  byLabel: Map<string, number>;
+}
+
+function normalizeLabelKey(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+function lookupNodeLine(node: FlowNode, lookup: StepsLineLookup): number | null {
+  const byId = lookup.byId.get(node.id);
+  if (byId !== undefined) return byId;
+  const byLabel = lookup.byLabel.get(normalizeLabelKey(nodeLabel(node)));
+  return byLabel !== undefined ? byLabel : null;
+}
+
+function traceStepsLines(stepsText: string): StepsLineLookup {
+  const empty: StepsLineLookup = { byId: new Map(), byLabel: new Map() };
+  if (!stepsText.trim()) return empty;
   const trace = createEmptyTrace();
   try {
-    plainStepsToDSL(stepsText, { trace });
-    return trace.nodeLines;
+    const dsl = plainStepsToDSL(stepsText, { trace });
+    const parsed = parseDiagram(dsl);
+    const byLabel = new Map<string, number>();
+    for (const node of flowNodes(parsed)) {
+      const line = trace.nodeLines.get(node.id);
+      if (line === undefined) continue;
+      const key = normalizeLabelKey(nodeLabel(node));
+      if (key && !byLabel.has(key)) byLabel.set(key, line);
+    }
+    return { byId: trace.nodeLines, byLabel };
   } catch {
-    return new Map();
+    return empty;
   }
 }
 
 function buildFromDiagram(
   diagram: ParsedDiagram,
-  nodeLines: Map<string, number>,
+  nodeLines: StepsLineLookup,
 ): PlainReadbackResult {
   if (diagram.mode !== 'flow') return { sentences: [], plainText: '' };
   const nodes = flowNodes(diagram);
@@ -255,12 +282,12 @@ function buildFromDiagram(
       if (parallel.join) emitted.add(parallel.join.id);
       const firstBranch = parallel.branches[0];
       const lineIndex =
-        nodeLines.get(firstBranch.id) ??
-        nodeLines.get(id) ??
-        null;
+        lookupNodeLine(firstBranch, nodeLines) ??
+        lookupNodeLine(node, nodeLines);
       sentences.push({
         number: sentences.length + 1,
         nodeId: firstBranch.id,
+        nodeIds: parallel.branches.map(b => b.id),
         lineIndex,
         kind: 'parallel',
         text: ensureSentenceEnd(formatParallelBranches(parallel.branches)),
@@ -284,7 +311,7 @@ function buildFromDiagram(
       (node.properties.nodeType === 'decision' ||
         (outs.length >= 2 && outs.every(edge => Boolean(edge.label?.trim()))));
 
-    const lineIndex = nodeLines.get(id) ?? null;
+    const lineIndex = lookupNodeLine(node, nodeLines);
 
     if (isDecision) {
       const text = formatDecisionSentence(node, outs, byId, emitted);
@@ -292,6 +319,7 @@ function buildFromDiagram(
       sentences.push({
         number: sentences.length + 1,
         nodeId: id,
+        nodeIds: [id],
         lineIndex,
         kind: 'decision',
         text,
@@ -320,6 +348,7 @@ function buildFromDiagram(
     sentences.push({
       number: sentences.length + 1,
       nodeId: id,
+      nodeIds: [id],
       lineIndex,
       kind,
       text,
@@ -351,7 +380,14 @@ export function buildPlainReadback(input: {
       const dsl = plainStepsToDSL(stepsText, { trace });
       const parsed = parseDiagram(dsl);
       if (parsed.mode !== 'flow' || flowNodes(parsed).length === 0) return null;
-      return buildFromDiagram(parsed, trace.nodeLines);
+      const byLabel = new Map<string, number>();
+      for (const node of flowNodes(parsed)) {
+        const line = trace.nodeLines.get(node.id);
+        if (line === undefined) continue;
+        const key = normalizeLabelKey(nodeLabel(node));
+        if (key && !byLabel.has(key)) byLabel.set(key, line);
+      }
+      return buildFromDiagram(parsed, { byId: trace.nodeLines, byLabel });
     } catch {
       return null;
     }
@@ -368,4 +404,33 @@ export function buildPlainReadback(input: {
   }
 
   return parseFromSteps() ?? { sentences: [], plainText: '' };
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * DT-PLAIN-02 (#217): locate the 1-based line number in Flow DSL matching one
+ * of the sentence's node IDs (prefers node declaration lines over edge mentions).
+ */
+export function resolveReadbackDslLine(
+  nodeIds: readonly string[],
+  dslText: string,
+): number | null {
+  if (!dslText.trim() || nodeIds.length === 0) return null;
+  const lines = dslText.split('\n');
+  for (const nodeId of nodeIds) {
+    if (!nodeId.trim()) continue;
+    const escaped = escapeRegExp(nodeId);
+    const declRe = new RegExp(`^\\s*(?:node|step|decision|start|end|gateway\\w*)\\s+${escaped}\\b`, 'i');
+    for (let i = 0; i < lines.length; i += 1) {
+      if (declRe.test(lines[i])) return i + 1;
+    }
+    const mentionRe = new RegExp(`\\b${escaped}\\b`, 'i');
+    for (let i = 0; i < lines.length; i += 1) {
+      if (mentionRe.test(lines[i])) return i + 1;
+    }
+  }
+  return null;
 }
