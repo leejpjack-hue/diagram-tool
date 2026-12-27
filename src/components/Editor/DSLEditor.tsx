@@ -78,6 +78,18 @@ export function DSLEditor() {
   const [showCompare, setShowCompare] = useState(false);
   const [compareSeed, setCompareSeed] = useState<{ baseline: string; revised: string }>({ baseline: '', revised: '' });
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const copyStatusTimerRef = useRef<number | null>(null);
+  const showCopyStatus = useCallback((message: string) => {
+    if (copyStatusTimerRef.current !== null) window.clearTimeout(copyStatusTimerRef.current);
+    setCopyStatus(message);
+    copyStatusTimerRef.current = window.setTimeout(() => {
+      setCopyStatus(null);
+      copyStatusTimerRef.current = null;
+    }, 2000);
+  }, []);
+  useEffect(() => () => {
+    if (copyStatusTimerRef.current !== null) window.clearTimeout(copyStatusTimerRef.current);
+  }, []);
   // DT-AI-01: thin "Type steps" box for plain sentences (Flow boards only).
   const [showSteps, setShowSteps] = useState(false);
   const [stepsText, setStepsText] = useState('');
@@ -1201,12 +1213,18 @@ Go live — milestone after Review`;
 
     try {
       await navigator.clipboard.writeText(handback.markdown);
+      showCopyStatus(
+        handback.hasLocalEdits
+          ? `Copied for AI (${handback.changeCount} ${handback.changeCount === 1 ? 'change' : 'changes'})`
+          : 'Copied for AI (0 changes)',
+      );
       toast.success(
         handback.hasLocalEdits
           ? 'Copied workflow and change list for AI.'
           : 'Copied workflow for AI (no local edits).',
       );
     } catch {
+      showCopyStatus('Copy failed');
       toast.error('Could not copy for AI. Check clipboard permissions.');
     }
   }, [
@@ -1218,6 +1236,7 @@ Go live — milestone after Review`;
     designCheckSteps,
     designCheckMessages,
     parsedDiagram,
+    showCopyStatus,
     toast,
   ]);
 
@@ -1227,12 +1246,11 @@ Go live — milestone after Review`;
       try {
         const payload = plainStepsFromBoardSource(dslText);
         await navigator.clipboard.writeText(payload);
-        setCopyStatus('Copied steps');
+        showCopyStatus('Copied steps');
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Could not copy steps from this board.');
         // clipboard unchanged on failure
       }
-      window.setTimeout(() => setCopyStatus(null), 1600);
       return;
     }
     const payload = kind === 'mermaid'
@@ -1240,11 +1258,10 @@ Go live — milestone after Review`;
       : toDslSource(dslText, asBoardMode(diagramMode));
     try {
       await navigator.clipboard.writeText(payload);
-      setCopyStatus(kind === 'mermaid' ? 'Copied Mermaid' : 'Copied DSL');
+      showCopyStatus(kind === 'mermaid' ? 'Copied Mermaid' : 'Copied DSL');
     } catch {
-      setCopyStatus('Copy failed');
+      showCopyStatus('Copy failed');
     }
-    window.setTimeout(() => setCopyStatus(null), 1600);
   };
 
   const toggleCompare = useCallback(() => {
@@ -1467,7 +1484,16 @@ Go live — milestone after Review`;
                 </button>
               </>
             )}
-            {copyStatus && <span className="text-[11px] font-medium text-slate-500">{copyStatus}</span>}
+            {copyStatus && (
+              <span
+                data-testid="editor-copy-status"
+                role="status"
+                aria-live="polite"
+                className="text-[11px] font-medium text-slate-600"
+              >
+                {copyStatus}
+              </span>
+            )}
           </div>
         )}
       </div>
