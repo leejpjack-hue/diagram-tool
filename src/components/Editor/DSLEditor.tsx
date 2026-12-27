@@ -1468,6 +1468,7 @@ Go live — milestone after Review`;
           preferStepsText={stepsText.trim().length > 0 && stepsEditDslSnapshot === dslText}
           selectedSentenceNumber={readbackHighlight?.sentenceNumber ?? null}
           onSelectSentence={selectReadbackSentence}
+          onNotify={(kind, message) => (kind === 'success' ? toast.success(message) : toast.error(message))}
         />
       )}
 
