@@ -10,6 +10,7 @@ import { FlowHandles } from './FlowHandles';
 import { readFlowHandleSlots } from './connectionRouting';
 import { CardDecisionNode } from './CardFlowNodes';
 import { estimateFlowNodeBox } from '../../utils/flowLayout';
+import { ClampedNodeLabel } from './ClampedNodeLabel';
 
 /**
  * Rounded-corner diamond SVG path whose four tips sit cleanly on the node box
@@ -110,12 +111,11 @@ const CleanDecisionNode = memo(({ data, selected }: NodeProps) => {
       {/* Label sits on the unrotated node box so decision text stays horizontal. */}
       <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
         <div className="text-center px-2" style={{ maxWidth: box.innerTextWidth }}>
-          <div
-            className="font-semibold text-[11.5px] leading-tight break-words"
+          <ClampedNodeLabel
+            text={nodeData.label}
+            className="font-semibold text-[11.5px] leading-tight"
             style={{ color: C.text, fontFamily: TITLE_FONT }}
-          >
-            {nodeData.label}
-          </div>
+          />
         </div>
       </div>
 
@@ -168,12 +168,11 @@ const StyledDecisionNode = memo(({ data, selected, iconStyle }: NodeProps & { ic
           style={{ gap: 4, maxWidth: box.innerTextWidth }}
         >
           <FlowGlyph face={{ ...face, iconSize: Math.min(face.iconSize, 14) }} />
-          <div
-            className="leading-tight break-words"
+          <ClampedNodeLabel
+            text={nodeData.label}
+            className="min-w-0 leading-tight"
             style={{ color: face.labelColor, fontFamily: face.fontFamily, fontWeight: face.fontWeight, fontSize: 11 }}
-          >
-            {nodeData.label}
-          </div>
+          />
         </div>
       </div>
       <FlowHandles accent={handleColor} slots={readFlowHandleSlots(data)} />

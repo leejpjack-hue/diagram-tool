@@ -16,6 +16,7 @@ import { readFlowHandleSlots } from './connectionRouting';
 import { FlowHandles } from './FlowHandles';
 import { MONO_FONT, TITLE_FONT } from './flowShapeStyle';
 import { CARD_ACCENT, CARD_INK } from './cardFlowTheme';
+import { ClampedNodeLabel } from './ClampedNodeLabel';
 
 const SUBTITLE_STYLE: CSSProperties = {
   fontFamily: MONO_FONT,
@@ -96,18 +97,16 @@ export const CardFlowNode = memo(({ data, selected }: NodeProps) => {
           <StyleIcon name={face.icon} size={20} strokeWidth={1.75} decorative cardGlyph />
         </span>
         <span style={{ minWidth: 0 }}>
-          <span
+          <ClampedNodeLabel
+            text={nodeData.label}
             style={{
-              display: 'block',
               color: face.labelColor,
               fontFamily: face.fontFamily,
               fontWeight: face.fontWeight,
               fontSize: 24,
               lineHeight: 1.2,
             }}
-          >
-            {nodeData.label}
-          </span>
+          />
           {nodeData.system && (
             <span style={{ display: 'block', marginTop: 2, ...SUBTITLE_STYLE }}>{nodeData.system}</span>
           )}
@@ -355,8 +354,9 @@ export const CardDecisionNode = memo(({ data, selected }: NodeProps) => {
           className="absolute flex items-center justify-center text-center"
           style={{ left: 22, right: 22, top: 36, bottom: 36, pointerEvents: 'none' }}
         >
-          <div
-            data-card-part="decision-title"
+          <ClampedNodeLabel
+            cardPart="decision-title"
+            text={title}
             style={{
               color: face.labelColor,
               fontFamily: face.fontFamily,
@@ -365,9 +365,7 @@ export const CardDecisionNode = memo(({ data, selected }: NodeProps) => {
               lineHeight: 1.15,
               maxWidth: 78,
             }}
-          >
-            {title}
-          </div>
+          />
         </div>
       ) : (
         <div className="absolute inset-0 flex items-center justify-center" style={{ color: face.color }}>

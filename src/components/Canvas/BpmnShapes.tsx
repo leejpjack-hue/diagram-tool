@@ -7,6 +7,7 @@ import { readFlowHandleSlots } from './connectionRouting';
 import { ICON_STYLES, resolveFace } from './iconStyles';
 import { FlowGlyph } from './FlowGlyph';
 import { estimateFlowNodeBox } from '../../utils/flowLayout';
+import { ClampedNodeLabel } from './ClampedNodeLabel';
 
 /**
  * BPMN-style symbols:
@@ -81,11 +82,11 @@ function GatewayShell({ glyph, selected, label, data }: { glyph: string; selecte
       </svg>
       {label && (
         <div
-          className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-[11px] font-semibold ${paint.face?.showIcon ? 'inline-flex items-center gap-1' : ''}`}
-          style={{ top: s + 4, color: paint.text, fontFamily: paint.face?.fontFamily }}
+          className={`absolute left-1/2 -translate-x-1/2 text-center text-[11px] font-semibold ${paint.face?.showIcon ? 'inline-flex items-center gap-1' : ''}`}
+          style={{ top: s + 4, width: 'max-content', maxWidth: 160, color: paint.text, fontFamily: paint.face?.fontFamily }}
         >
           {paint.face?.showIcon && <FlowGlyph face={{ ...paint.face, iconSize: 14 }} />}
-          {label}
+          <ClampedNodeLabel text={label} className="min-w-0 leading-tight" />
         </div>
       )}
       <FlowHandles accent={paint.stroke} slots={readFlowHandleSlots(data)} />
@@ -151,10 +152,10 @@ function EventShell({
       </svg>
       {label && (
         <div
-          className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-[11px] font-semibold"
-          style={{ top: s + 4, color: paint.text, fontFamily: paint.face?.fontFamily }}
+          className="absolute left-1/2 -translate-x-1/2 text-center text-[11px] font-semibold"
+          style={{ top: s + 4, width: 'max-content', maxWidth: 160, color: paint.text, fontFamily: paint.face?.fontFamily }}
         >
-          {label}
+          <ClampedNodeLabel text={label} className="leading-tight" />
         </div>
       )}
       <FlowHandles accent={paint.stroke} slots={readFlowHandleSlots(data)} />
@@ -232,7 +233,7 @@ function SubprocessShell({ glyph, selected, label, system, data }: { glyph: '+' 
           fontFamily: paint.face?.fontFamily,
         }}
       >
-        <div className="font-semibold text-sm leading-tight break-words" style={{ overflowWrap: 'anywhere' }}>{label}</div>
+        <ClampedNodeLabel text={label} className="w-full font-semibold text-sm leading-tight" />
         {system && <div className="text-[10px] font-mono mt-0.5 opacity-80 break-words">{system}</div>}
       </div>
       {/* Marker badge on bottom edge */}
