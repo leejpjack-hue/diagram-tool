@@ -98,6 +98,9 @@ export const FLOW_MIN_BOXES: Record<string, { width: number; height: number }> =
 };
 
 const MAX_NODE_WIDTH = 280;
+/** DT-LABEL-01 (#225): node labels wrap visually to at most two lines with an ellipsis. */
+export const FLOW_LABEL_MAX_LINES = 2;
+const BPMN_CAPTION_MAX_WIDTH = 160;
 
 function charWidthUnits(ch: string): number {
   const code = ch.codePointAt(0) ?? 0;
@@ -124,6 +127,7 @@ function measureWrappedText(
   charPx: number,
   lineHeight: number,
   maxLineWidth: number,
+  maxLines?: number,
 ): { width: number; height: number; lines: number } {
   const text = rawText.trim();
   if (!text) return { width: 0, height: lineHeight, lines: 1 };
@@ -191,10 +195,12 @@ function measureWrappedText(
   }
 
   const finalLines = Math.max(1, lines);
+  const clamped = Boolean(maxLines && finalLines > maxLines);
+  const effectiveLines = clamped ? maxLines! : finalLines;
   return {
-    width: Math.ceil(Math.min(maxLineWidth, longest)),
-    height: finalLines * lineHeight,
-    lines: finalLines,
+    width: Math.ceil(clamped ? maxLineWidth : Math.min(maxLineWidth, longest)),
+    height: effectiveLines * lineHeight,
+    lines: effectiveLines,
   };
 }
 
@@ -219,9 +225,12 @@ export function estimateFlowNodeBox(node: FlowNodeSizeSpec): EstimatedFlowBox {
     type === 'eventtimer' ||
     type === 'eventmessage'
   ) {
-    const captionW = label ? Math.ceil(measureLineWidth(label, 7.4)) : 0;
+    const caption = label
+      ? measureWrappedText(label, 7.4, 15, BPMN_CAPTION_MAX_WIDTH, FLOW_LABEL_MAX_LINES)
+      : null;
+    const captionW = caption ? caption.width : 0;
     const extraSide = captionW > min.width ? Math.ceil((captionW - min.width) / 2) + 4 : 0;
-    const extraBottom = label ? 24 : 0;
+    const extraBottom = caption ? (caption.lines > 1 ? 36 : 24) : 0;
     return {
       width: min.width,
       height: min.height,
@@ -236,7 +245,7 @@ export function estimateFlowNodeBox(node: FlowNodeSizeSpec): EstimatedFlowBox {
   // crisp padding from the slanted edges without making tall diamonds oversized.
   if (type === 'decision') {
     const maxInnerW = 164;
-    const measured = measureWrappedText(label, 7.6, 15, maxInnerW);
+    const measured = measureWrappedText(label, 7.6, 15, maxInnerW, FLOW_LABEL_MAX_LINES);
     const tw = Math.max(36, measured.width + 8);
     const th = Math.max(15, measured.height + 6);
     // Start at today's 112x112 diamond; widen up to MAX_NODE_WIDTH, then grow height if needed.
@@ -270,7 +279,7 @@ export function estimateFlowNodeBox(node: FlowNodeSizeSpec): EstimatedFlowBox {
     const charPx = type === 'terminator' ? 8.6 : 9.4;
     const hPad = 56;
     const maxInnerW = MAX_NODE_WIDTH - hPad;
-    const measured = measureWrappedText(label, charPx, 18, maxInnerW);
+    const measured = measureWrappedText(label, charPx, 18, maxInnerW, FLOW_LABEL_MAX_LINES);
     const width = Math.max(min.width, Math.min(MAX_NODE_WIDTH, measured.width + hPad));
     const height = Math.max(min.height, measured.height + 24);
     return {
@@ -287,7 +296,7 @@ export function estimateFlowNodeBox(node: FlowNodeSizeSpec): EstimatedFlowBox {
     const hPad = type === 'data' ? 56 : 44;
     const vPad = type === 'document' ? 32 : 28;
     const maxInnerW = MAX_NODE_WIDTH - hPad;
-    const title = measureWrappedText(label, 8.6, 18, maxInnerW);
+    const title = measureWrappedText(label, 8.6, 18, maxInnerW, FLOW_LABEL_MAX_LINES);
     const sys = node.system?.trim()
       ? measureWrappedText(node.system.trim(), 7.0, 14, maxInnerW)
       : null;
@@ -308,7 +317,7 @@ export function estimateFlowNodeBox(node: FlowNodeSizeSpec): EstimatedFlowBox {
   if (type === 'subprocesscollapsed' || type === 'subprocessexpanded') {
     const hPad = 48;
     const maxInnerW = MAX_NODE_WIDTH - hPad;
-    const title = measureWrappedText(label, 8.8, 19, maxInnerW);
+    const title = measureWrappedText(label, 8.8, 19, maxInnerW, FLOW_LABEL_MAX_LINES);
     const sys = node.system?.trim()
       ? measureWrappedText(node.system.trim(), 7.0, 14, maxInnerW)
       : null;
@@ -329,7 +338,7 @@ export function estimateFlowNodeBox(node: FlowNodeSizeSpec): EstimatedFlowBox {
   // (icon + text) faces so switching styles stays overlap-free.
   const hPad = 56;
   const maxInnerW = MAX_NODE_WIDTH - hPad;
-  const title = measureWrappedText(label, 8.6, 20, maxInnerW);
+  const title = measureWrappedText(label, 8.6, 20, maxInnerW, FLOW_LABEL_MAX_LINES);
   const sys = node.system?.trim()
     ? measureWrappedText(node.system.trim(), 7.0, 15, maxInnerW)
     : null;

@@ -8,6 +8,7 @@ import { useDiagramStore } from '../../store/diagramStore';
 import { faceBoxShadow, ICON_STYLES, resolveFace, type IconStyleId } from './iconStyles';
 import { FlowGlyph } from './FlowGlyph';
 import { estimateFlowNodeBox } from '../../utils/flowLayout';
+import { ClampedNodeLabel } from './ClampedNodeLabel';
 
 function startEndBoxFor(nodeData: FlowNodeData) {
   if (nodeData.layoutBox) {
@@ -51,12 +52,11 @@ const CleanStartEndNode = memo(({ data, selected }: NodeProps) => {
         boxSizing: 'border-box',
       }}
     >
-      <div
-        className="font-bold text-[12px] uppercase break-words leading-snug"
-        style={{ color: c.text, fontFamily: TITLE_FONT, letterSpacing: '0.05em', overflowWrap: 'anywhere' }}
-      >
-        {nodeData.label}
-      </div>
+      <ClampedNodeLabel
+        text={nodeData.label}
+        className="w-full font-bold text-[12px] uppercase leading-snug"
+        style={{ color: c.text, fontFamily: TITLE_FONT, letterSpacing: '0.05em' }}
+      />
 
       <FlowHandles accent={c.border} slots={readFlowHandleSlots(data)} />
     </div>
@@ -92,14 +92,13 @@ const StyledStartEndNode = memo(({ data, selected, iconStyle }: NodeProps & { ic
         ...(box ? { width: box.width, minHeight: box.height, boxSizing: 'border-box' as const } : {}),
       }}
     >
-      <div className="inline-flex items-center justify-center" style={{ gap: 8 }}>
+      <div className="inline-flex items-center justify-center max-w-full" style={{ gap: 8 }}>
         <FlowGlyph face={face} />
-        <div
-          className="break-words leading-snug"
+        <ClampedNodeLabel
+          text={nodeData.label}
+          className="min-w-0 leading-snug"
           style={{ color: face.labelColor, fontFamily: face.fontFamily, fontWeight: face.fontWeight, fontSize: 12, letterSpacing: '0.04em' }}
-        >
-          {nodeData.label}
-        </div>
+        />
       </div>
       <FlowHandles accent={handleColor} slots={readFlowHandleSlots(data)} />
     </div>

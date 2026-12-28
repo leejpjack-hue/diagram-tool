@@ -346,6 +346,27 @@ describe('DT-AI-LAYOUT-02 Must 3 — size-aware boxes and >= 40 px gaps', () => 
       label: 'Historical customer support ticket archive',
     });
     expect(longData.width).toBeGreaterThan(FLOW_MIN_BOXES.data.width);
+
+    // DT-LABEL-01 (#225): ultra-long 5+ line labels stay capped at 2 wrapped lines in box height.
+    const twoLineProcess = estimateFlowNodeBox({
+      type: 'flow',
+      label: 'Verify customer identity against external compliance watchlist and sanctions database',
+    });
+    const ultraLongProcess = estimateFlowNodeBox({
+      type: 'flow',
+      label:
+        'Verify customer identity against external compliance watchlist, global sanctions registry, PEP screening list, and regional anti-money-laundering audit records before approving settlement payout',
+    });
+    expect(ultraLongProcess.width).toBe(twoLineProcess.width);
+    expect(ultraLongProcess.height).toBe(twoLineProcess.height);
+
+    const ultraLongDecision = estimateFlowNodeBox({
+      type: 'decision',
+      label:
+        'Does the incoming cross-border corporate invoice exceed the quarterly regional compliance approval threshold for automated instant settlement?',
+    });
+    expect(ultraLongDecision.width).toBe(longDecision.width);
+    expect(ultraLongDecision.height).toBe(longDecision.height);
   });
 
   it('maintains >= 40 px gap around large decision diamonds and wide siblings', () => {

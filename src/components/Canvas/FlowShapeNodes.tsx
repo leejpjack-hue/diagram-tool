@@ -9,6 +9,7 @@ import { useDiagramStore } from '../../store/diagramStore';
 import { faceBoxShadow, ICON_STYLES, resolveFace, type IconStyleId, type ResolvedFace } from './iconStyles';
 import { FlowGlyph } from './FlowGlyph';
 import { estimateFlowNodeBox } from '../../utils/flowLayout';
+import { ClampedNodeLabel } from './ClampedNodeLabel';
 
 /**
  * Standard flowchart shapes beyond process/decision/start/end.
@@ -68,12 +69,11 @@ function LabelLayer({ data, padX = 12 }: { data: FlowNodeData; padX?: number }) 
       className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none"
       style={{ color: TEXT, paddingInline: padX }}
     >
-      <div
-        className="font-semibold text-[13px] leading-tight break-words"
-        style={{ fontFamily: TITLE_FONT, overflowWrap: 'anywhere' }}
-      >
-        {data.label}
-      </div>
+      <ClampedNodeLabel
+        text={data.label}
+        className="w-full font-semibold text-[13px] leading-tight"
+        style={{ fontFamily: TITLE_FONT }}
+      />
       {data.system && (
         <div className="text-[10px] mt-0.5 break-words" style={{ color: '#64748b', fontFamily: MONO_FONT }}>
           {data.system}
@@ -192,12 +192,11 @@ const CleanTerminatorNode = memo(({ data, selected }: ShapeProps) => {
         boxSizing: 'border-box',
       }}
     >
-      <div
-        className="font-semibold text-[13px] leading-snug break-words"
-        style={{ color: FLOW_COLORS.slate.text, fontFamily: TITLE_FONT, overflowWrap: 'anywhere' }}
-      >
-        {d.label}
-      </div>
+      <ClampedNodeLabel
+        text={d.label}
+        className="w-full font-semibold text-[13px] leading-snug"
+        style={{ color: FLOW_COLORS.slate.text, fontFamily: TITLE_FONT }}
+      />
       <FlowHandles accent={FLOW_COLORS.slate.border} slots={readFlowHandleSlots(data)} />
     </div>
   );
@@ -213,12 +212,11 @@ function StyledLabel({ face, data }: { face: ResolvedFace; data: FlowNodeData })
     >
       <FlowGlyph face={face} />
       <div className="min-w-0">
-        <div
-          className="leading-tight break-words"
-          style={{ fontFamily: face.fontFamily, fontWeight: face.fontWeight, fontSize: 13, overflowWrap: 'anywhere' }}
-        >
-          {data.label}
-        </div>
+        <ClampedNodeLabel
+          text={data.label}
+          className="leading-tight"
+          style={{ fontFamily: face.fontFamily, fontWeight: face.fontWeight, fontSize: 13 }}
+        />
         {data.system && (
           <div className="text-[10px] mt-0.5 break-words" style={{ fontFamily: MONO_FONT, opacity: 0.75 }}>
             {data.system}
@@ -308,11 +306,11 @@ const StyledTerminatorNode = memo(({ data, selected, iconStyle }: ShapeProps & {
       }}
     >
       <div
-        className="inline-flex items-center break-words leading-snug"
+        className="inline-flex items-center max-w-full leading-snug"
         style={{ gap: 8, color: face.labelColor, fontFamily: face.fontFamily, fontWeight: face.fontWeight, fontSize: 13 }}
       >
         <FlowGlyph face={face} />
-        {d.label}
+        <ClampedNodeLabel text={d.label} className="min-w-0" />
       </div>
       <FlowHandles accent={face.borderColor} slots={readFlowHandleSlots(data)} />
     </div>

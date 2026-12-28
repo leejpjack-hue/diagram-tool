@@ -10,6 +10,7 @@ import { faceBoxShadow, ICON_STYLES, resolveFace, type IconStyleId } from './ico
 import { FlowGlyph } from './FlowGlyph';
 import { CardFlowNode } from './CardFlowNodes';
 import { estimateFlowNodeBox } from '../../utils/flowLayout';
+import { ClampedNodeLabel } from './ClampedNodeLabel';
 
 function processBoxFor(nodeData: FlowNodeData) {
   if (nodeData.layoutBox) {
@@ -53,12 +54,11 @@ function CleanProcessNode({ data, selected }: NodeProps) {
     >
       <RoleChip role={nodeData.role} />
 
-      <div
-        className="font-semibold text-[13px] text-center leading-snug break-words"
-        style={{ color: C.text, fontFamily: TITLE_FONT, overflowWrap: 'anywhere' }}
-      >
-        {nodeData.label}
-      </div>
+      <ClampedNodeLabel
+        text={nodeData.label}
+        className="w-full font-semibold text-[13px] text-center leading-snug"
+        style={{ color: C.text, fontFamily: TITLE_FONT }}
+      />
 
       {nodeData.system && (
         <div
@@ -109,12 +109,11 @@ function StyledProcessNode({ data, selected, iconStyle }: NodeProps & { iconStyl
     >
       <div className="flex items-center justify-center" style={{ gap: 8 }}>
         <FlowGlyph face={face} />
-        <div
-          className="text-[13px] text-center leading-snug break-words"
-          style={{ color: face.labelColor, fontFamily: face.fontFamily, fontWeight: face.fontWeight, overflowWrap: 'anywhere' }}
-        >
-          {nodeData.label}
-        </div>
+        <ClampedNodeLabel
+          text={nodeData.label}
+          className="min-w-0 text-[13px] text-center leading-snug"
+          style={{ color: face.labelColor, fontFamily: face.fontFamily, fontWeight: face.fontWeight }}
+        />
       </div>
       {nodeData.system && (
         <div
