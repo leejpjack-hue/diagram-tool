@@ -516,7 +516,7 @@ export const ICON_STYLES: Record<IconStyleId, StyleTokens> = {
     types: CARD_TYPES,
     arch: CARD_ARCH,
     edge: {
-      color: '#b5b6b3',
+      color: '#8c8f8b',
       width: 1.6,
       marker: 'closed',
       route: 'inherit',

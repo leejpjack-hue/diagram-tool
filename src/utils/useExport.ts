@@ -88,9 +88,9 @@ export const useExport = () => {
     const controls = document.querySelector('.react-flow__controls') as HTMLElement;
     const attribution = document.querySelector('.react-flow__attribution') as HTMLElement;
     
-    if (minimap) minimap.style.display = 'block';
-    if (controls) controls.style.display = 'flex';
-    if (attribution) attribution.style.display = 'block';
+    if (minimap) minimap.style.display = '';
+    if (controls) controls.style.display = '';
+    if (attribution) attribution.style.display = '';
     walkChrome().forEach(el => { el.style.display = ''; });
     document.querySelectorAll<HTMLElement>('.walk-through-controls, .walk-export-hide').forEach(el => {
       el.style.display = '';

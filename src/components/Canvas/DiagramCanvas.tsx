@@ -1347,6 +1347,50 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
     return () => window.cancelAnimationFrame(id);
   }, [cardFrame, parsedDiagram, setViewport]);
 
+  // Mobile Editor -> Canvas tab switch reveals a container that mounted hidden (0x0),
+  // where initial fitView produced a tiny corner zoom. Re-fit once when transitioning
+  // from hidden (0) to visible (> 0) without disturbing walk-through focus or user pan/zoom.
+  const walkCameraActiveRef = useRef(false);
+  useEffect(() => {
+    walkCameraActiveRef.current = walkActive || archWalkActive;
+  }, [walkActive, archWalkActive]);
+  useEffect(() => {
+    const el = canvasContainerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let wasHidden = el.clientWidth === 0 || el.clientHeight === 0;
+    let raf1 = 0;
+    let raf2 = 0;
+    const observer = new ResizeObserver(entries => {
+      const rect = entries[0]?.contentRect;
+      const hidden = !rect || rect.width === 0 || rect.height === 0;
+      if (hidden) {
+        wasHidden = true;
+        return;
+      }
+      if (!wasHidden) return;
+      wasHidden = false;
+      if (walkCameraActiveRef.current) return;
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+      raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => {
+          if (walkCameraActiveRef.current) return;
+          if (cardFrame) {
+            setViewport({ x: 0, y: 0, zoom: 1 });
+          } else {
+            void fitView({ padding: 0.2, duration: 0, maxZoom: 1.5 });
+          }
+        });
+      });
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+    };
+  }, [cardFrame, fitView, setViewport]);
+
   // A new blank flow from Home: keep the typed steps in frame. Cap the zoom so
   // a short flow is not enlarged to the canvas maximum before nodes are measured.
   useEffect(() => {
@@ -2502,7 +2546,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
           </div>
         </Panel>
         {!focusedWalk && <MiniMap
-          className="bg-white border border-slate-200 rounded shadow-md"
+          className="hidden sm:block bg-white border border-slate-200 rounded shadow-md"
           nodeColor={(node) => {
             switch (node.type) {
               case 'service':

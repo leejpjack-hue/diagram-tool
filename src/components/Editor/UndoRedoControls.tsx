@@ -61,32 +61,36 @@ export function UndoRedoControls({ className = '' }: UndoRedoControlsProps) {
     <div className={`flex items-center gap-1 ${className}`}>
       {/* Undo Button */}
       <button
+        type="button"
         onClick={handleUndo}
         disabled={undoDisabled}
-        className={`p-1.5 rounded transition-colors ${
+        className={`p-1.5 rounded transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
           undoDisabled 
             ? 'text-gray-300 cursor-not-allowed' 
             : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200'
         }`}
         title="Undo (Ctrl+Z)"
+        aria-label="Undo (Ctrl+Z)"
       >
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
         </svg>
       </button>
       
       {/* Redo Button */}
       <button
+        type="button"
         onClick={handleRedo}
         disabled={redoDisabled}
-        className={`p-1.5 rounded transition-colors ${
+        className={`p-1.5 rounded transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
           redoDisabled 
             ? 'text-gray-300 cursor-not-allowed' 
             : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200'
         }`}
         title="Redo (Ctrl+Shift+Z)"
+        aria-label="Redo (Ctrl+Shift+Z)"
       >
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 10h-10a8 8 0 00-8 8v2M21 10l-6 6m6-6l-6-6" />
         </svg>
       </button>

@@ -32,6 +32,10 @@ export interface DrawioImport {
   skipped: ImportSkip[];
 }
 
+export const MAX_DRAWIO_CELLS = 5000;
+
+const BLOCKED_STYLE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 const RESERVED = new Set([
   'diagram', 'title', 'direction', 'edges', 'service', 'database', 'queue',
   'cloud', 'class', 'note', 'edge', 'group', 'lane', 'start', 'end', 'node',
@@ -92,10 +96,11 @@ export async function importDrawio(filename: string, text: string): Promise<Draw
 
   const page = pages[0];
   for (const extra of pages.slice(1)) {
+    const safeName = sanitizeImportPlainText(extra.name, 'Extra page');
     skipped.push({
       kind: 'page',
-      id: extra.name,
-      reason: `Extra page “${extra.name}” is not imported.`,
+      id: safeName,
+      reason: `Extra page “${safeName}” is not imported.`,
     });
   }
 
@@ -229,6 +234,9 @@ function collectCells(doc: Document): ParsedCell[] {
 
   const push = (cell: ParsedCell) => {
     if (!cell.id || seen.has(cell.id)) return;
+    if (cells.length >= MAX_DRAWIO_CELLS) {
+      throw new Error('That file is too large to import.');
+    }
     seen.add(cell.id);
     cells.push(cell);
   };
@@ -269,15 +277,17 @@ function readCell(el: Element, id: string | null, value: string | null): ParsedC
 }
 
 function parseStyle(style: string): Record<string, string> {
-  const out: Record<string, string> = {};
+  const out: Record<string, string> = Object.create(null);
   for (const part of style.split(';')) {
     if (!part) continue;
     const eq = part.indexOf('=');
     if (eq === -1) {
-      out[part.trim().toLowerCase()] = '1';
+      const key = part.trim().toLowerCase();
+      if (key && !BLOCKED_STYLE_KEYS.has(key)) out[key] = '1';
       continue;
     }
-    out[part.slice(0, eq).trim().toLowerCase()] = part.slice(eq + 1).trim();
+    const key = part.slice(0, eq).trim().toLowerCase();
+    if (key && !BLOCKED_STYLE_KEYS.has(key)) out[key] = part.slice(eq + 1).trim();
   }
   return out;
 }

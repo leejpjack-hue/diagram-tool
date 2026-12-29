@@ -144,7 +144,7 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
     <div className="walk-through-controls flex flex-wrap items-center gap-1 border-t border-slate-100 pt-1">
       {onExportStep ? (
         <>
-          <span className="text-[10px] font-semibold text-slate-400">Export this step</span>
+          <span className="text-[10px] font-semibold text-slate-600">Export this step</span>
           {STEP_EXPORTS.map(format => (
             <button
               key={format}
@@ -152,7 +152,7 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
               data-testid={`walk-through-export-${format}`}
               aria-label={`Export step as ${format.toUpperCase()}`}
               onClick={() => onExportStep(format)}
-              className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold uppercase text-slate-600 hover:border-indigo-300 hover:text-indigo-700"
+              className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold uppercase text-slate-700 hover:border-indigo-300 hover:text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
             >
               {format}
             </button>
@@ -166,7 +166,7 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
           aria-label="Export walk as MP4"
           disabled={exportingWalk}
           onClick={handleExportWalk}
-          className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:border-indigo-300 disabled:cursor-wait disabled:opacity-60"
+          className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:border-indigo-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:cursor-wait disabled:opacity-60"
         >
           {exportingWalk ? 'Exporting MP4…' : 'Export walk as MP4'}
         </button>
@@ -313,7 +313,7 @@ export function WalkThroughOverlay({ step, total, label, role, note, arrivedBy, 
         >
           Exit
         </button>
-        <span className="hidden whitespace-nowrap text-[10px] text-slate-400 sm:inline">←/→ keys · Esc to exit</span>
+        <span className="hidden whitespace-nowrap text-[10px] text-slate-600 sm:inline">←/→ keys · Esc to exit</span>
         </div>
         </div>
         {exportRow}
