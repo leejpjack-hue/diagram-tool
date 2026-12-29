@@ -34,7 +34,7 @@ export const ColorLegend = memo(() => {
   return (
     <div
       data-testid="architecture-legend"
-      className="absolute top-4 left-1/2 -translate-x-1/2 z-10 flex flex-wrap gap-1.5 justify-center pointer-events-none"
+      className="absolute top-14 sm:top-4 left-1/2 -translate-x-1/2 z-10 flex max-w-[92%] flex-wrap gap-1.5 justify-center pointer-events-none"
     >
       {usedKinds.map(kind => {
         const meta = ARCH_LEGEND_META[kind];
@@ -115,7 +115,7 @@ export const FlowStyleLegend = memo(() => {
     <div
       data-testid="flow-style-legend"
       aria-hidden={isEmpty || undefined}
-      className="absolute top-3 left-1/2 z-10 flex max-w-[92%] -translate-x-1/2 flex-wrap justify-center gap-1 pointer-events-none"
+      className="absolute top-14 sm:top-3 left-1/2 z-10 flex max-w-[92%] -translate-x-1/2 flex-wrap justify-center gap-1 pointer-events-none"
     >
       {used.nodeKinds.map(kind => {
         const type = tokens.types[kind];

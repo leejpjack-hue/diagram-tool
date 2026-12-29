@@ -8,6 +8,15 @@ import type { GanttExportOptions } from './types';
 import { useGanttStore } from './ganttStore';
 import { escapeCsvCell } from '../../utils/importSanitizer';
 
+/** Sanitize Gantt export filenames to remove path separators and unsafe characters. */
+export function sanitizeGanttExportFilename(projectName: string, date = new Date()): string {
+  const slug = (projectName || 'gantt')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'gantt';
+  return `${slug}-${formatDateForFilename(date)}`;
+}
+
 /**
  * Export the Gantt chart to the specified format
  */
@@ -16,7 +25,7 @@ export async function exportGanttChart(
   options: GanttExportOptions,
   projectName: string
 ): Promise<void> {
-  const filename = `${projectName.replace(/\s+/g, '-').toLowerCase()}-${formatDateForFilename(new Date())}`;
+  const filename = sanitizeGanttExportFilename(projectName);
 
   // CSV export does not touch the DOM/SVG; short-circuit early.
   if (options.format === 'csv') {
@@ -168,9 +177,9 @@ async function exportAsRaster(
 ): Promise<void> {
   // Options available for future enhancements (includeTaskList, dateRange, etc.)
   void options;
+  const container = document.createElement('div');
   try {
     // Create a temporary container
-    const container = document.createElement('div');
     container.style.position = 'absolute';
     container.style.left = '-9999px';
     container.style.top = '-9999px';
@@ -201,9 +210,6 @@ async function exportAsRaster(
       windowHeight: parseInt(clonedSvg.getAttribute('height') || '600'),
     });
     
-    // Clean up
-    document.body.removeChild(container);
-    
     const link = document.createElement('a');
     link.download = `${filename}.${ext}`;
     link.href = mimeType === 'image/jpeg'
@@ -214,6 +220,8 @@ async function exportAsRaster(
     console.error(`Failed to export ${ext.toUpperCase()}:`, error);
     // Fallback: try without html2canvas
     fallbackExportAsRaster(svgElement, filename, mimeType, ext);
+  } finally {
+    container.remove();
   }
 }
 

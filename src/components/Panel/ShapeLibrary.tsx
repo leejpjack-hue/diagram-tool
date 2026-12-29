@@ -70,11 +70,13 @@ export function ShapeLibrary() {
   return (
     <div className="absolute top-4 left-4 z-10" data-testid="shape-library">
       <button
+        type="button"
+        aria-expanded={open}
         onClick={() => setOpen(o => !o)}
-        className="bg-white/95 backdrop-blur-md rounded-lg shadow-md border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:text-indigo-600 transition-colors flex items-center gap-1.5"
+        className="bg-white/95 backdrop-blur-md rounded-lg shadow-md border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:text-indigo-600 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 flex items-center gap-1.5"
         title={open ? 'Hide the shape library' : 'Add shapes to the canvas'}
       >
-        <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+        <svg aria-hidden="true" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
           <rect x="3" y="3" width="7" height="7" rx="1.5" />
           <circle cx="17.5" cy="6.5" r="3.5" />
           <path d="M17.5 13.5 L21 20 H14 Z" strokeLinejoin="round" />

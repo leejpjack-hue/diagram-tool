@@ -128,7 +128,7 @@ export function SequenceDesignCheck({
             aria-expanded={open}
             aria-controls="sequence-design-check-list"
             onClick={() => setOpen(v => !v)}
-            className="text-[11px] font-semibold text-indigo-700"
+            className="rounded text-[11px] font-semibold text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
           >
             {open ? '▾' : '▸'} Design check
           </button>
@@ -191,7 +191,7 @@ export function SequenceDesignCheck({
                     data-check-kind={row.kind}
                     data-line-index={row.lineIndex}
                     onClick={() => beginFix(row)}
-                    className="shrink-0 rounded border border-indigo-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-indigo-700 hover:border-indigo-400"
+                    className="shrink-0 rounded border border-indigo-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-indigo-700 hover:border-indigo-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
                   >
                     Fix as text
                   </button>
@@ -206,7 +206,7 @@ export function SequenceDesignCheck({
           <label htmlFor="seq-correction-suggestion" className="block text-[11px] font-semibold text-indigo-700">Suggested line</label>
           <input id="seq-correction-suggestion" data-testid="correction-suggestion" value={activeDraft.text} onChange={e => setDraft(prev => (prev ? { ...prev, text: e.target.value } : prev))} className="mt-1 w-full min-w-0 rounded border border-indigo-200 bg-white px-2 py-1 font-mono text-xs text-slate-800" />
           <p className="mt-1 text-[11px] text-slate-500">Edit this line if you want, then apply it. Nothing is written until you apply.</p>
-          <button type="submit" data-testid="correction-apply" disabled={isReadOnlyShared} className="mt-1 rounded-md bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">Apply</button>
+          <button type="submit" data-testid="correction-apply" disabled={isReadOnlyShared} className="mt-1 rounded-md bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-50">Apply</button>
         </form>
       )}
       {activeChanges && activeChanges.length > 0 && (
