@@ -70,7 +70,7 @@ export function UndoRedoControls({ className = '' }: UndoRedoControlsProps) {
             : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200'
         }`}
         title="Undo (Ctrl+Z)"
-        aria-label="Undo"
+        aria-label="Undo (Ctrl+Z)"
       >
         <svg aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
@@ -88,7 +88,7 @@ export function UndoRedoControls({ className = '' }: UndoRedoControlsProps) {
             : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200'
         }`}
         title="Redo (Ctrl+Shift+Z)"
-        aria-label="Redo"
+        aria-label="Redo (Ctrl+Shift+Z)"
       >
         <svg aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 10h-10a8 8 0 00-8 8v2M21 10l-6 6m6-6l-6-6" />

@@ -4,8 +4,10 @@ import { ZoomControls } from './ZoomControls';
 import { UndoRedoControls } from '../Editor/UndoRedoControls';
 import { ShapeLibrary } from '../Panel/ShapeLibrary';
 import { WalkThroughOverlay } from './WalkThroughOverlay';
-import { sanitizeGanttExportFilename } from '../Gantt/exportUtils';
+import { ColorLegend, FlowStyleLegend } from './ColorLegend';
+import { exportGanttChart, sanitizeGanttExportFilename } from '../Gantt/exportUtils';
 import { MAX_DRAWIO_CELLS, importDrawio } from '../../utils/drawioImport';
+import { useExport } from '../../utils/useExport';
 import { useDiagramStore } from '../../store/diagramStore';
 
 const zoomInMock = vi.fn();
@@ -13,6 +15,8 @@ const zoomOutMock = vi.fn();
 const fitViewMock = vi.fn();
 const getNodesMock = vi.fn(() => [{ id: 'a' }]);
 const getZoomMock = vi.fn(() => 1);
+const toPngMock = vi.fn<(...args: unknown[]) => Promise<string>>(async () => 'data:image/png;base64,iVBORw0KGgo=');
+const html2canvasMock = vi.fn<(...args: unknown[]) => Promise<HTMLCanvasElement>>();
 
 vi.mock('@xyflow/react', () => ({
   useReactFlow: () => ({
@@ -23,6 +27,16 @@ vi.mock('@xyflow/react', () => ({
     getZoom: getZoomMock,
   }),
   Panel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+
+vi.mock('html-to-image', () => ({
+  toPng: (...args: unknown[]) => toPngMock(...args),
+  toJpeg: vi.fn(),
+  toSvg: vi.fn(),
+}));
+
+vi.mock('html2canvas', () => ({
+  default: (...args: unknown[]) => html2canvasMock(...args),
 }));
 
 describe('UI & Security Audit remediations (c99875f8)', () => {
@@ -59,7 +73,7 @@ describe('UI & Security Audit remediations (c99875f8)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('gives UndoRedoControls and ShapeLibrary explicit button types, ARIA states, and focus rings', () => {
+  it('gives UndoRedoControls and ShapeLibrary explicit button types, compatible ARIA names, and focus rings', () => {
     useDiagramStore.setState({ diagramMode: 'flow', dslText: 'diagram: flow\nA -> B\n' });
     const { container } = render(
       <>
@@ -68,8 +82,8 @@ describe('UI & Security Audit remediations (c99875f8)', () => {
       </>,
     );
 
-    const undo = screen.getByRole('button', { name: 'Undo' });
-    const redo = screen.getByRole('button', { name: 'Redo' });
+    const undo = screen.getByRole('button', { name: 'Undo (Ctrl+Z)' });
+    const redo = screen.getByRole('button', { name: 'Redo (Ctrl+Shift+Z)' });
     const shapes = screen.getByRole('button', { name: 'Shapes' });
 
     expect(undo).toHaveAttribute('type', 'button');
@@ -85,6 +99,36 @@ describe('UI & Security Audit remediations (c99875f8)', () => {
     container.querySelectorAll('svg').forEach(svg => {
       expect(svg).toHaveAttribute('aria-hidden', 'true');
     });
+  });
+
+  it('offsets Flow and Architecture legends below Shapes on narrow phones without affecting desktop', () => {
+    useDiagramStore.setState({
+      diagramMode: 'flow',
+      iconStyle: 'clean',
+      parsedDiagram: {
+        mode: 'flow',
+        title: 'Test',
+        nodes: [{ id: 'a', name: 'Step A', type: 'flow', properties: {} }],
+        edges: [],
+        groups: [],
+      },
+    });
+    const { unmount } = render(<FlowStyleLegend />);
+    expect(screen.getByTestId('flow-style-legend').className).toContain('top-14 sm:top-3');
+    unmount();
+
+    useDiagramStore.setState({
+      diagramMode: 'architecture',
+      parsedDiagram: {
+        mode: 'architecture',
+        title: 'Arch',
+        nodes: [{ id: 's1', name: 'API', type: 'service', properties: {}, connections: [] }],
+        edges: [],
+        groups: [],
+      },
+    });
+    render(<ColorLegend />);
+    expect(screen.getByTestId('architecture-legend').className).toContain('top-14 sm:top-4');
   });
 
   it('uses WCAG AA contrast for WalkThroughOverlay helper text and focus rings on step exports', () => {
@@ -111,10 +155,62 @@ describe('UI & Security Audit remediations (c99875f8)', () => {
     expect(pngBtn.className).toContain('focus-visible:outline-2');
   });
 
-  it('sanitizes Gantt export filenames against path separators and traversal', () => {
+  it('restores empty inline display styles after export so hidden mobile MiniMap stays CSS-controlled', async () => {
+    useDiagramStore.setState({
+      diagramMode: 'flow',
+      iconStyle: 'clean',
+      parsedDiagram: { mode: 'flow', title: 'Demo', nodes: [], edges: [], groups: [] },
+    });
+
+    const canvas = document.createElement('div');
+    canvas.className = 'react-flow';
+    const minimap = document.createElement('div');
+    minimap.className = 'react-flow__minimap hidden sm:block';
+    const controls = document.createElement('div');
+    controls.className = 'react-flow__controls';
+    const attr = document.createElement('div');
+    attr.className = 'react-flow__attribution';
+    canvas.append(minimap, controls, attr);
+    document.body.appendChild(canvas);
+
+    let exporter: ReturnType<typeof useExport> | null = null;
+    function Harness() {
+      exporter = useExport();
+      return null;
+    }
+    const { unmount } = render(<Harness />);
+    await exporter!.exportPNG(1);
+
+    expect(minimap.style.display).toBe('');
+    expect(controls.style.display).toBe('');
+    expect(attr.style.display).toBe('');
+
+    unmount();
+    canvas.remove();
+  });
+
+  it('sanitizes Gantt export filenames and removes offscreen container when html2canvas throws', async () => {
     const fixedDate = new Date(2026, 11, 29);
     expect(sanitizeGanttExportFilename('../../secret/Plan: Q4!', fixedDate)).toBe('secret-plan-q4-2026-12-29');
     expect(sanitizeGanttExportFilename('///...', fixedDate)).toBe('gantt-2026-12-29');
+
+    html2canvasMock.mockRejectedValueOnce(new Error('canvas render failed'));
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    const host = document.createElement('div');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('width', '400');
+    svg.setAttribute('height', '200');
+    host.appendChild(svg);
+    document.body.appendChild(host);
+
+    const childrenBefore = document.body.children.length;
+    await exportGanttChart(host, { format: 'png' } as Parameters<typeof exportGanttChart>[1], 'Plan');
+    expect(document.body.children.length).toBe(childrenBefore);
+
+    host.remove();
+    errorSpy.mockRestore();
+    alertSpy.mockRestore();
   });
 
   it('hardens draw.io import against prototype-key styles, scripted extra page names, and cell floods', async () => {

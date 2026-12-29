@@ -72,7 +72,7 @@ export function ReadabilityCheck({
             aria-expanded={open}
             aria-controls="readability-check-list"
             onClick={() => setOpen(prev => !prev)}
-            className="rounded text-[11px] font-semibold text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+            className="text-[11px] font-semibold text-indigo-700"
           >
             {open ? '▾' : '▸'} Readability check
           </button>

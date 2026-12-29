@@ -1,7 +1,8 @@
 // Tests for SaveManager utility
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { saveManager } from './saveManager';
+import { parseSavedDiagram, sanitizeSavedFilename, saveManager } from './saveManager';
 import type { SavedDiagram } from './saveManager';
+import { MAX_IMPORT_BYTES } from './importSanitizer';
 
 // Mock localStorage
 const localStorageMock = (() => {
@@ -327,6 +328,51 @@ describe('SaveManager', () => {
       expect(mockLink.download).toMatch(/^etc-passwd-bad-\d{4}-\d{2}-\d{2}\.diagram$/);
       expect(mockLink.download).not.toContain('..');
       expect(mockLink.download).not.toContain('/');
+      expect(sanitizeSavedFilename('///...', '2026-12-29')).toBe('diagram-2026-12-29.diagram');
+    });
+
+    it('strictly validates SavedDiagram payloads including viewState bounds and size limits', () => {
+      const valid = parseSavedDiagram({
+        id: 'd1',
+        title: '<b>Board</b>',
+        dslText: 'diagram: flow\nA -> B',
+        mode: 'flow',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        viewState: { zoom: 1.25, center: [10, 20] },
+        untrustedExtra: 'drop-me',
+      });
+      expect(valid).toEqual({
+        id: 'd1',
+        title: 'Board',
+        dslText: 'diagram: flow\nA -> B',
+        mode: 'flow',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        viewState: { zoom: 1.25, center: [10, 20] },
+      });
+
+      const badView = parseSavedDiagram({
+        id: 'd2',
+        title: 'Ok',
+        dslText: 'diagram: flow\nA -> B',
+        mode: 'flow',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        viewState: { zoom: Number.NaN, center: [10, Number.POSITIVE_INFINITY] },
+      });
+      expect(badView?.viewState).toBeUndefined();
+
+      expect(parseSavedDiagram(null)).toBeNull();
+      expect(parseSavedDiagram([])).toBeNull();
+      expect(parseSavedDiagram({
+        id: 'huge',
+        title: 'Huge',
+        dslText: 'a'.repeat(MAX_IMPORT_BYTES + 1),
+        mode: 'flow',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      })).toBeNull();
     });
   });
 });

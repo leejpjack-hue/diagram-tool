@@ -32,8 +32,8 @@ test.describe('UI & Security Audit regressions (c99875f8)', () => {
     const zoomPanel = page.locator('.react-flow__panel').filter({ has: page.getByTestId('fit-to-screen') });
     await expect(zoomPanel.getByRole('button', { name: 'Zoom In' })).toBeVisible();
     await expect(zoomPanel.getByRole('button', { name: 'Zoom Out' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Redo' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Undo (Ctrl+Z)' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Redo (Ctrl+Shift+Z)' })).toBeVisible();
 
     // MiniMap is visible on desktop and clear of ZoomControls.
     const minimapBox = await page.locator('.react-flow__minimap').boundingBox();

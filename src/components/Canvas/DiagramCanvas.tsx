@@ -1349,7 +1349,11 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
 
   // Mobile Editor -> Canvas tab switch reveals a container that mounted hidden (0x0),
   // where initial fitView produced a tiny corner zoom. Re-fit once when transitioning
-  // from hidden (0) to visible (> 0) without disturbing normal resizes or user pan/zoom.
+  // from hidden (0) to visible (> 0) without disturbing walk-through focus or user pan/zoom.
+  const walkCameraActiveRef = useRef(false);
+  useEffect(() => {
+    walkCameraActiveRef.current = walkActive || archWalkActive;
+  }, [walkActive, archWalkActive]);
   useEffect(() => {
     const el = canvasContainerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -1365,10 +1369,12 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
       }
       if (!wasHidden) return;
       wasHidden = false;
+      if (walkCameraActiveRef.current) return;
       window.cancelAnimationFrame(raf1);
       window.cancelAnimationFrame(raf2);
       raf1 = window.requestAnimationFrame(() => {
         raf2 = window.requestAnimationFrame(() => {
+          if (walkCameraActiveRef.current) return;
           if (cardFrame) {
             setViewport({ x: 0, y: 0, zoom: 1 });
           } else {
