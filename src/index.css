@@ -55,6 +55,16 @@ body {
   text-orientation: mixed;
 }
 
+/* DT-LABEL-02 (#226) — interactive focus ring & affordance for shortened edge labels. */
+.flow-edge-label[data-edge-label-clamped="true"] {
+  cursor: pointer;
+}
+
+.flow-edge-label:focus-visible {
+  outline: 2px solid #4f46e5;
+  outline-offset: 2px;
+}
+
 /* Flow N/E/S/W handles — hittable while idle, drawn in the node accent.
    Hover and selection match the Architecture dot, in the Flow palette. */
 .react-flow__node .flow-handle {

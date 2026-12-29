@@ -9,14 +9,17 @@ import { sideFromHandleId, slotFromHandleId } from '../components/Canvas/archite
 import { isUpstreamEdge } from '../components/Canvas/loopEdge';
 import { layoutFlowDiagram, type FlowLayoutNode, type LayoutBox } from './flowLayout';
 import {
+  EDGE_LABEL_MAX_WIDTH,
   countEdgeNodeCrossings,
   countLabelCollisions,
+  estimateEdgeLabelBox,
   inspectLabelCollisions,
   routeFlowEdges,
   segmentIntersectsBox,
   type FlowRouteEdgeInput,
   type RoutedFlowEdge,
 } from './flowRouting';
+import { SHIPPED_EXAMPLES } from '../examples/shippedExampleWorkflow';
 import { FLOW_ROUTE_TEST_HOOK, installFlowRouteTestHook } from './flowRouteTestHook';
 
 function flowNodeTypeOf(node: FlowNode): string {
@@ -422,5 +425,53 @@ describe('DT-AI-ROUTE-03 Must 7 — DEV-only geometry test hook', () => {
     expect(typeof host[FLOW_ROUTE_TEST_HOOK]).toBe('function');
     cleanup?.();
     expect(host[FLOW_ROUTE_TEST_HOOK]).toBeUndefined();
+  });
+});
+
+describe('DT-LABEL-02 — short edge label boxes and zero node overlap on shipped examples', () => {
+  it('caps estimated edge label width to EDGE_LABEL_MAX_WIDTH while leaving short labels unchanged', () => {
+    const shortBox = estimateEdgeLabelBox('Yes', 200, 100);
+    const longBox = estimateEdgeLabelBox(
+      'Requires regional compliance officer approval before automated wire payout',
+      200,
+      100,
+    );
+    expect(shortBox.width).toBeLessThan(EDGE_LABEL_MAX_WIDTH);
+    expect(longBox.width).toBe(EDGE_LABEL_MAX_WIDTH);
+  });
+
+  it('places every edge label off all nodes across all shipped examples', () => {
+    expect(SHIPPED_EXAMPLES.length).toBeGreaterThanOrEqual(3);
+    for (const example of SHIPPED_EXAMPLES) {
+      const parsed = parseDiagram(example.dsl);
+      const { boxes, edges } = layoutAndRoute(parsed);
+      expect(countEdgeNodeCrossings(edges, boxes), `Crossing on ${example.id}`).toBe(0);
+      expect(countLabelCollisions(edges, boxes), `Label collision on ${example.id}`).toBe(0);
+    }
+  });
+
+  it('keeps verbose forward and loop edge labels compact and clear of all nodes', () => {
+    const verboseDsl = `diagram: flow
+title: Verbose Edge Labels
+direction: TB
+Review -> Check
+Check ->|"Approved by regional compliance officer after secondary verification"| Ship
+Check ->|"Needs revision before final customer delivery sign-off"| Review
+Check ->|"No"| Escalate
+node Review { role: model, label: "Draft compliance notice" }
+node Check { type: decision, role: check, label: "Ready to send?" }
+node Ship { role: tool, label: "Send notice" }
+node Escalate { role: human, label: "Escalate case" }
+`;
+    const parsed = parseDiagram(verboseDsl);
+    const { boxes, edges } = layoutAndRoute(parsed);
+
+    expect(countEdgeNodeCrossings(edges, boxes)).toBe(0);
+    expect(countLabelCollisions(edges, boxes)).toBe(0);
+    for (const edge of edges) {
+      if (edge.labelBox) {
+        expect(edge.labelBox.width).toBeLessThanOrEqual(EDGE_LABEL_MAX_WIDTH);
+      }
+    }
   });
 });

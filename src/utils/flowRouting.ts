@@ -152,10 +152,13 @@ export function countEdgeNodeCrossings(
   return crossings;
 }
 
+/** Maximum rendered width (px) of a Flow edge label pill (DT-LABEL-02 #226). */
+export const EDGE_LABEL_MAX_WIDTH = 148;
+
 /** Estimate the bounding box of a centered horizontal flow edge label pill. */
 export function estimateEdgeLabelBox(label: string, cx: number, cy: number): LayoutBox {
   const clean = label.trim();
-  const width = Math.max(28, Math.ceil(clean.length * 7.2) + 20);
+  const width = Math.min(EDGE_LABEL_MAX_WIDTH, Math.max(28, Math.ceil(clean.length * 7.2) + 20));
   const height = 24;
   return {
     x: Math.round(cx - width / 2),

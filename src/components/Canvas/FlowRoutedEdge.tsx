@@ -1,11 +1,11 @@
 import {
   BaseEdge,
-  EdgeLabelRenderer,
   getSmoothStepPath,
   type EdgeProps,
 } from '@xyflow/react';
 import type { CSSProperties } from 'react';
 import type { RoutePoint } from '../../utils/flowRouting';
+import { FlowEdgeLabelPill } from './FlowEdgeLabelPill';
 
 export interface FlowRoutedEdgeData extends Record<string, unknown> {
   routedPath?: string;
@@ -88,7 +88,6 @@ export function FlowRoutedEdge({
     opacity?: number;
   };
   const edgeOpacity = typeof style?.opacity === 'number' ? style.opacity : 1;
-  const labelOpacity = typeof textStyle.opacity === 'number' ? textStyle.opacity : edgeOpacity;
   const radius = typeof labelBgBorderRadius === 'number' ? labelBgBorderRadius : 6;
 
   return (
@@ -102,32 +101,16 @@ export function FlowRoutedEdge({
         interactionWidth={interactionWidth}
       />
       {labelText ? (
-        <EdgeLabelRenderer>
-          <div
-            className="nodrag nopan flow-edge-label"
-            data-testid="flow-edge-label"
-            data-edge-id={id}
-            style={{
-              position: 'absolute',
-              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
-              pointerEvents: 'none',
-              whiteSpace: 'nowrap',
-              background: bgStyle.fill ?? '#FDFDFD',
-              border: bgStyle.stroke ? `${bgStyle.strokeWidth ?? 1}px solid ${bgStyle.stroke}` : undefined,
-              borderRadius: radius,
-              padding: '3px 8px',
-              color: textStyle.fill ?? '#1E293B',
-              fontWeight: textStyle.fontWeight ?? 700,
-              fontSize: textStyle.fontSize ?? 11,
-              fontFamily: textStyle.fontFamily ?? "'JetBrains Mono', monospace",
-              lineHeight: '16px',
-              opacity: labelOpacity,
-              zIndex: 5,
-            }}
-          >
-            {labelText}
-          </div>
-        </EdgeLabelRenderer>
+        <FlowEdgeLabelPill
+          edgeId={id}
+          label={labelText}
+          x={labelX}
+          y={labelY}
+          labelStyle={textStyle}
+          labelBgStyle={bgStyle}
+          borderRadius={radius}
+          edgeOpacity={edgeOpacity}
+        />
       ) : null}
     </>
   );
