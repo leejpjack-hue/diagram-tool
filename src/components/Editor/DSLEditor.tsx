@@ -32,6 +32,7 @@ import { compareStepsToBoard, type DesignCheckRow } from '../../parser/designChe
 import { compareMessagesToBoard } from '../../parser/sequenceDesignCheck';
 import { formatSequenceCorrectionChange, type SequenceCorrectionChange } from '../../parser/sequenceCorrection';
 import { buildAiHandbackMarkdown } from '../../parser/aiHandback';
+import { analyzeBoardRepeatedPrefixes } from '../../utils/repeatedStepPrefix';
 import { resolveReadabilityLineTarget } from '../../parser/readabilityLineMap';
 import { buildStepPlaybackLineMap } from '../../parser/stepPlayback';
 import { insertRolePrefix, type RolePrefixRole } from '../../parser/insertRolePrefix';
@@ -66,6 +67,8 @@ export function DSLEditor() {
   const setWalkPausedAtDecision = useDiagramStore(s => s.setWalkPausedAtDecision);
   const showStepNumbers = useDiagramStore(s => s.showStepNumbers);
   const setShowStepNumbers = useDiagramStore(s => s.setShowStepNumbers);
+  const showRepeatedPrefixes = useDiagramStore(s => s.showRepeatedPrefixes);
+  const setShowRepeatedPrefixes = useDiagramStore(s => s.setShowRepeatedPrefixes);
   const iconStyle = useDiagramStore(s => s.iconStyle);
   const readabilityReport = useDiagramStore(s => s.readabilityReport);
   const readabilityHighlight = useDiagramStore(s => s.readabilityHighlight);
@@ -1282,6 +1285,11 @@ Go live — milestone after Review`;
     setShowCompare(true);
   }, [showCompare, stepsText, setCompareOverlay, setReadabilityHighlight, setReadbackHighlight, setLogicHighlight]);
 
+  const repeatedPrefixInfo = useMemo(
+    () => (diagramMode === 'flow' || diagramMode === 'architecture' ? analyzeBoardRepeatedPrefixes(parsedDiagram) : null),
+    [diagramMode, parsedDiagram],
+  );
+
   const exitCompare = useCallback(() => {
     setShowCompare(false);
     setCompareOverlay(null);
@@ -1415,6 +1423,26 @@ Go live — milestone after Review`;
             >
               Copy for AI
             </button>
+            {repeatedPrefixInfo?.detected && (
+              <button
+                type="button"
+                data-testid="toggle-repeated-prefixes"
+                aria-pressed={showRepeatedPrefixes}
+                title={
+                  showRepeatedPrefixes
+                    ? `Showing repeated prefix (${repeatedPrefixInfo.sample}) on the board`
+                    : `Repeated prefix (${repeatedPrefixInfo.sample}) hidden on the board — click to show`
+                }
+                onClick={() => setShowRepeatedPrefixes(!showRepeatedPrefixes)}
+                className={`rounded-md border px-2 py-1 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+                  showRepeatedPrefixes
+                    ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:text-indigo-700'
+                }`}
+              >
+                Show prefixes
+              </button>
+            )}
             {diagramMode === 'flow' && (
               <>
                 <button

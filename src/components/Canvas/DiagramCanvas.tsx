@@ -53,6 +53,7 @@ import { parseDiagram } from '../../parser/parser';
 import { flowStepList, flowStepNumbers, type FlowStep } from '../../parser/flowToPlainSteps';
 import { playbackDecisionChoices, resolvePlaybackAdvance } from '../../parser/stepPlayback';
 import { analyzeWorkflowLogic } from '../../parser/workflowLogicCheck';
+import { analyzeBoardRepeatedPrefixes } from '../../utils/repeatedStepPrefix';
 import { architectureHopCaption, architectureWalkSequence } from '../../parser/architectureWalk';
 import { WalkThroughOverlay, type WalkStepExportFormat } from './WalkThroughOverlay';
 import { ArchitectureStepEdge } from './ArchitectureStepEdge';
@@ -157,6 +158,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
   const historyRestoreNonce = useDiagramStore(s => s.historyRestoreNonce);
   const iconStyle = useDiagramStore(s => s.iconStyle);
   const showStepNumbers = useDiagramStore(s => s.showStepNumbers);
+  const showRepeatedPrefixes = useDiagramStore(s => s.showRepeatedPrefixes);
   const readabilityHighlight = useDiagramStore(s => s.readabilityHighlight);
   const setReadabilityReport = useDiagramStore(s => s.setReadabilityReport);
   const setReadabilityHighlight = useDiagramStore(s => s.setReadabilityHighlight);
@@ -226,6 +228,12 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
     }
   }, [parsedDiagram, dslText, setDslText, setParsedDiagram]);
 
+  const repeatedPrefixes = useMemo(
+    () => analyzeBoardRepeatedPrefixes(parsedDiagram),
+    [parsedDiagram],
+  );
+  const hideRepeatedPrefixesOnCanvas = repeatedPrefixes.detected && !showRepeatedPrefixes;
+
   const initialNodes = useMemo((): Node[] => {
     if (!parsedDiagram) {
       console.log('❌ No parsed diagram');
@@ -278,11 +286,17 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         else if (kind === 'subprocesscollapsed') nodeType = 'subprocesscollapsed';
         else if (kind === 'subprocessexpanded') nodeType = 'subprocessexpanded';
 
+        const rawLabel = String(flowNode.properties?.label ?? node.name ?? node.id);
+        const canvasLabel = hideRepeatedPrefixesOnCanvas
+          ? (repeatedPrefixes.hiddenLabelByNodeId.get(node.id) ?? rawLabel)
+          : rawLabel;
+
         return {
           type: nodeType,
           data: {
-            label: node.name,
+            label: canvasLabel,
             ...node.properties,
+            ...(hideRepeatedPrefixesOnCanvas ? { label: canvasLabel } : {}),
             isStart: flowNode.isStart || false,
             isEnd: flowNode.isEnd || false,
           },
@@ -510,13 +524,16 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         }
         // Pinned `at:` coordinates win over auto-layout.
         const pos = parsedDiagram.pins?.[node.id] ?? positions.get(node.id) ?? { x: 100, y: 100 };
+        const archCanvasLabel = hideRepeatedPrefixesOnCanvas
+          ? (repeatedPrefixes.hiddenLabelByNodeId.get(node.id) ?? node.name)
+          : node.name;
 
         return {
           id: node.id,
           type: node.type,
           position: pos,
           data: {
-            label: node.name,
+            label: archCanvasLabel,
             ...node.properties,
           },
           ...directionalNodeProps,
@@ -591,7 +608,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
       // Render groups first so they sit behind the actual component nodes.
       return [...groupNodes, ...archNodes];
     }
-  }, [parsedDiagram, diagramMode, c4Level, drillParent, layoutDirection, directionalNodeProps, onGroupResize, iconStyle]);
+  }, [parsedDiagram, diagramMode, c4Level, drillParent, layoutDirection, directionalNodeProps, onGroupResize, iconStyle, hideRepeatedPrefixesOnCanvas, repeatedPrefixes]);
 
   const architectureRouting = useMemo(
     () => computeConnectionRouting(
@@ -1968,7 +1985,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
   const compareSyncKey = compareOverlay
     ? `${compareOverlay.summaryHeadline}:${compareOverlay.overlayDiagram.nodes.map(n => n.id).join(',')}:${compareOverlay.overlayDiagram.edges.map(e => `${e.id}:${e.from}:${e.to}:${e.label ?? ''}`).join(',')}`
     : '';
-  const layoutSyncKey = `${diagramMode}\0${dslText}\0${c4Level}\0${drillParent ?? ''}\0${layoutDirection}\0${iconStyle}\0${compareSyncKey}`;
+  const layoutSyncKey = `${diagramMode}\0${dslText}\0${c4Level}\0${drillParent ?? ''}\0${layoutDirection}\0${iconStyle}\0${hideRepeatedPrefixesOnCanvas ? '1' : '0'}\0${compareSyncKey}`;
   const lastRestoreNonce = useRef(historyRestoreNonce);
   useEffect(() => {
     const isRestore = historyRestoreNonce !== lastRestoreNonce.current;
@@ -2263,6 +2280,7 @@ function DiagramCanvasInternal({ focusedWalk = false, walkSourceOpen = false, on
         ? 'relative overflow-hidden'
         : 'w-full h-full overflow-hidden bg-white relative'}
       data-canvas-target="primary"
+      data-repeated-prefix-hidden={hideRepeatedPrefixesOnCanvas ? 'true' : 'false'}
       data-testid={focusedWalk && walkActive ? 'focused-walk' : undefined}
       data-icon-style={iconStyleOnCanvas ? iconStyle : undefined}
       data-card-frame={cardFrame ? '' : undefined}

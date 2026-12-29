@@ -114,6 +114,12 @@ interface DiagramStore {
   showStepNumbers: boolean;
   setShowStepNumbers: (on: boolean, trackHistory?: boolean) => void;
 
+  // DT-LABEL-03 (#227): pure view toggle — repeated step prefixes are hidden on
+  // the canvas by default while typed source stays untouched; toggling true shows
+  // the repeated prefixes again on the canvas.
+  showRepeatedPrefixes: boolean;
+  setShowRepeatedPrefixes: (show: boolean) => void;
+
   // Local skill or MCP authorship. Not an undo step and not a second diagram.
   skillAuthored: boolean;
   setSkillAuthored: (on: boolean) => void;
@@ -325,6 +331,7 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
   iconStyle: 'clean',
   styleChosen: false,
   showStepNumbers: false,
+  showRepeatedPrefixes: false,
   skillAuthored: false,
   history: [],
   historyIndex: -1,
@@ -384,6 +391,12 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
     commitHistory(set, get, { showStepNumbers: next });
   },
 
+  setShowRepeatedPrefixes: (show) => {
+    const next = show === true;
+    if (next === get().showRepeatedPrefixes) return;
+    set({ showRepeatedPrefixes: next });
+  },
+
   setSkillAuthored: (on) => {
     const next = on === true;
     if (next === get().skillAuthored) return;
@@ -403,6 +416,7 @@ edge Events -> Worker { label: "consume" colour: #f59e0b from: bottom to: top }`
   setSelectedNode: (nodeId) => set({ selectedNodeId: nodeId }),
   setDiagramMode: (mode) => {
     if (get().diagramMode === mode) return;
+    set({ showRepeatedPrefixes: false });
     const clearReadability = mode !== 'flow'
       ? {
           readabilityReport: null,
