@@ -1570,66 +1570,78 @@ function App() {
               <GanttFilterBar />
               
               {/* View + panel controls */}
-              <div className="flex items-center gap-2 p-2 bg-white border-b border-gray-200">
+              <div className="flex flex-wrap items-center gap-2 p-2 bg-white border-b border-gray-200">
                 {/* Timeline / Board view switch */}
-                <div className="flex rounded-md bg-gray-100 p-0.5">
+                <div className="flex rounded-md bg-gray-100 p-0.5" role="group" aria-label="Gantt view mode">
                   <button
+                    type="button"
+                    aria-pressed={ganttView === 'timeline'}
                     onClick={() => setGanttView('timeline')}
-                    className={`px-3 py-1 rounded text-[13px] font-medium transition-colors ${
-                      ganttView === 'timeline' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                    className={`px-3 py-1 rounded text-[13px] font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                      ganttView === 'timeline' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                     }`}
                     title="Show tasks on a timeline"
                   >
-                    📊 Timeline
+                    <span aria-hidden="true">📊 </span>Timeline
                   </button>
                   <button
+                    type="button"
+                    aria-pressed={ganttView === 'board'}
                     onClick={() => setGanttView('board')}
-                    className={`px-3 py-1 rounded text-[13px] font-medium transition-colors ${
-                      ganttView === 'board' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                    className={`px-3 py-1 rounded text-[13px] font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                      ganttView === 'board' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                     }`}
                     title="Show tasks as a status board"
                   >
-                    🗂️ Board
+                    <span aria-hidden="true">🗂️ </span>Board
                   </button>
                 </div>
 
-                <div className="w-px h-5 bg-gray-200" />
+                <div className="hidden sm:block w-px h-5 bg-gray-200" aria-hidden="true" />
 
                 <button
+                  type="button"
+                  aria-pressed={showEditor}
                   onClick={() => setShowEditor(!showEditor)}
-                  className={`px-3 py-1.5 rounded text-[13px] font-medium transition-colors ${
-                    showEditor ? 'bg-blue-500 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  className={`px-3 py-1.5 rounded text-[13px] font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                    showEditor ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
                   }`}
                   title="Show or hide the text editor"
                 >
-                  📝 Editor
+                  <span aria-hidden="true">📝 </span>Editor
                 </button>
                 <button
+                  type="button"
+                  aria-pressed={showTaskPanel}
                   onClick={() => setShowTaskPanel(!showTaskPanel)}
-                  className={`px-3 py-1.5 rounded text-[13px] font-medium transition-colors ${
-                    showTaskPanel ? 'bg-green-500 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  className={`px-3 py-1.5 rounded text-[13px] font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
+                    showTaskPanel ? 'bg-emerald-700 text-white' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
                   }`}
                   title="Show or hide the task list"
                 >
-                  📋 Tasks
+                  <span aria-hidden="true">📋 </span>Tasks
                 </button>
                 <button
+                  type="button"
+                  aria-pressed={showResourcePanel}
                   onClick={() => setShowResourcePanel(!showResourcePanel)}
-                  className={`px-3 py-1.5 rounded text-[13px] font-medium transition-colors ${
-                    showResourcePanel ? 'bg-purple-500 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  className={`px-3 py-1.5 rounded text-[13px] font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 ${
+                    showResourcePanel ? 'bg-purple-700 text-white' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
                   }`}
                   title="Show team workload and utilisation"
                 >
-                  👥 Workload
+                  <span aria-hidden="true">👥 </span>Workload
                 </button>
                 <button
+                  type="button"
+                  aria-pressed={showDelayImpactPanel}
                   onClick={() => setShowDelayImpactPanel(!showDelayImpactPanel)}
-                  className={`px-3 py-1.5 rounded text-[13px] font-medium transition-colors ${
-                    showDelayImpactPanel ? 'bg-blue-500 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  className={`px-3 py-1.5 rounded text-[13px] font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                    showDelayImpactPanel ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
                   }`}
                   title="Model what happens when a task slips"
                 >
-                  ⚡ Delay Impact
+                  <span aria-hidden="true">⚡ </span>Delay Impact
                 </button>
               </div>
             </>
@@ -1671,14 +1683,16 @@ function App() {
           <div className="w-80 flex-shrink-0 border-l border-gray-200 bg-white flex flex-col relative">
             {/* Collapse Button */}
             <button
+              type="button"
+              aria-label="Hide panels"
               onClick={() => {
                 setShowTaskPanel(false);
                 setShowResourcePanel(false);
               }}
-              className="absolute -left-3 top-4 z-10 w-6 h-12 bg-white border border-gray-300 rounded-l-md flex items-center justify-center hover:bg-gray-100 text-gray-600 hover:text-gray-900 shadow-sm"
+              className="absolute -left-3 top-4 z-10 w-6 h-12 bg-white border border-gray-300 rounded-l-md flex items-center justify-center hover:bg-gray-100 text-gray-600 hover:text-gray-900 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               title="Hide panels"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
               </svg>
             </button>
@@ -1726,11 +1740,13 @@ function App() {
           <div className="w-96 flex-shrink-0 border-l border-gray-200 bg-white relative">
             {/* Close Button */}
             <button
+              type="button"
+              aria-label="Close delay impact panel"
               onClick={() => setShowDelayImpactPanel(false)}
-              className="absolute -left-3 top-4 z-10 w-6 h-12 bg-white border border-gray-300 rounded-l-md flex items-center justify-center hover:bg-gray-100 text-gray-600 hover:text-gray-900 shadow-sm"
+              className="absolute -left-3 top-4 z-10 w-6 h-12 bg-white border border-gray-300 rounded-l-md flex items-center justify-center hover:bg-gray-100 text-gray-600 hover:text-gray-900 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               title="Close delay impact panel"
             >
-              ◀
+              <span aria-hidden="true">◀</span>
             </button>
             
             <DelayImpactPanel
@@ -1744,11 +1760,12 @@ function App() {
         {/* Reopen the task panel when both side panels are hidden */}
         {activeTab === 'gantt' && (!isMobile || mobileView === 'tasks') && !showTaskPanel && !showResourcePanel && (
           <button
+            type="button"
             onClick={() => setShowTaskPanel(true)}
-            className="absolute right-0 top-20 z-10 w-8 h-24 bg-blue-500 hover:bg-blue-600 text-white rounded-l-md flex flex-col items-center justify-center gap-1 shadow-lg"
+            className="absolute right-0 top-20 z-10 w-8 h-24 bg-blue-600 hover:bg-blue-700 text-white rounded-l-md flex flex-col items-center justify-center gap-1 shadow-lg transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1"
             title="Show the task list"
           >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
             </svg>
             <span className="text-xs font-medium" style={{ writingMode: 'vertical-rl' }}>Tasks</span>

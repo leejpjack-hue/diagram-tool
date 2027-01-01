@@ -1002,30 +1002,42 @@ A-->>U: 200 OK`}
       )}
 
       {/* Zoom panel — same treatment as the other canvases */}
-      <div className="absolute bottom-4 left-4 z-10 bg-white/95 backdrop-blur-md rounded-lg shadow-md border border-slate-200 p-1.5 flex items-center gap-1">
+      <div
+        role="group"
+        aria-label="Sequence zoom controls"
+        className="absolute bottom-4 left-4 z-10 bg-white/95 backdrop-blur-md rounded-lg shadow-md border border-slate-200 p-1.5 flex items-center gap-1"
+      >
         <button
+          type="button"
+          aria-label="Zoom out"
           onClick={() => setZoom(z => Math.max(MIN_ZOOM, Math.round((z - 0.1) * 10) / 10))}
-          className="w-7 h-7 rounded-md text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-bold text-sm"
+          className="w-7 h-7 rounded-md text-slate-700 hover:bg-slate-100 hover:text-slate-900 font-bold text-sm transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           title="Zoom out"
         >
           −
         </button>
         <button
+          type="button"
+          aria-label={`Reset zoom to 100% (currently ${Math.round(zoom * 100)}%)`}
           onClick={() => setZoom(1)}
-          className="px-1.5 h-7 rounded-md text-[11px] font-semibold text-slate-600 hover:bg-slate-100 tabular-nums"
+          className="px-1.5 h-7 rounded-md text-[11px] font-semibold text-slate-700 hover:bg-slate-100 tabular-nums transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           title="Reset zoom to 100%"
         >
           {Math.round(zoom * 100)}%
         </button>
         <button
+          type="button"
+          aria-label="Zoom in"
           onClick={() => setZoom(z => Math.min(MAX_ZOOM, Math.round((z + 0.1) * 10) / 10))}
-          className="w-7 h-7 rounded-md text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-bold text-sm"
+          className="w-7 h-7 rounded-md text-slate-700 hover:bg-slate-100 hover:text-slate-900 font-bold text-sm transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           title="Zoom in"
         >
           +
         </button>
-        <div className="w-px h-5 bg-slate-200 mx-0.5" />
+        <div className="w-px h-5 bg-slate-200 mx-0.5" aria-hidden="true" />
         <button
+          type="button"
+          aria-label="Fit diagram in view"
           onClick={() => {
             const el = scrollRef.current;
             if (!el) return;
@@ -1034,7 +1046,7 @@ A-->>U: 200 OK`}
               el.clientHeight / layout.height,
             ))));
           }}
-          className="px-2 h-7 rounded-md text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+          className="px-2 h-7 rounded-md text-[11px] font-semibold text-slate-700 hover:bg-slate-100 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           title="Fit the whole diagram in view"
         >
           Fit

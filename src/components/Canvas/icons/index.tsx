@@ -23,7 +23,7 @@
  *    code change needed for a new file.
  */
 
-import { KIND_ICONS, NODE_ICONS, PROVIDER_ICONS } from './registry';
+import { KIND_ICONS, NODE_ICONS, PROVIDER_ICONS, lookupIconSvg } from './registry';
 
 type IconProps = {
   name: string;
@@ -38,7 +38,7 @@ function renderIcon(
   registry: Record<string, string>,
   { name, size = 24, fallback = null, style }: IconProps,
 ) {
-  const raw = registry[name?.toLowerCase()];
+  const raw = lookupIconSvg(registry, name);
   if (!raw) return <>{fallback}</>;
   return (
     <span

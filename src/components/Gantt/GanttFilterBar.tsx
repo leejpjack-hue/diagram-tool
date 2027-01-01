@@ -139,10 +139,11 @@ export function GanttFilterBar({ onShowTemplates, onShowShortcuts }: GanttFilter
       
       {/* Date Range Toggle */}
       <button
+        type="button"
         onClick={() => setShowDateRange(!showDateRange)}
         className={`btn btn-sm ${showDateRange || filter.dateRange.start ? 'btn-primary' : 'btn-secondary'}`}
         aria-expanded={showDateRange}
-        aria-controls="date-range-picker"
+        aria-controls={showDateRange ? 'date-range-picker' : undefined}
       >
         <svg className="btn-icon-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -191,23 +192,26 @@ export function GanttFilterBar({ onShowTemplates, onShowShortcuts }: GanttFilter
       {/* Shortcuts Button */}
       {onShowShortcuts && (
         <button
+          type="button"
           onClick={onShowShortcuts}
           className="btn btn-ghost btn-sm"
           title="Keyboard Shortcuts (?)"
+          aria-label="Keyboard shortcuts"
         >
-          <svg className="btn-icon-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg aria-hidden="true" className="btn-icon-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707" />
           </svg>
-          <span className="text-xs">?</span>
+          <span aria-hidden="true" className="text-xs">?</span>
         </button>
       )}
       
       {/* Date Range Picker (expanded) */}
       {showDateRange && (
-        <div className="date-range-picker">
+        <div id="date-range-picker" className="date-range-picker">
           <div className="date-range-field">
-            <label className="filter-label">From:</label>
+            <label htmlFor="gantt-filter-date-from" className="filter-label">From:</label>
             <input
+              id="gantt-filter-date-from"
               type="date"
               value={filter.dateRange.start ? formatDateForInput(filter.dateRange.start) : ''}
               onInput={(e) => setFilter({
@@ -221,8 +225,9 @@ export function GanttFilterBar({ onShowTemplates, onShowShortcuts }: GanttFilter
           </div>
           
           <div className="date-range-field">
-            <label className="filter-label">To:</label>
+            <label htmlFor="gantt-filter-date-to" className="filter-label">To:</label>
             <input
+              id="gantt-filter-date-to"
               type="date"
               value={filter.dateRange.end ? formatDateForInput(filter.dateRange.end) : ''}
               onInput={(e) => setFilter({

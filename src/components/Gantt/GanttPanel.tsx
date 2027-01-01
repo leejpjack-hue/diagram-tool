@@ -395,8 +395,10 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
                         <div className="gantt-dependency-header">
                           <span className="gantt-dependency-name">{predTask.name}</span>
                           <button
+                            type="button"
+                            aria-label={`Remove dependency ${predTask.name}`}
                             onClick={() => removeDependency(dep.predecessorId, dep.successorId)}
-                            className="btn btn-danger btn-icon btn-sm"
+                            className="btn btn-danger btn-icon btn-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                           >
                             ✕
                           </button>
@@ -551,13 +553,16 @@ function TaskListItem({
           <div className="task-item-info">
             {task.isGroup && (
               <button
+                type="button"
+                aria-expanded={isExpanded}
+                aria-label={`${isExpanded ? 'Collapse' : 'Expand'} group ${task.name}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   toggleGroup(task.id);
                 }}
-                className="task-expand-btn"
+                className="task-expand-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
               >
-                {isExpanded ? '▼' : '▶'}
+                <span aria-hidden="true">{isExpanded ? '▼' : '▶'}</span>
               </button>
             )}
             <span className="task-item-title">

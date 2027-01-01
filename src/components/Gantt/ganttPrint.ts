@@ -132,6 +132,15 @@ export const ganttPrintStyles = `
 }
 `;
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /**
  * Generate print-friendly HTML for Gantt chart
  */
@@ -141,14 +150,16 @@ export function generatePrintContent(
   projectEnd: Date,
   taskCount: number
 ): string {
+  const safeTitle = escapeHtml(String(title ?? ''));
+  const safeTaskCount = Number.isFinite(taskCount) ? Math.max(0, Math.floor(taskCount)) : 0;
   return `
     <div class="gantt-print-header">
-      <h1>${title}</h1>
+      <h1>${safeTitle}</h1>
       <div class="subtitle">
-        Project Timeline: ${projectStart.toLocaleDateString()} - ${projectEnd.toLocaleDateString()}
+        Project Timeline: ${escapeHtml(projectStart.toLocaleDateString())} - ${escapeHtml(projectEnd.toLocaleDateString())}
       </div>
       <div class="subtitle">
-        ${taskCount} tasks • Generated on ${new Date().toLocaleDateString()}
+        ${safeTaskCount} tasks • Generated on ${escapeHtml(new Date().toLocaleDateString())}
       </div>
     </div>
     <div class="gantt-print-legend">

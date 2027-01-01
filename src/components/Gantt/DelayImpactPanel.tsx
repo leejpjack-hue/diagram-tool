@@ -50,7 +50,11 @@ export function DelayImpactPanel({
       onApply(result);
       
       // Clear visualization after applying
-      localStorage.removeItem('delayImpactVisualization');
+      try {
+        localStorage.removeItem('delayImpactVisualization');
+      } catch {
+        // Ignore storage errors in restricted contexts.
+      }
       window.dispatchEvent(new StorageEvent('storage', {
         key: 'delayImpactVisualization',
         newValue: null,
@@ -63,7 +67,11 @@ export function DelayImpactPanel({
     setDelayDays(1);
     
     // Clear visualization when resetting
-    localStorage.removeItem('delayImpactVisualization');
+    try {
+      localStorage.removeItem('delayImpactVisualization');
+    } catch {
+      // Ignore storage errors in restricted contexts.
+    }
     window.dispatchEvent(new StorageEvent('storage', {
       key: 'delayImpactVisualization',
       newValue: null,
@@ -78,13 +86,18 @@ export function DelayImpactPanel({
         timestamp: Date.now(),
       };
       
+      const serialized = JSON.stringify(vizData);
       // Store in localStorage
-      localStorage.setItem('delayImpactVisualization', JSON.stringify(vizData));
+      try {
+        localStorage.setItem('delayImpactVisualization', serialized);
+      } catch {
+        // Ignore storage errors in restricted contexts.
+      }
       
       // Dispatch custom event to notify GanttCanvas
       window.dispatchEvent(new StorageEvent('storage', {
         key: 'delayImpactVisualization',
-        newValue: JSON.stringify(vizData),
+        newValue: serialized,
       }));
       
       toast.success('Visualization enabled! Check the Gantt chart. Click "🗑️ Clear Viz" to remove.');
@@ -104,10 +117,11 @@ export function DelayImpactPanel({
 
       {/* Task Selection */}
       <div className="mb-4">
-        <label className="block text-sm font-medium text-gray-700 mb-2">
+        <label htmlFor="delay-impact-task" className="block text-sm font-medium text-gray-700 mb-2">
           Select Task to Delay
         </label>
         <select
+          id="delay-impact-task"
           value={selectedTaskId}
           onChange={(e) => setSelectedTaskId(e.target.value)}
           className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"

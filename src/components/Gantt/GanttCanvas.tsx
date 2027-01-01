@@ -926,32 +926,26 @@ export function GanttCanvas() {
       </div>
       
       {/* Controls */}
-      <div className="sticky bottom-4 float-right mr-4 mb-4 flex gap-2 bg-white rounded-lg shadow-lg p-2 z-10 w-fit">
+      <div
+        role="toolbar"
+        aria-label="Gantt timeline controls"
+        className="sticky bottom-3 left-2 sm:left-auto sm:float-right mx-2 sm:mr-4 mb-3 flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 bg-white/95 backdrop-blur-sm border border-gray-200 rounded-lg shadow-lg p-2 z-10 max-w-[calc(100%-1rem)] w-fit"
+      >
         {/* Clear Visualization button (only show when visualization is active) */}
         {visualizationData && visualizationData.enabled && (
           <button
+            type="button"
             onClick={clearVisualization}
-            style={{
-              backgroundColor: '#f97316',
-              color: 'white',
-              padding: '8px 16px',
-              borderRadius: '6px',
-              fontSize: '14px',
-              fontWeight: 500,
-              boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
-              border: 'none',
-              cursor: 'pointer'
-            }}
-            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#ea580c'}
-            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#f97316'}
+            className="px-3 py-1.5 rounded-md text-sm font-medium bg-orange-700 hover:bg-orange-800 text-white shadow-sm transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-600 focus-visible:ring-offset-1"
             title="Clear delay impact visualization"
           >
-            🗑️ Clear Viz
+            <span aria-hidden="true">🗑️ </span>Clear Viz
           </button>
         )}
         
         {/* Auto-schedule button */}
         <button
+          type="button"
           onClick={() => {
             const result = useGanttStore.getState().runAutoSchedule();
             console.log('Auto-schedule result:', result);
@@ -960,56 +954,52 @@ export function GanttCanvas() {
               : `❌ ${result.message}`
             );
           }}
-          style={{
-            backgroundColor: '#a855f7',
-            color: 'white',
-            padding: '8px 16px',
-            borderRadius: '6px',
-            fontSize: '14px',
-            fontWeight: 500,
-            boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
-            border: 'none',
-            cursor: 'pointer'
-          }}
-          onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#9333ea'}
-          onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#a855f7'}
+          className="px-3 py-1.5 rounded-md text-sm font-medium bg-purple-700 hover:bg-purple-800 text-white shadow-sm transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-1"
           title="Auto-schedule tasks based on dependencies"
         >
-          🤖 Auto-Schedule
+          <span aria-hidden="true">🤖 </span>Auto-Schedule
         </button>
         
         {/* Critical path toggle */}
         <button
+          type="button"
+          aria-pressed={showCriticalPath}
           onClick={() => useGanttStore.getState().toggleCriticalPath()}
-          className={`px-3 py-1 rounded text-sm font-medium ${
-            showCriticalPath ? 'bg-red-500 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+          className={`px-3 py-1.5 rounded text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+            showCriticalPath ? 'bg-red-600 text-white' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
           }`}
           title="Toggle Critical Path"
         >
-          🔴 Critical
+          <span aria-hidden="true">🔴 </span>Critical
         </button>
         
         {/* Zoom controls */}
         <button
+          type="button"
+          aria-pressed={zoomLevel === 'day'}
           onClick={() => useGanttStore.getState().setZoomLevel('day')}
-          className={`px-3 py-1 rounded text-sm font-medium ${
-            zoomLevel === 'day' ? 'bg-blue-500 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+          className={`px-3 py-1.5 rounded text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+            zoomLevel === 'day' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
           }`}
         >
           Day
         </button>
         <button
+          type="button"
+          aria-pressed={zoomLevel === 'week'}
           onClick={() => useGanttStore.getState().setZoomLevel('week')}
-          className={`px-3 py-1 rounded text-sm font-medium ${
-            zoomLevel === 'week' ? 'bg-blue-500 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+          className={`px-3 py-1.5 rounded text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+            zoomLevel === 'week' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
           }`}
         >
           Week
         </button>
         <button
+          type="button"
+          aria-pressed={zoomLevel === 'month'}
           onClick={() => useGanttStore.getState().setZoomLevel('month')}
-          className={`px-3 py-1 rounded text-sm font-medium ${
-            zoomLevel === 'month' ? 'bg-blue-500 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+          className={`px-3 py-1.5 rounded text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+            zoomLevel === 'month' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
           }`}
         >
           Month
@@ -1018,26 +1008,30 @@ export function GanttCanvas() {
         {/* Manual column-width adjust */}
         <div className="flex items-center gap-1 ml-1 pl-2 border-l border-gray-200">
           <button
+            type="button"
+            aria-label="Narrower columns"
             onClick={() => {
               const s = useGanttStore.getState();
               s.setWidthScale(s.widthScale - 0.2);
             }}
             disabled={widthScale <= 0.4}
-            className="w-7 h-7 rounded bg-gray-100 text-gray-700 hover:bg-gray-200 font-bold disabled:opacity-40 disabled:cursor-not-allowed"
+            className="w-7 h-7 rounded bg-gray-100 text-gray-800 hover:bg-gray-200 font-bold disabled:opacity-40 disabled:cursor-not-allowed transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             title="Narrower columns"
           >
             −
           </button>
-          <span className="text-xs font-medium text-gray-600 w-10 text-center tabular-nums" title="Column width">
+          <span className="text-xs font-medium text-gray-700 w-10 text-center tabular-nums" title="Column width">
             {Math.round(widthScale * 100)}%
           </span>
           <button
+            type="button"
+            aria-label="Wider columns"
             onClick={() => {
               const s = useGanttStore.getState();
               s.setWidthScale(s.widthScale + 0.2);
             }}
             disabled={widthScale >= 3}
-            className="w-7 h-7 rounded bg-gray-100 text-gray-700 hover:bg-gray-200 font-bold disabled:opacity-40 disabled:cursor-not-allowed"
+            className="w-7 h-7 rounded bg-gray-100 text-gray-800 hover:bg-gray-200 font-bold disabled:opacity-40 disabled:cursor-not-allowed transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             title="Wider columns"
           >
             +
@@ -1072,12 +1066,14 @@ export function GanttCanvas() {
       
       {/* Selection count indicator */}
       {selectedTaskIds.size > 0 && (
-        <div className="fixed top-4 left-1/2 transform -translate-x-1/2 bg-blue-500 text-white px-4 py-2 rounded-full shadow-lg z-20 flex items-center gap-2">
-          <span className="font-semibold">{selectedTaskIds.size}</span>
+        <div className="fixed top-4 left-1/2 transform -translate-x-1/2 bg-blue-600 text-white px-4 py-2 rounded-full shadow-lg z-20 flex items-center gap-2">
+          <span className="font-semibold tabular-nums">{selectedTaskIds.size}</span>
           <span>selected</span>
           <button
+            type="button"
+            aria-label="Clear task selection"
             onClick={() => clearSelection()}
-            className="ml-2 hover:bg-blue-600 rounded-full w-6 h-6 flex items-center justify-center"
+            className="ml-2 hover:bg-blue-700 rounded-full w-6 h-6 flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
             ✕
           </button>
