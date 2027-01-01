@@ -979,7 +979,7 @@ export function GanttCanvas() {
           aria-pressed={zoomLevel === 'day'}
           onClick={() => useGanttStore.getState().setZoomLevel('day')}
           className={`px-3 py-1.5 rounded text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-            zoomLevel === 'day' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
+            zoomLevel === 'day' ? 'active bg-blue-600 text-white' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
           }`}
         >
           Day
@@ -989,7 +989,7 @@ export function GanttCanvas() {
           aria-pressed={zoomLevel === 'week'}
           onClick={() => useGanttStore.getState().setZoomLevel('week')}
           className={`px-3 py-1.5 rounded text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-            zoomLevel === 'week' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
+            zoomLevel === 'week' ? 'active bg-blue-600 text-white' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
           }`}
         >
           Week
@@ -999,7 +999,7 @@ export function GanttCanvas() {
           aria-pressed={zoomLevel === 'month'}
           onClick={() => useGanttStore.getState().setZoomLevel('month')}
           className={`px-3 py-1.5 rounded text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-            zoomLevel === 'month' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
+            zoomLevel === 'month' ? 'active bg-blue-600 text-white' : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
           }`}
         >
           Month

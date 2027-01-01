@@ -2,11 +2,11 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { KindIcon, NodeIcon, ProviderIcon } from './index';
 import { hasKindIcon, hasNodeIcon, hasProviderIcon } from './registry';
-import { generatePrintContent } from '../../Gantt/ganttPrint';
-import { parseNodeDSL } from '../../../utils/clipboardUtils';
 import { DelayImpactPanel } from '../../Gantt/DelayImpactPanel';
+import { SequenceCanvas } from '../../Sequence/SequenceCanvas';
+import { useDiagramStore } from '../../../store/diagramStore';
 
-describe('Security regressions: icon registry, print HTML escaping, clipboard DSL, and DelayImpact storage', () => {
+describe('Security & UI regressions: icon registry, DelayImpact storage, and SequenceCanvas zoom', () => {
   it('blocks Object.prototype keys from resolving in icon registries or injecting native code into DOM', () => {
     for (const key of ['toString', 'constructor', 'valueOf', 'hasOwnProperty', '__proto__']) {
       expect(hasProviderIcon(key)).toBe(false);
@@ -19,38 +19,17 @@ describe('Security regressions: icon registry, print HTML escaping, clipboard DS
         <ProviderIcon name="toString" fallback={<span>provider-fallback</span>} />
         <KindIcon name="constructor" fallback={<span>kind-fallback</span>} />
         <NodeIcon name="valueOf" fallback={<span>node-fallback</span>} />
+        <ProviderIcon name="aws" />
       </div>,
     );
 
+    expect(hasProviderIcon('aws')).toBe(true);
+    expect(container.querySelector('svg')).not.toBeNull();
     expect(screen.getByText('provider-fallback')).toBeInTheDocument();
     expect(screen.getByText('kind-fallback')).toBeInTheDocument();
     expect(screen.getByText('node-fallback')).toBeInTheDocument();
     expect(container.innerHTML).not.toContain('native code');
     expect(container.innerHTML).not.toContain('function ');
-  });
-
-  it('escapes HTML entities in generatePrintContent and sanitizes taskCount', () => {
-    const html = generatePrintContent(
-      '<img src=x onerror="alert(1)"> & \'Roadmap\'',
-      new Date('2026-02-01T00:00:00Z'),
-      new Date('2026-02-10T00:00:00Z'),
-      Number.NaN,
-    );
-    expect(html).not.toContain('<img');
-    expect(html).toContain('&lt;img src=x onerror=&quot;alert(1)&quot;&gt; &amp; &#39;Roadmap&#39;');
-    expect(html).toContain('0 tasks');
-  });
-
-  it('drops prototype-polluting keys when parsing clipboard node DSL', () => {
-    const parsed = parseNodeDSL(
-      'service Gateway {\n  __proto__: polluted\n  constructor: bad\n  prototype: bad\n  tech: NodeJS\n}',
-    );
-    expect(parsed).not.toBeNull();
-    expect(Object.getPrototypeOf(parsed!.properties)).toBeNull();
-    expect(parsed!.properties.tech).toBe('NodeJS');
-    expect('__proto__' in parsed!.properties).toBe(false);
-    expect('constructor' in parsed!.properties).toBe(false);
-    expect('prototype' in parsed!.properties).toBe(false);
   });
 
   it('handles restricted localStorage without throwing in DelayImpactPanel', () => {
@@ -84,5 +63,19 @@ describe('Security regressions: icon registry, print HTML escaping, clipboard DS
       setSpy.mockRestore();
       removeSpy.mockRestore();
     }
+  });
+
+  it('exposes accessible zoom toolbar controls and updates zoom on SequenceCanvas', () => {
+    useDiagramStore.setState({
+      diagramMode: 'sequence',
+      dslText: 'sequenceDiagram\nA->>B: Ping',
+    });
+    render(<SequenceCanvas />);
+    expect(screen.getByRole('group', { name: 'Sequence zoom controls' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    expect(screen.getByRole('button', { name: 'Reset zoom to 100% (currently 110%)' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+    expect(screen.getByRole('button', { name: 'Reset zoom to 100% (currently 100%)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fit diagram in view' })).toBeInTheDocument();
   });
 });

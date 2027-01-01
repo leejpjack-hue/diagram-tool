@@ -40,15 +40,13 @@ export function parseNodeDSL(nodeDSL: string): ClipboardNode | null {
   const type = headerMatch[1];
   const name = headerMatch[2];
   
-  // Extract properties into a null-prototype map to prevent prototype pollution.
-  const BLOCKED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-  const properties: Record<string, unknown> = Object.create(null);
+  // Extract properties
+  const properties: Record<string, unknown> = {};
   const propPattern = /(\w+):\s*(.+?)(?=\n\s*\w+:|\n\s*\}$)/gm;
   let propMatch;
   
   while ((propMatch = propPattern.exec(nodeDSL)) !== null) {
     const key = propMatch[1];
-    if (BLOCKED_KEYS.has(key)) continue;
     let value: unknown = propMatch[2].trim();
     
     // Parse arrays

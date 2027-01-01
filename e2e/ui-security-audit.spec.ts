@@ -220,7 +220,7 @@ test.describe('UI & Security Audit regressions (c99875f8)', () => {
 
     // Gantt toolbars wrap cleanly inside 390px phone viewport with zero unlabeled buttons or dangling aria-controls.
     await page.getByRole('button', { name: 'Gantt', exact: true }).click();
-    const delayBtn = page.getByRole('button', { name: /Delay Impact/i });
+    const delayBtn = page.getByRole('button', { name: 'Delay Impact', exact: true });
     const autoBtn = page.getByRole('button', { name: /Auto-Schedule/i });
     const narrowBtn = page.getByRole('button', { name: 'Narrower columns' });
     const wideBtn = page.getByRole('button', { name: 'Wider columns' });
@@ -257,6 +257,14 @@ test.describe('UI & Security Audit regressions (c99875f8)', () => {
     expect(audit.hOverflow).toBeLessThanOrEqual(0);
     expect(audit.brokenControls).toBe(0);
     expect(audit.unlabeled).toEqual([]);
+
+    // Delay Impact toggle and panel close expose explicit accessible names & pressed state.
+    await delayBtn.click();
+    await expect(delayBtn).toHaveAttribute('aria-pressed', 'true');
+    const closeDelay = page.getByRole('button', { name: 'Close delay impact panel' });
+    await expect(closeDelay).toBeVisible();
+    await closeDelay.click();
+    await expect(delayBtn).toHaveAttribute('aria-pressed', 'false');
 
     if (process.env.CAPTURE_AUDIT_2081 === '1') {
       await page.waitForTimeout(250);
