@@ -13,7 +13,9 @@ export interface SimpleCSVRow {
 
 export type CSVFormat = 'simple' | 'detailed' | 'otel';
 
-const PROTOCOL_MAP: Record<string, string> = {
+const BLOCKED_HEADER_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+const PROTOCOL_MAP: Record<string, string> = Object.assign(Object.create(null), {
   // HTTP/REST → Service (Blue)
   'http': 'service',
   'https': 'service',
@@ -38,7 +40,7 @@ const PROTOCOL_MAP: Record<string, string> = {
   'kafka': 'queue',
   'rabbitmq': 'queue',
   'sqs': 'queue',
-};
+});
 
 /**
  * Detect CSV format from headers
@@ -110,10 +112,13 @@ export function parseCSV(content: string): SimpleCSVRow[] {
   const headers = parseCSVLine(lines[0]);
   const format = detectCSVFormat(headers);
 
-  // Map to lowercase for easier lookup
-  const headerMap: Record<string, number> = {};
+  // Map to lowercase for easier lookup without Object.prototype collisions
+  const headerMap: Record<string, number> = Object.create(null);
   headers.forEach((header, index) => {
-    headerMap[header.toLowerCase().trim()] = index;
+    const key = header.toLowerCase().trim();
+    if (key && !BLOCKED_HEADER_KEYS.has(key)) {
+      headerMap[key] = index;
+    }
   });
 
   // Parse data rows

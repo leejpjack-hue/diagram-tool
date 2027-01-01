@@ -98,4 +98,76 @@ test.describe('UI & Security Audit regressions (c99875f8)', () => {
       await page.screenshot({ path: 'docs/walkthrough/audit-c99875f8-phone.png' });
     }
   });
+
+  test('ExportPanel uses valid indigo/emerald borders and linked Image resolution select on desktop', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openAiAgentExample(page);
+    const dismiss = page.locator('[title="Dismiss notification"]');
+    if (await dismiss.count()) await dismiss.first().click();
+
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    const pngBtn = page.getByRole('button', { name: /Crisp image for docs/ });
+    await expect(pngBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Verify Tailwind v4 border-indigo-600 actually compiled (not fallback black rgb(17, 24, 39)).
+    const pngBorder = await pngBtn.evaluate(el => getComputedStyle(el).borderColor);
+    expect(pngBorder).not.toBe('rgb(17, 24, 39)');
+
+    await expect(page.getByLabel('Image resolution')).toBeVisible();
+
+    if (process.env.CAPTURE_AUDIT_0DDF === '1') {
+      await page.screenshot({ path: 'docs/walkthrough/audit-0ddf280e-export-desktop.png' });
+    }
+
+    const jsonBtn = page.getByRole('button', { name: /Structured data for tools/ });
+    await jsonBtn.click();
+    await expect(jsonBtn).toHaveAttribute('aria-pressed', 'true');
+    const jsonBorder = await jsonBtn.evaluate(el => getComputedStyle(el).borderColor);
+    expect(jsonBorder).not.toBe('rgb(17, 24, 39)');
+  });
+
+  test('PresentationCanvas stacks Frames below canvas on 390x844 phone with zero unlabeled controls', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openAiAgentExample(page);
+    const dismiss = page.locator('[title="Dismiss notification"]');
+    if (await dismiss.count()) await dismiss.first().click();
+
+    const viewDeckBtn = page.getByRole('button', { name: /View deck/i });
+    await expect(viewDeckBtn).toBeVisible();
+    await viewDeckBtn.click();
+    await expect(page.getByRole('heading', { name: 'Frames' })).toBeVisible({ timeout: 15_000 });
+    const deckDismiss = page.locator('[title="Dismiss notification"]');
+    if (await deckDismiss.count()) await deckDismiss.first().click();
+
+    // Main presentation canvas gets full phone width (>= 360px), not crushed to 134px.
+    const mainBox = await page.getByRole('main').boundingBox();
+    const asideBox = await page.getByLabel('Frames').boundingBox();
+    expect(mainBox).not.toBeNull();
+    expect(asideBox).not.toBeNull();
+    expect(mainBox!.width).toBeGreaterThanOrEqual(360);
+    expect(asideBox!.y).toBeGreaterThanOrEqual(mainBox!.y + mainBox!.height - 2);
+
+    // Zero horizontal overflow and zero unlabeled visible icon-only buttons.
+    const audit = await page.evaluate(() => {
+      const hOverflow = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth;
+      const unlabeled = [...document.querySelectorAll('button')]
+        .filter(btn => {
+          const s = getComputedStyle(btn);
+          const r = btn.getBoundingClientRect();
+          if (s.display === 'none' || s.visibility === 'hidden' || r.width === 0 || r.height === 0) return false;
+          const text = (btn.innerText || '').trim();
+          const aria = (btn.getAttribute('aria-label') || btn.getAttribute('aria-labelledby') || '').trim();
+          return !text && !aria;
+        })
+        .map(btn => btn.getAttribute('title') || btn.className);
+      return { hOverflow, unlabeled };
+    });
+    expect(audit.hOverflow).toBeLessThanOrEqual(0);
+    expect(audit.unlabeled).toEqual([]);
+
+    if (process.env.CAPTURE_AUDIT_0DDF === '1') {
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: 'docs/walkthrough/audit-0ddf280e-presentation-phone.png' });
+    }
+  });
 });

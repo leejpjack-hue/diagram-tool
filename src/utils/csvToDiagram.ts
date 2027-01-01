@@ -155,8 +155,8 @@ export async function importCSVFile(file: File): Promise<ParsedDiagram> {
           throw new Error('No data rows found in CSV');
         }
 
-        // Get file name without extension for diagram title
-        const title = file.name.replace(/\.csv$/i, '');
+        // Get sanitized file name without extension for diagram title
+        const title = sanitizeImportPlainText(file.name.replace(/\.csv$/i, ''), 'APM Service Map');
 
         // Convert to diagram
         const diagram = csvToDiagram(rows, title);
