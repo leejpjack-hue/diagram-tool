@@ -170,4 +170,105 @@ test.describe('UI & Security Audit regressions (c99875f8)', () => {
       await page.screenshot({ path: 'docs/walkthrough/audit-0ddf280e-presentation-phone.png' });
     }
   });
+
+  test('Template Gallery wraps categories and keeps search input inside 390x844 phone dialog', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openAiAgentExample(page);
+    const dismiss = page.locator('[title="Dismiss notification"]');
+    if (await dismiss.count()) await dismiss.first().click();
+
+    await page.getByRole('button', { name: 'Templates', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Template Gallery' });
+    await expect(dialog).toBeVisible();
+
+    const search = dialog.getByRole('searchbox', { name: 'Search templates' });
+    const ganttBtn = dialog.getByRole('button', { name: 'Gantt', exact: true });
+    await expect(search).toBeVisible();
+    await expect(ganttBtn).toBeVisible();
+
+    const dialogBox = await dialog.boundingBox();
+    const searchBox = await search.boundingBox();
+    const ganttBox = await ganttBtn.boundingBox();
+    expect(dialogBox).not.toBeNull();
+    expect(searchBox).not.toBeNull();
+    expect(ganttBox).not.toBeNull();
+    expect(searchBox!.x).toBeGreaterThanOrEqual(dialogBox!.x);
+    expect(searchBox!.x + searchBox!.width).toBeLessThanOrEqual(dialogBox!.x + dialogBox!.width + 1);
+    expect(ganttBox!.x + ganttBox!.width).toBeLessThanOrEqual(dialogBox!.x + dialogBox!.width + 1);
+
+    const dialogOverflowX = await dialog.evaluate(el => el.scrollWidth - el.clientWidth);
+    expect(dialogOverflowX).toBeLessThanOrEqual(0);
+
+    if (process.env.CAPTURE_AUDIT_2081 === '1') {
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: 'docs/walkthrough/audit-20811b43-templates-phone.png' });
+    }
+  });
+
+  test('Gantt and Sequence views fit inside 390x844 phone with accessible controls and valid aria-controls', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openAiAgentExample(page);
+    const dismiss = page.locator('[title="Dismiss notification"]');
+    if (await dismiss.count()) await dismiss.first().click();
+
+    // Sequence zoom controls expose explicit accessible names.
+    await page.getByRole('button', { name: 'Sequence', exact: true }).click();
+    await page.getByRole('tab', { name: 'Canvas' }).click();
+    await expect(page.getByRole('button', { name: 'Zoom out' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Zoom in' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Fit diagram in view' })).toBeVisible();
+
+    // Gantt toolbars wrap cleanly inside 390px phone viewport with zero unlabeled buttons or dangling aria-controls.
+    await page.getByRole('button', { name: 'Gantt', exact: true }).click();
+    const delayBtn = page.getByRole('button', { name: 'Delay Impact', exact: true });
+    const autoBtn = page.getByRole('button', { name: /Auto-Schedule/i });
+    const narrowBtn = page.getByRole('button', { name: 'Narrower columns' });
+    const wideBtn = page.getByRole('button', { name: 'Wider columns' });
+    await expect(delayBtn).toBeVisible();
+    await expect(autoBtn).toBeVisible();
+    await expect(narrowBtn).toBeVisible();
+    await expect(wideBtn).toBeVisible();
+
+    for (const btn of [delayBtn, autoBtn, narrowBtn, wideBtn]) {
+      const box = await btn.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+    }
+
+    const audit = await page.evaluate(() => {
+      const hOverflow = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth;
+      const brokenControls = [...document.querySelectorAll('[aria-controls]')].filter(el => {
+        const id = el.getAttribute('aria-controls');
+        return Boolean(id && !document.getElementById(id));
+      }).length;
+      const unlabeled = [...document.querySelectorAll('button')]
+        .filter(btn => {
+          const s = getComputedStyle(btn);
+          const r = btn.getBoundingClientRect();
+          if (s.display === 'none' || s.visibility === 'hidden' || r.width === 0 || r.height === 0) return false;
+          const text = (btn.innerText || '').trim();
+          const aria = (btn.getAttribute('aria-label') || btn.getAttribute('aria-labelledby') || '').trim();
+          return !aria && (!text || /^[−+\-×✕?◀▶▼]$/.test(text));
+        })
+        .map(btn => btn.getAttribute('title') || btn.className);
+      return { hOverflow, brokenControls, unlabeled };
+    });
+    expect(audit.hOverflow).toBeLessThanOrEqual(0);
+    expect(audit.brokenControls).toBe(0);
+    expect(audit.unlabeled).toEqual([]);
+
+    // Delay Impact toggle and panel close expose explicit accessible names & pressed state.
+    await delayBtn.click();
+    await expect(delayBtn).toHaveAttribute('aria-pressed', 'true');
+    const closeDelay = page.getByRole('button', { name: 'Close delay impact panel' });
+    await expect(closeDelay).toBeVisible();
+    await closeDelay.click();
+    await expect(delayBtn).toHaveAttribute('aria-pressed', 'false');
+
+    if (process.env.CAPTURE_AUDIT_2081 === '1') {
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: 'docs/walkthrough/audit-20811b43-gantt-phone.png' });
+    }
+  });
 });

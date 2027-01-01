@@ -67,13 +67,15 @@ export function TemplatePicker({ open, onClose, onPick }: TemplatePickerProps) {
         </div>
 
         {/* Toolbar */}
-        <div className="flex items-center gap-3 px-6 py-3 border-b border-gray-100 bg-gray-50">
-          <div className="flex gap-1">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 px-4 sm:px-6 py-3 border-b border-gray-100 bg-gray-50">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter templates by category">
             {CATEGORIES.map(c => (
               <button
                 key={c}
+                type="button"
+                aria-pressed={category === c}
                 onClick={() => setCategory(c)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                   category === c
                     ? 'bg-indigo-600 text-white shadow-sm'
                     : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-100'
@@ -83,29 +85,33 @@ export function TemplatePicker({ open, onClose, onPick }: TemplatePickerProps) {
               </button>
             ))}
           </div>
-          <input
-            type="text"
-            placeholder="Search templates..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="flex-1 px-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          />
-          <span className="text-xs text-gray-600 whitespace-nowrap">
-            {filtered.length} template{filtered.length === 1 ? '' : 's'}
-          </span>
+          <div className="flex items-center gap-2 flex-1 min-w-0">
+            <input
+              type="search"
+              aria-label="Search templates"
+              placeholder="Search templates..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="flex-1 min-w-0 px-3 py-1.5 text-sm border border-gray-200 rounded-md bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            />
+            <span className="text-xs text-gray-600 whitespace-nowrap tabular-nums" aria-live="polite">
+              {filtered.length} template{filtered.length === 1 ? '' : 's'}
+            </span>
+          </div>
         </div>
 
         {/* Grid */}
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {filtered.length === 0 ? (
-            <div className="text-center text-gray-500 text-sm py-12">No templates match your search.</div>
+            <div className="text-center text-gray-600 text-sm py-12">No templates match your search.</div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {filtered.map(t => (
                 <button
                   key={t.id}
+                  type="button"
                   onClick={() => { onPick(t); onClose(); }}
-                  className="text-left border border-gray-200 rounded-xl p-3 hover:border-indigo-400 hover:shadow-lg hover:-translate-y-0.5 transition-[border-color,box-shadow,transform] duration-200 motion-reduce:transition-none bg-white group"
+                  className="text-left border border-gray-200 rounded-xl p-3 hover:border-indigo-400 hover:shadow-lg hover:-translate-y-0.5 transition-[border-color,box-shadow,transform] duration-200 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 bg-white group"
                 >
                   <TemplateThumb template={t} />
                   <div className="flex items-center gap-2 mt-3 mb-1.5">
@@ -113,7 +119,7 @@ export function TemplatePicker({ open, onClose, onPick }: TemplatePickerProps) {
                       {t.category}
                     </span>
                     {t.tags.slice(0, 2).map(tag => (
-                      <span key={tag} className="text-[10px] text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded">
+                      <span key={tag} className="text-[10px] text-gray-700 bg-gray-100 px-1.5 py-0.5 rounded">
                         {tag}
                       </span>
                     ))}

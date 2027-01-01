@@ -6,6 +6,7 @@ import { TemplatePicker } from '../TemplatePicker/TemplatePicker';
 import { GanttExportDialog } from '../Gantt/GanttExportDialog';
 import { GanttShortcutsHelp } from '../Gantt/GanttShortcutsHelp';
 import { GanttTemplatePicker } from '../Gantt/GanttTemplatePicker';
+import { GanttFilterBar } from '../Gantt/GanttFilterBar';
 import { MAX_IMPORT_BYTES } from '../../utils/importSanitizer';
 
 describe('Modal dialog accessibility and Escape dismissal', () => {
@@ -39,6 +40,8 @@ describe('Modal dialog accessibility and Escape dismissal', () => {
     const closeTpl = vi.fn();
     const { unmount: unmountTpl } = render(<TemplatePicker open onClose={closeTpl} onPick={vi.fn()} />);
     expect(screen.getByRole('dialog', { name: 'Template Gallery' })).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByRole('searchbox', { name: 'Search templates' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(closeTpl).toHaveBeenCalledTimes(1);
     unmountTpl();
@@ -64,5 +67,21 @@ describe('Modal dialog accessibility and Escape dismissal', () => {
     expect(screen.getByRole('button', { name: 'Close task templates' })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(closeGanttTpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('wires GanttFilterBar date-range-picker aria-controls, linked date labels, and shortcuts accessible name', () => {
+    render(<GanttFilterBar onShowShortcuts={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Keyboard shortcuts' })).toBeInTheDocument();
+
+    const toggle = screen.getByRole('button', { name: 'Date Range' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).not.toHaveAttribute('aria-controls');
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute('aria-controls', 'date-range-picker');
+    expect(document.getElementById('date-range-picker')).not.toBeNull();
+    expect(screen.getByLabelText('From:')).toBeInTheDocument();
+    expect(screen.getByLabelText('To:')).toBeInTheDocument();
   });
 });
