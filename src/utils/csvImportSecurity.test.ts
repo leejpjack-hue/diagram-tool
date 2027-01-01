@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_CSV_ROWS, parseCSV } from './csvParser';
+import { MAX_CSV_ROWS, getNodeTypeFromProtocol, parseCSV } from './csvParser';
 import { csvToDSL, importCSVFile } from './csvToDiagram';
 import { MAX_IMPORT_BYTES } from './importSanitizer';
 import { saveManager } from './saveManager';
@@ -81,5 +81,33 @@ describe('CSV and legacy diagram import hardening', () => {
     expect(loaded.title).toBe('Orders');
     expect(loaded.mode).toBe('flow');
     expect('extraUntrusted' in loaded).toBe(false);
+  });
+
+  it('prevents Object.prototype collisions in getNodeTypeFromProtocol, parseCSV headers, and CSV titles', async () => {
+    for (const key of ['toString', 'constructor', 'valueOf', '__proto__', 'hasOwnProperty']) {
+      expect(getNodeTypeFromProtocol(key)).toBe('service');
+    }
+    const dsl = csvToDSL([{ source_service: 'api', target_service: 'worker', protocol: 'toString' }]);
+    expect(dsl).toContain('service worker {');
+    expect(dsl).not.toContain('function toString');
+
+    const rows = parseCSV('__proto__,constructor,source_service,target_service,protocol\nx,y,gateway,orders,http');
+    expect(({} as Record<string, unknown>).x).toBeUndefined();
+    expect(rows).toEqual([{
+      source_service: 'gateway',
+      target_service: 'orders',
+      protocol: 'http',
+      operation: undefined,
+      details: undefined,
+    }]);
+
+    const file = new File(
+      ['source_service,target_service,protocol\ngateway,orders,http\n'],
+      '<script>alert(1)</script>ServiceMap.csv',
+      { type: 'text/csv' },
+    );
+    const diagram = await importCSVFile(file);
+    expect(diagram.title).toBe('ServiceMap');
+    expect(diagram.title).not.toContain('<script');
   });
 });

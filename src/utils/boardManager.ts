@@ -8,7 +8,7 @@ import {
 import { unsupportedMermaidOpenError } from './boardFile';
 import { detectRawDiagramImport } from './sourceText';
 import { importDrawio, looksLikeDrawio } from './drawioImport';
-import { assertImportSize, sanitizeImportPlainText } from './importSanitizer';
+import { MAX_IMPORT_BYTES, assertImportSize, sanitizeImportPlainText } from './importSanitizer';
 import { iconStyleForStorage, type IconStyleId } from '../components/Canvas/iconStyles';
 import { showStepNumbersForStorage } from './boardFormat';
 
@@ -227,15 +227,86 @@ interface PendingBoardWrite {
   savedAt: string;
 }
 
+const VALID_BOARD_MODES = new Set<BoardMode>(['architecture', 'flow', 'sequence', 'gantt']);
+const BLOCKED_STORAGE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** Strictly validate staged localStorage pending writes before overlaying onto boards. */
+export function parsePendingBoardWrites(raw: string | null): Record<string, PendingBoardWrite> {
+  const out: Record<string, PendingBoardWrite> = Object.create(null);
+  if (!raw || raw.length > MAX_IMPORT_BYTES) return out;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return out;
+    for (const [id, entry] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!id || BLOCKED_STORAGE_KEYS.has(id)) continue;
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const obj = entry as Record<string, unknown>;
+      if (
+        typeof obj.dslText !== 'string' || obj.dslText.length > MAX_IMPORT_BYTES
+        || typeof obj.mode !== 'string' || !VALID_BOARD_MODES.has(obj.mode as BoardMode)
+        || typeof obj.savedAt !== 'string' || !obj.savedAt.trim()
+      ) {
+        continue;
+      }
+      const title = typeof obj.title === 'string' && obj.title.trim()
+        ? sanitizeImportPlainText(obj.title)
+        : undefined;
+      out[id] = {
+        dslText: obj.dslText,
+        mode: obj.mode as BoardMode,
+        ...(title ? { title } : {}),
+        savedAt: obj.savedAt,
+      };
+    }
+    return out;
+  } catch {
+    return out;
+  }
+}
+
+/** Strictly validate legacy localStorage board arrays during one-time workspace migration. */
+export function parseLegacyBoards(raw: string | null): Array<Partial<Board> & Pick<Board, 'id' | 'title' | 'mode' | 'dslText' | 'createdAt' | 'updatedAt'>> {
+  if (!raw || raw.length > MAX_IMPORT_BYTES) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const valid: Array<Partial<Board> & Pick<Board, 'id' | 'title' | 'mode' | 'dslText' | 'createdAt' | 'updatedAt'>> = [];
+    for (const entry of parsed) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const obj = entry as Record<string, unknown>;
+      if (
+        typeof obj.id !== 'string' || !obj.id.trim()
+        || typeof obj.title !== 'string' || !obj.title.trim()
+        || typeof obj.mode !== 'string' || !VALID_BOARD_MODES.has(obj.mode as BoardMode)
+        || typeof obj.dslText !== 'string' || obj.dslText.length > MAX_IMPORT_BYTES
+        || typeof obj.createdAt !== 'string' || !obj.createdAt.trim()
+        || typeof obj.updatedAt !== 'string' || !obj.updatedAt.trim()
+      ) {
+        continue;
+      }
+      valid.push({
+        id: obj.id,
+        title: sanitizeImportPlainText(obj.title, 'Untitled board'),
+        description: typeof obj.description === 'string' ? sanitizeImportPlainText(obj.description) : '',
+        mode: obj.mode as BoardMode,
+        dslText: obj.dslText,
+        createdAt: obj.createdAt,
+        updatedAt: obj.updatedAt,
+        tags: Array.isArray(obj.tags) ? obj.tags.filter((t): t is string => typeof t === 'string') : [],
+        starred: obj.starred === true,
+      });
+    }
+    return valid;
+  } catch {
+    return [];
+  }
+}
+
 function readPendingBoardWrites(): Record<string, PendingBoardWrite> {
   try {
-    const raw = localStorage.getItem(PENDING_BOARD_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== 'object') return {};
-    return parsed as Record<string, PendingBoardWrite>;
+    return parsePendingBoardWrites(localStorage.getItem(PENDING_BOARD_KEY));
   } catch {
-    return {};
+    return Object.create(null);
   }
 }
 
@@ -584,9 +655,19 @@ export class BoardManager {
 
   private async runInitialization(): Promise<void> {
     const existing = await this.repository.getAll<StoredBoard>('boards');
-    if (!localStorage.getItem(MIGRATION_KEY)) {
+    let migrated = false;
+    try {
+      migrated = Boolean(localStorage.getItem(MIGRATION_KEY));
+    } catch {
+      migrated = true;
+    }
+    if (!migrated) {
       if (existing.length === 0) await this.migrateLegacyBoards();
-      localStorage.setItem(MIGRATION_KEY, new Date().toISOString());
+      try {
+        localStorage.setItem(MIGRATION_KEY, new Date().toISOString());
+      } catch {
+        // Storage unavailable or private mode.
+      }
     }
     await this.purgeExpiredTrash();
     const preferences = await this.repository.get<DashboardPreferences>('preferences', 'dashboard');
@@ -594,16 +675,15 @@ export class BoardManager {
   }
 
   private async migrateLegacyBoards(): Promise<void> {
-    let legacyBoards: Array<Partial<Board>> = [];
+    let raw: string | null = null;
     try {
-      const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
-      if (raw) legacyBoards = JSON.parse(raw) as Array<Partial<Board>>;
+      raw = localStorage.getItem(LEGACY_STORAGE_KEY);
     } catch {
-      legacyBoards = [];
+      raw = null;
     }
+    const legacyBoards = parseLegacyBoards(raw);
 
     for (const legacy of legacyBoards) {
-      if (!legacy.id || !legacy.title || !legacy.mode || !legacy.dslText || !legacy.createdAt || !legacy.updatedAt) continue;
       await this.repository.put('boards', await storeBoard(normalizeBoard(legacy as Board)));
     }
 

@@ -16,6 +16,7 @@ export function ImportPanel({ onImport }: ImportPanelProps) {
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
+    e.target.value = '';
     if (!selectedFile) return;
 
     if (!selectedFile.name.toLowerCase().endsWith('.csv')) {
@@ -96,17 +97,18 @@ export function ImportPanel({ onImport }: ImportPanelProps) {
           
           {!file ? (
             <button
+              type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="w-full p-6 border-2 border-dashed border-gray-300 rounded-xl hover:border-blue-500 hover:bg-blue-50 transition text-center"
+              className="w-full p-6 border-2 border-dashed border-gray-300 rounded-xl hover:border-indigo-500 hover:bg-blue-50 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 text-center"
             >
-              <div className="text-3xl mb-2">📄</div>
+              <div aria-hidden="true" className="text-3xl mb-2">📄</div>
               <div className="font-semibold text-gray-700">Choose a CSV file</div>
-              <div className="text-xs text-gray-500 mt-1">Service maps from Datadog, Jaeger, or OpenTelemetry</div>
+              <div className="text-xs text-gray-600 mt-1">Service maps from Datadog, Jaeger, or OpenTelemetry</div>
             </button>
           ) : (
             <div className="p-4 bg-green-50 border-2 border-green-300 rounded-xl">
               <div className="flex items-center gap-2">
-                <span className="text-2xl">✓</span>
+                <span aria-hidden="true" className="text-2xl">✓</span>
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-gray-900 truncate">{file.name}</div>
                   {stats && (
@@ -122,8 +124,8 @@ export function ImportPanel({ onImport }: ImportPanelProps) {
 
         {/* Error */}
         {error && (
-          <div className="mb-4 p-3 bg-red-50 border-2 border-red-300 rounded-xl text-red-700 text-sm font-medium">
-            ⚠️ {error}
+          <div role="alert" className="mb-4 p-3 bg-red-50 border-2 border-red-300 rounded-xl text-red-700 text-sm font-medium">
+            <span aria-hidden="true">⚠️ </span>{error}
           </div>
         )}
 
@@ -150,12 +152,13 @@ export function ImportPanel({ onImport }: ImportPanelProps) {
 
         {/* Import Button */}
         <button
+          type="button"
           onClick={handleImport}
           disabled={rows.length === 0}
-          className={`w-full py-3 rounded-xl font-bold transition-[background-color,color,box-shadow,transform] duration-200 motion-reduce:transition-none ${
+          className={`w-full py-3 rounded-xl font-bold transition-[background-color,color,box-shadow,transform] duration-200 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${
             rows.length > 0
               ? 'bg-gradient-to-br from-blue-500 to-purple-600 text-white hover:shadow-lg hover:-translate-y-0.5'
-              : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+              : 'bg-gray-200 text-gray-600 cursor-not-allowed'
           }`}
         >
           Generate diagram
