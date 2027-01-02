@@ -348,17 +348,17 @@ body {
 
 .badge-success {
   background: #D1FAE5;
-  color: var(--success-600);
+  color: #065F46;
 }
 
 .badge-warning {
   background: #FEF3C7;
-  color: var(--warning-600);
+  color: #92400E;
 }
 
 .badge-danger {
   background: #FEE2E2;
-  color: var(--danger-600);
+  color: #991B1B;
 }
 
 /* ===== APP FOOTER ===== */

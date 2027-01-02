@@ -44,9 +44,10 @@ export function GanttFilterBar({ onShowTemplates, onShowShortcuts }: GanttFilter
       {/* Undo/Redo Buttons */}
       <div className="flex items-center gap-1 mr-2 pr-2 border-r border-gray-200">
         <button
+          type="button"
           onClick={undo}
           disabled={!canUndo}
-          className={`p-1.5 rounded transition-colors ${
+          className={`p-1.5 rounded transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
             canUndo 
               ? 'hover:bg-gray-100 text-gray-700' 
               : 'text-gray-300 cursor-not-allowed'
@@ -54,14 +55,15 @@ export function GanttFilterBar({ onShowTemplates, onShowShortcuts }: GanttFilter
           title="Undo (Ctrl+Z)"
           aria-label="Undo"
         >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
           </svg>
         </button>
         <button
+          type="button"
           onClick={redo}
           disabled={!canRedo}
-          className={`p-1.5 rounded transition-colors ${
+          className={`p-1.5 rounded transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
             canRedo 
               ? 'hover:bg-gray-100 text-gray-700' 
               : 'text-gray-300 cursor-not-allowed'
@@ -69,7 +71,7 @@ export function GanttFilterBar({ onShowTemplates, onShowShortcuts }: GanttFilter
           title="Redo (Ctrl+Shift+Z)"
           aria-label="Redo"
         >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 10H11a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6" />
           </svg>
         </button>
@@ -77,21 +79,26 @@ export function GanttFilterBar({ onShowTemplates, onShowShortcuts }: GanttFilter
       
       {/* Search */}
       <div className="filter-group">
-        <span className="filter-label" aria-hidden="true">🔍</span>
+        <svg aria-hidden="true" className="w-4 h-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="7" strokeWidth={2} />
+          <path strokeLinecap="round" strokeWidth={2} d="m20 20-3.5-3.5" />
+        </svg>
         <input
           type="search"
           placeholder="Search tasks..."
           value={filter.search}
           onChange={(e) => setFilter({ search: e.target.value })}
-          className="filter-input"
+          className="filter-input w-full sm:w-48"
           aria-label="Search tasks"
-          style={{ width: '200px' }}
         />
       </div>
       
       {/* Assignee Filter */}
       <div className="filter-group">
-        <span className="filter-label" aria-hidden="true">👤</span>
+        <svg aria-hidden="true" className="w-4 h-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <circle cx="12" cy="8" r="4" strokeWidth={2} />
+          <path strokeLinecap="round" strokeWidth={2} d="M4 20a8 8 0 0 1 16 0" />
+        </svg>
         <select
           value={filter.assignee || ''}
           onChange={(e) => setFilter({ assignee: e.target.value || null })}
@@ -107,7 +114,9 @@ export function GanttFilterBar({ onShowTemplates, onShowShortcuts }: GanttFilter
       
       {/* Status Filter */}
       <div className="filter-group">
-        <span className="filter-label" aria-hidden="true">📊</span>
+        <svg aria-hidden="true" className="w-4 h-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 18V12M10 18V6M16 18v-8M21 18H3" />
+        </svg>
         <select
           value={filter.status}
           onChange={(e) => setFilter({ status: e.target.value as typeof filter.status })}
@@ -154,8 +163,9 @@ export function GanttFilterBar({ onShowTemplates, onShowShortcuts }: GanttFilter
       {/* Clear Filters */}
       {hasActiveFilters && (
         <button 
+          type="button"
           onClick={clearFilter} 
-          className="btn btn-ghost btn-sm btn-danger-text"
+          className="btn btn-ghost btn-sm btn-danger-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           aria-label="Clear all filters"
         >
           <svg className="btn-icon-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -178,11 +188,12 @@ export function GanttFilterBar({ onShowTemplates, onShowShortcuts }: GanttFilter
       {/* Templates Button */}
       {onShowTemplates && (
         <button
+          type="button"
           onClick={onShowTemplates}
-          className="btn btn-secondary btn-sm"
+          className="btn btn-secondary btn-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           title="Task Templates"
         >
-          <svg className="btn-icon-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg aria-hidden="true" className="btn-icon-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z" />
           </svg>
           Templates
@@ -241,8 +252,9 @@ export function GanttFilterBar({ onShowTemplates, onShowShortcuts }: GanttFilter
           </div>
           
           <button
+            type="button"
             onClick={() => setFilter({ dateRange: { start: null, end: null } })}
-            className="btn btn-ghost btn-sm"
+            className="btn btn-ghost btn-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             Reset dates
           </button>

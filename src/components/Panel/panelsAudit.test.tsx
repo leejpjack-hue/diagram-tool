@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ExportPanel } from './ExportPanel';
 import { ImportPanel } from './ImportPanel';
+import { ShapeLibrary } from './ShapeLibrary';
 import { PresentationCanvas } from '../Dashboard/PresentationCanvas';
 import { parseLegacyBoards, parsePendingBoardWrites, type Board } from '../../utils/boardManager';
 import { MAX_IMPORT_BYTES } from '../../utils/importSanitizer';
@@ -157,5 +158,29 @@ describe('UI & Security Audit remediations (0ddf280e)', () => {
     expect(framesAside.className).toContain('w-full');
     expect(framesAside.className).toContain('md:w-64');
     expect(framesAside.parentElement?.className).toContain('flex-col md:flex-row');
+  });
+
+  it('renders crisp SVG glyphs in ShapeLibrary, links aria-controls, and dismisses on Escape', () => {
+    useDiagramStore.setState({ diagramMode: 'architecture', dslText: 'diagram: architecture\nservice API {}' });
+    render(<ShapeLibrary />);
+
+    const trigger = screen.getByRole('button', { name: 'Shapes' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).not.toHaveAttribute('aria-controls');
+
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(trigger).toHaveAttribute('aria-controls', 'shape-library-menu');
+    const menu = document.getElementById('shape-library-menu');
+    expect(menu).not.toBeNull();
+    const shapeButtons = menu!.querySelectorAll('button');
+    expect(shapeButtons.length).toBe(8);
+    shapeButtons.forEach(btn => {
+      expect(btn.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    });
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(document.getElementById('shape-library-menu')).toBeNull();
   });
 });

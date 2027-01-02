@@ -25,6 +25,7 @@ export const SECONDARY_BUNDLE_SOURCE_ID = 'bundle:agents:skills';
 export const SECONDARY_R2_SOURCE_ID = 'r2:agents:skills';
 
 const CHECKSUM_PATTERN = /^sha256:[0-9a-f]{64}$/;
+const BLOCKED_FILE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 const MIME_TYPES: Readonly<Record<string, string>> = {
   '.css': 'text/css',
@@ -437,9 +438,11 @@ export function createVerifiedR2SkillSource(
           const relFiles = keysByDirectory.get(dir) ?? [];
           if (!relFiles.includes('SKILL.md')) continue;
 
-          const files: Record<string, string> = {};
+          const files: Record<string, string> = Object.create(null);
           for (const relPath of relFiles) {
             if (!relPath) continue;
+            const segments = relPath.split('/');
+            if (segments.some(seg => !seg || seg === '.' || seg === '..' || BLOCKED_FILE_KEYS.has(seg))) continue;
             const body = await bucket.get(`${keyPrefix}${dir}/${relPath}`);
             if (body) files[relPath] = await body.text();
           }

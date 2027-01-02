@@ -21,6 +21,23 @@ const TASK_COLORS = [
   '#ef4444', '#06b6d4', '#ec4899', '#84cc16',
 ];
 
+function FolderGlyph() {
+  return (
+    <svg aria-hidden="true" className="w-3.5 h-3.5 inline-block mr-1 align-text-bottom text-slate-500 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
+    </svg>
+  );
+}
+
+function AssigneeGlyph() {
+  return (
+    <svg aria-hidden="true" className="w-3 h-3 inline-block mr-1 align-text-bottom text-slate-500 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+      <circle cx="12" cy="8" r="4" />
+      <path strokeLinecap="round" d="M4 20a8 8 0 0 1 16 0" />
+    </svg>
+  );
+}
+
 export function GanttPanel({ onAddTask }: GanttPanelProps) {
   const {
     tasks,
@@ -194,8 +211,9 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
           
           <div className="gantt-form-fields">
             <div className="gantt-form-group">
-              <label className="gantt-label">Task Name</label>
+              <label htmlFor="gantt-new-task-name" className="gantt-label">Task Name</label>
               <input
+                id="gantt-new-task-name"
                 type="text"
                 value={newTask.name}
                 onChange={(e) => setNewTask({ ...newTask, name: e.target.value })}
@@ -206,8 +224,9 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
             
             <div className="gantt-form-row">
               <div className="gantt-form-group">
-                <label className="gantt-label">Start Date</label>
+                <label htmlFor="gantt-new-task-start" className="gantt-label">Start Date</label>
                 <input
+                  id="gantt-new-task-start"
                   type="date"
                   value={newTask.startDate}
                   onChange={(e) => setNewTask({ ...newTask, startDate: e.target.value })}
@@ -216,8 +235,9 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
               </div>
               
               <div className="gantt-form-group">
-                <label className="gantt-label">End Date</label>
+                <label htmlFor="gantt-new-task-end" className="gantt-label">End Date</label>
                 <input
+                  id="gantt-new-task-end"
                   type="date"
                   value={newTask.endDate}
                   onChange={(e) => setNewTask({ ...newTask, endDate: e.target.value })}
@@ -227,8 +247,9 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
             </div>
             
             <div className="gantt-form-group">
-              <label className="gantt-label">Assignee (optional)</label>
+              <label htmlFor="gantt-new-task-assignee" className="gantt-label">Assignee (optional)</label>
               <input
+                id="gantt-new-task-assignee"
                 type="text"
                 value={newTask.assignee}
                 onChange={(e) => setNewTask({ ...newTask, assignee: e.target.value })}
@@ -238,10 +259,10 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
             </div>
             
             <div className="gantt-form-actions">
-              <button onClick={handleAddTask} className="btn btn-primary">
+              <button type="button" onClick={handleAddTask} className="btn btn-primary">
                 Add Task
               </button>
-              <button onClick={() => setIsAdding(false)} className="btn btn-secondary">
+              <button type="button" onClick={() => setIsAdding(false)} className="btn btn-secondary">
                 Cancel
               </button>
             </div>
@@ -252,8 +273,8 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
       {/* Add Button */}
       {!isAdding && (
         <div className="gantt-panel-footer">
-          <button onClick={() => setIsAdding(true)} className="btn btn-primary btn-full">
-            <svg className="btn-icon-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <button type="button" onClick={() => setIsAdding(true)} className="btn btn-primary btn-full">
+            <svg aria-hidden="true" className="btn-icon-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
             </svg>
             Add Task
@@ -265,7 +286,7 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
       {selectedTask && !isAdding && (
         <div className="gantt-editor-section">
           <h3 className="gantt-editor-title">
-            {selectedTask.isGroup ? '📁 ' : ''}Edit: {selectedTask.name}
+            {selectedTask.isGroup && <FolderGlyph />}Edit: {selectedTask.name}
           </h3>
 
           <div className="gantt-form-group">
@@ -282,10 +303,11 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
           
           {/* Progress Slider */}
           <div className="gantt-progress-section">
-            <label className="gantt-label">
+            <label htmlFor="gantt-task-progress" className="gantt-label">
               Progress: {selectedTask.progress}%
             </label>
             <input
+              id="gantt-task-progress"
               type="range"
               data-testid="gantt-task-progress"
               min="0"
@@ -300,8 +322,9 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
           {!selectedTask.isGroup && (
             <div className="gantt-form-row">
               <div className="gantt-form-group">
-                <label className="gantt-label">Start</label>
+                <label htmlFor="gantt-task-start" className="gantt-label">Start</label>
                 <input
+                  id="gantt-task-start"
                   type="date"
                   data-testid="gantt-task-start"
                   value={formatForInput(selectedTask.startDate)}
@@ -310,8 +333,9 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
                 />
               </div>
               <div className="gantt-form-group">
-                <label className="gantt-label">End</label>
+                <label htmlFor="gantt-task-end" className="gantt-label">End</label>
                 <input
+                  id="gantt-task-end"
                   type="date"
                   data-testid="gantt-task-end"
                   value={formatForInput(selectedTask.endDate)}
@@ -325,7 +349,7 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
           {/* Colour Picker */}
           {!selectedTask.isGroup && (
             <div className="gantt-form-group" style={{ marginTop: 4 }}>
-              <label className="gantt-label">Colour</label>
+              <span className="gantt-label">Colour</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 {TASK_COLORS.map((c) => {
                   const isActive = (selectedTask.color || '').toLowerCase() === c.toLowerCase();
@@ -335,7 +359,9 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
                       type="button"
                       title={c}
                       aria-label={`Set colour ${c}`}
+                      aria-pressed={isActive}
                       onClick={() => updateTask(selectedTask.id, { color: c })}
+                      className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                       style={{
                         width: 22,
                         height: 22,
@@ -375,6 +401,7 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
               <div className="gantt-dependencies-header">
                 <label className="gantt-label">Dependencies</label>
                 <button
+                  type="button"
                   onClick={() => setIsAddingDependency(true)}
                   className="btn btn-ghost btn-sm"
                   disabled={availablePredecessors.length === 0}
@@ -406,6 +433,7 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
                         
                         <div className="gantt-dependency-controls">
                           <select
+                            aria-label={`Dependency type for ${predTask.name}`}
                             value={dep.type}
                             onChange={(e) => updateDependency(dep.predecessorId, dep.successorId, { 
                               type: e.target.value as DependencyType 
@@ -420,6 +448,7 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
                           <div className="gantt-lag-input">
                             <span className="gantt-lag-label">Lag:</span>
                             <input
+                              aria-label={`Lag days for ${predTask.name}`}
                               type="number"
                               value={dep.lag}
                               onInput={(e) => updateDependency(dep.predecessorId, dep.successorId, { 
@@ -442,6 +471,7 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
               {isAddingDependency && (
                 <div className="gantt-add-dependency-form">
                   <select
+                    aria-label="Predecessor task"
                     value={newDependency?.predecessorId || ''}
                     onChange={(e) => setNewDependency({ 
                       predecessorId: e.target.value, 
@@ -459,6 +489,7 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
                   {newDependency && (
                     <>
                       <select
+                        aria-label="New dependency type"
                         value={newDependency.type}
                         onChange={(e) => setNewDependency({ 
                           ...newDependency, 
@@ -474,6 +505,7 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
                       <div className="gantt-lag-input">
                         <span className="gantt-lag-label">Lag (days):</span>
                         <input
+                          aria-label="New dependency lag days"
                           type="number"
                           value={newDependency.lag}
                           onInput={(e) => setNewDependency({ 
@@ -485,10 +517,11 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
                       </div>
                       
                       <div className="gantt-form-actions">
-                        <button onClick={handleAddDependency} className="btn btn-primary btn-sm">
+                        <button type="button" onClick={handleAddDependency} className="btn btn-primary btn-sm">
                           Add
                         </button>
                         <button
+                          type="button"
                           onClick={() => {
                             setIsAddingDependency(false);
                             setNewDependency(null);
@@ -506,7 +539,7 @@ export function GanttPanel({ onAddTask }: GanttPanelProps) {
           )}
           
           {/* Delete Button */}
-          <button onClick={handleDeleteTask} className="btn btn-danger btn-full">
+          <button type="button" onClick={handleDeleteTask} className="btn btn-danger btn-full">
             Delete {selectedTask.isGroup ? 'Group' : 'Task'}
           </button>
         </div>
@@ -565,10 +598,21 @@ function TaskListItem({
                 <span aria-hidden="true">{isExpanded ? '▼' : '▶'}</span>
               </button>
             )}
-            <span className="task-item-title">
-              {wbs && <span className="task-wbs">{wbs}</span>}
-              {task.isGroup ? '📁 ' : ''}{task.name}
-            </span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelect(task.id);
+              }}
+              aria-pressed={selectedTaskId === task.id}
+              className="task-item-select"
+            >
+              <span className="task-item-title">
+                {wbs && <span className="task-wbs">{wbs}</span>}
+                {task.isGroup && <FolderGlyph />}
+                {task.name}
+              </span>
+            </button>
           </div>
           {task.milestone && (
             <span className="status-badge badge-warning">
@@ -581,7 +625,7 @@ function TaskListItem({
           <>
             <div className="task-item-meta">
               <div>{formatDate(task.startDate)} - {formatDate(task.endDate)}</div>
-              {task.assignee && <div>👤 {task.assignee}</div>}
+              {task.assignee && <div><AssigneeGlyph />{task.assignee}</div>}
             </div>
             
             {/* Progress bar */}

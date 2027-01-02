@@ -390,4 +390,64 @@ test.describe('UI & Security Audit regressions (c99875f8)', () => {
       expect(c).not.toBe('rgb(220, 38, 38)');
     }
   });
+
+  test('ShapeLibrary renders SVG glyphs without emoji tofu and dismisses on Escape (390x844 phone)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openAiAgentExample(page);
+    const dismiss = page.locator('[title="Dismiss notification"]');
+    if (await dismiss.count()) await dismiss.first().click();
+
+    await page.getByRole('button', { name: 'Architecture', exact: true }).click();
+    await page.getByRole('tab', { name: 'Canvas' }).click();
+
+    const trigger = page.getByRole('button', { name: 'Shapes' });
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await expect(trigger).toHaveAttribute('aria-controls', 'shape-library-menu');
+
+    const menu = page.locator('#shape-library-menu');
+    await expect(menu).toBeVisible();
+    const svgCount = await menu.locator('button svg[aria-hidden="true"]').count();
+    expect(svgCount).toBe(8);
+
+    if (process.env.CAPTURE_AUDIT_8A85 === '1') {
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: 'docs/walkthrough/audit-8a8564a3-shapes-phone.png' });
+    }
+
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('GanttFilterBar and GanttPanel render SVG icons, keyboard task buttons, and AA Milestone contrast', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openAiAgentExample(page);
+    const dismiss = page.locator('[title="Dismiss notification"]');
+    if (await dismiss.count()) await dismiss.first().click();
+
+    await page.getByRole('button', { name: 'Gantt', exact: true }).click();
+    await expect(page.locator('.gantt-task-panel')).toBeVisible();
+
+    const filterSvgCount = await page.locator('.filter-bar .filter-group svg[aria-hidden="true"]').count();
+    expect(filterSvgCount).toBe(3);
+
+    const taskBtn = page.locator('.gantt-task-panel button.task-item-select').first();
+    await expect(taskBtn).toHaveAttribute('aria-pressed', 'false');
+    await taskBtn.click();
+    await expect(taskBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByLabel('Task Name')).toBeVisible();
+    await expect(page.getByLabel(/Progress:/i)).toBeVisible();
+
+    const badgeColor = await page.locator('.gantt-task-panel .badge-warning').first().evaluate(
+      el => getComputedStyle(el).color,
+    );
+    expect(badgeColor).toBe('rgb(146, 64, 14)');
+
+    if (process.env.CAPTURE_AUDIT_8A85 === '1') {
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: 'docs/walkthrough/audit-8a8564a3-gantt-tasks-desktop.png' });
+    }
+  });
 });

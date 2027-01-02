@@ -2,6 +2,9 @@ import { Lexer, TokenType } from './lexer';
 import type { Token } from './lexer';
 import type { DiagramNode, Edge, Group, Lane, ParsedDiagram, DiagramMode, FlowNode, CloudProvider, C4Level, ClassNode, AnnotationNode, LayoutDirection, EdgeStyle, ConnectionSide, FlowNodeRole } from '../store/types';
 import { isMermaidFlow, mermaidFlowToDSL } from './mermaidFlow';
+import { isSafeCssHexColor } from '../utils/importSanitizer';
+
+const BLOCKED_PIN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export class Parser {
   private tokens: Token[];
@@ -18,7 +21,17 @@ export class Parser {
   private endNode: string | undefined;
   private flowNodes: Map<string, FlowNode> = new Map();
   // Pinned node positions from `at: x, y` blocks, keyed by node id.
-  private pins: Record<string, { x: number; y: number }> = {};
+  private pins: Record<string, { x: number; y: number }> = Object.create(null);
+
+  private setPin(id: string, x: number, y: number): void {
+    if (!id || BLOCKED_PIN_KEYS.has(id)) return;
+    this.pins[id] = { x, y };
+  }
+
+  private safeColor(raw: unknown): string | undefined {
+    const value = String(raw ?? '').trim();
+    return isSafeCssHexColor(value) ? value : undefined;
+  }
 
   // Read `N , N` or `N N` (used by `at:` and `size:`). Returns null on NaN.
   private readNumberPair(): { a: number; b: number } | null {
@@ -168,7 +181,10 @@ export class Parser {
         const v = this.advance();
         const key = String(keyTok.value).toLowerCase();
         if (key === 'label') settings.label = String(v.value);
-        else if (key === 'color' || key === 'colour') settings.color = String(v.value);
+        else if (key === 'color' || key === 'colour') {
+          const color = this.safeColor(v.value);
+          if (color) settings.color = color;
+        }
         else if (key === 'from' || key === 'source' || key === 'sourceside' || key === 'sourceport') {
           settings.sourceSide = this.parseConnectionSide(v.value);
         } else if (key === 'to' || key === 'target' || key === 'targetside' || key === 'targetport') {
@@ -537,12 +553,13 @@ export class Parser {
           }
           case 'color': {
             const v = this.advance();
-            node.properties.color = String(v.value);
+            const color = this.safeColor(v.value);
+            if (color) node.properties.color = color;
             break;
           }
           case 'at': {
             const p = this.readNumberPair();
-            if (p) this.pins[id] = { x: p.a, y: p.b };
+            if (p) this.setPin(id, p.a, p.b);
             break;
           }
           case 'icon': {
@@ -611,7 +628,7 @@ export class Parser {
         }
         if (key === 'at') {
           const p = this.readNumberPair();
-          if (p) this.pins[id] = { x: p.a, y: p.b };
+          if (p) this.setPin(id, p.a, p.b);
           continue;
         }
 
@@ -626,9 +643,11 @@ export class Parser {
               node.properties.data = (valueToken.value as string).split(',').map(s => s.trim());
             }
             break;
-          case 'color':
-            node.properties.color = String(valueToken.value);
+          case 'color': {
+            const color = this.safeColor(valueToken.value);
+            if (color) node.properties.color = color;
             break;
+          }
         }
       } else {
         this.advance();
@@ -675,7 +694,7 @@ export class Parser {
         }
         if (key === 'at') {
           const p = this.readNumberPair();
-          if (p) this.pins[id] = { x: p.a, y: p.b };
+          if (p) this.setPin(id, p.a, p.b);
           continue;
         }
 
@@ -688,9 +707,11 @@ export class Parser {
           case 'topic':
             node.properties.topic = valueToken.value as string;
             break;
-          case 'color':
-            node.properties.color = String(valueToken.value);
+          case 'color': {
+            const color = this.safeColor(valueToken.value);
+            if (color) node.properties.color = color;
             break;
+          }
           case 'icon':
             node.properties.icon = String(valueToken.value);
             break;
@@ -763,12 +784,13 @@ export class Parser {
           }
           case 'color': {
             const v = this.advance();
-            node.properties.color = String(v.value);
+            const color = this.safeColor(v.value);
+            if (color) node.properties.color = color;
             break;
           }
           case 'at': {
             const p = this.readNumberPair();
-            if (p) this.pins[id] = { x: p.a, y: p.b };
+            if (p) this.setPin(id, p.a, p.b);
             break;
           }
           case 'icon': {
@@ -872,12 +894,13 @@ export class Parser {
           }
           case 'color': {
             const v = this.advance();
-            node.properties.color = String(v.value);
+            const color = this.safeColor(v.value);
+            if (color) node.properties.color = color;
             break;
           }
           case 'at': {
             const p = this.readNumberPair();
-            if (p) this.pins[id] = { x: p.a, y: p.b };
+            if (p) this.setPin(id, p.a, p.b);
             break;
           }
           case 'connects': {
@@ -962,7 +985,8 @@ export class Parser {
           const key = String(propToken.value).toLowerCase();
           if (key === 'color') {
             const v = this.advance();
-            annotation.properties.color = String(v.value);
+            const color = this.safeColor(v.value);
+            if (color) annotation.properties.color = color;
           } else if (key === 'at') {
             // at: 240, 560   or   at: 240 560
             const xs = this.advance();
@@ -1104,7 +1128,8 @@ export class Parser {
           }
           case 'color': {
             const v = this.advance();
-            lane.color = v.value as string;
+            const color = this.safeColor(v.value);
+            if (color) lane.color = color;
             break;
           }
           default:
@@ -1188,7 +1213,8 @@ export class Parser {
         this.expect(TokenType.COLON);
         const t = this.advance();
         if (t.type === TokenType.IDENTIFIER || t.type === TokenType.STRING) {
-          group.color = String(t.value);
+          const color = this.safeColor(t.value);
+          if (color) group.color = color;
         }
       } else {
         this.advance();
@@ -1539,9 +1565,11 @@ export class Parser {
             nodeData.properties!.nodeType = raw as FlowNode['properties']['nodeType'];
             break;
           }
-          case 'color':
-            nodeData.properties!.color = fullValue;
+          case 'color': {
+            const color = this.safeColor(fullValue);
+            if (color) nodeData.properties!.color = color;
             break;
+          }
           case 'reverse':
           case 'reversed':
             // Flip input/output direction. Accepts `reverse: true|false` or
@@ -1553,7 +1581,7 @@ export class Parser {
             // valueParts holds the two coordinate numbers (comma skipped).
             const x = Number(valueParts[0]);
             const y = Number(valueParts[1]);
-            if (!Number.isNaN(x) && !Number.isNaN(y)) this.pins[id] = { x, y };
+            if (!Number.isNaN(x) && !Number.isNaN(y)) this.setPin(id, x, y);
             break;
           }
           case 'role': {

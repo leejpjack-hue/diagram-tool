@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isDisallowedCrossSiteApiRequest, withSecurityHeaders } from '../../worker/security-headers';
+import { createVerifiedR2SkillSource, type R2BucketLike } from '../../worker/skill-sources';
 
 describe('Worker security headers and cross-site API guard', () => {
   it('attaches baseline security headers to static asset responses', () => {
@@ -54,5 +55,29 @@ describe('Worker security headers and cross-site API guard', () => {
     expect(
       isDisallowedCrossSiteApiRequest(new Request('https://diagram-tool.teqcon.uk/api/skills')),
     ).toBe(false);
+  });
+
+  it('skips prototype-pollution and traversal keys when loading R2 skill sources', async () => {
+    const fetchedKeys: string[] = [];
+    const bucket: R2BucketLike = {
+      list: vi.fn().mockResolvedValue({
+        objects: [
+          { key: 'agents:skills/demo/SKILL.md', size: 12 },
+          { key: 'agents:skills/demo/__proto__', size: 10 },
+          { key: 'agents:skills/demo/constructor', size: 10 },
+          { key: 'agents:skills/demo/../escape.txt', size: 10 },
+        ],
+        truncated: false,
+      }),
+      get: vi.fn().mockImplementation(async (key: string) => {
+        fetchedKeys.push(key);
+        return { size: 12, text: async () => 'invalid' };
+      }),
+    };
+
+    const source = createVerifiedR2SkillSource(bucket);
+    const listed = await source.list();
+    expect(listed.ok).toBe(true);
+    expect(fetchedKeys).toEqual(['agents:skills/demo/SKILL.md']);
   });
 });
