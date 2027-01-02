@@ -659,3 +659,57 @@ describe('Native diagram: flow helpful errors', () => {
     );
   });
 });
+
+describe('Parser security guards', () => {
+  it('accepts hex colors and drops unsafe CSS strings across architecture and flow elements', () => {
+    const arch = parseDiagram(`diagram: architecture
+service SafeApi {
+  color: "#3b82f6"
+  at: 10, 20
+}
+service BadApi {
+  color: "url(https://evil.example/x.png)"
+}
+service __proto__ {
+  at: 99, 99
+}
+service constructor {
+  at: 50, 50
+}
+edge SafeApi -> BadApi {
+  color: "url(https://evil.example/e.png)"
+}
+group Core {
+  color: "expression(alert(1))"
+}
+note "Hello" {
+  color: "javascript:alert(1)"
+}
+`);
+    expect(arch.nodes.find(n => n.id === 'safeapi')?.properties).toMatchObject({ color: '#3b82f6' });
+    expect((arch.nodes.find(n => n.id === 'badapi')?.properties as { color?: string })?.color).toBeUndefined();
+    expect(arch.edges[0]?.color).toBeUndefined();
+    expect(arch.groups[0]?.color).toBeUndefined();
+    expect((arch.nodes.find(n => n.type === 'annotation')?.properties as { color?: string })?.color).toBeUndefined();
+    expect(arch.pins).toBeDefined();
+    expect(Object.getPrototypeOf(arch.pins)).toBeNull();
+    expect(Object.keys(arch.pins!)).toEqual(['safeapi']);
+
+    const flow = parseDiagram(`diagram: flow
+A -> B
+node A {
+  color: "#22c55e"
+}
+node B {
+  color: "url(https://evil.example/bg.png)"
+}
+lane Ops {
+  contains: A, B
+  color: "url(https://evil.example/l.png)"
+}
+`);
+    expect((flow.nodes.find(n => n.id === 'a')?.properties as { color?: string })?.color).toBe('#22c55e');
+    expect((flow.nodes.find(n => n.id === 'b')?.properties as { color?: string })?.color).toBeUndefined();
+    expect(flow.lanes?.[0]?.color).toBeUndefined();
+  });
+});

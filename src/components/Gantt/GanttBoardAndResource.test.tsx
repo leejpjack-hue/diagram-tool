@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GanttBoardView } from './GanttBoardView';
+import { GanttFilterBar } from './GanttFilterBar';
+import { GanttPanel } from './GanttPanel';
 import { GanttResourcePanel } from './GanttResourcePanel';
 import { useGanttStore } from './ganttStore';
 
@@ -54,5 +56,31 @@ describe('GanttBoardView and GanttResourcePanel accessibility', () => {
     fireEvent.click(screen.getByRole('button', { name: /Alice/i }));
     expect(useGanttStore.getState().filter.assignee).toBeNull();
     expect(screen.getByRole('button', { name: /Alice/i })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('renders SVG filter icons in GanttFilterBar and accessible keyboard task rows and labels in GanttPanel', () => {
+    const { container, unmount } = render(<GanttFilterBar />);
+    expect(container.querySelectorAll('.filter-group svg[aria-hidden="true"]').length).toBe(3);
+    expect(container.textContent).not.toMatch(/[🔍👤📊]/u);
+    expect(screen.getByRole('button', { name: 'Undo' })).toHaveAttribute('type', 'button');
+    unmount();
+
+    const panel = render(<GanttPanel onAddTask={vi.fn()} />);
+    expect(panel.container.textContent).not.toMatch(/[📁👤]/u);
+    const designBtn = screen.getByRole('button', { name: /Design API/i });
+    expect(designBtn).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(designBtn);
+    expect(screen.getByRole('button', { name: /Design API/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText(/Progress:/i)).toBeInTheDocument();
+    expect(screen.getByLabelText('Start')).toBeInTheDocument();
+    expect(screen.getByLabelText('End')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Set colour #3b82f6' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Task' }));
+    expect(screen.getByLabelText('Task Name')).toBeInTheDocument();
+    expect(screen.getByLabelText('Start Date')).toBeInTheDocument();
+    expect(screen.getByLabelText('End Date')).toBeInTheDocument();
+    expect(screen.getByLabelText('Assignee (optional)')).toBeInTheDocument();
   });
 });
