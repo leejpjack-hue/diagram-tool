@@ -271,4 +271,123 @@ test.describe('UI & Security Audit regressions (c99875f8)', () => {
       await page.screenshot({ path: 'docs/walkthrough/audit-20811b43-gantt-phone.png' });
     }
   });
+
+  test('Dashboard board cards expose visible actions on 390x844 phone and accessible search', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openAiAgentExample(page);
+    const dismiss = page.locator('[title="Dismiss notification"]');
+    if (await dismiss.count()) await dismiss.first().click();
+
+    await page.getByRole('button', { name: /Boards/i }).first().click();
+    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('searchbox', { name: 'Search boards' })).toBeVisible();
+
+    const card = page.locator('article').first();
+    await card.scrollIntoViewIfNeeded();
+    const moreBtn = card.locator('button[aria-label^="Actions for "]');
+    const starBtn = card.locator('button[aria-label*="tar board"]');
+    await expect(moreBtn).toHaveAttribute('aria-expanded', 'false');
+    await expect(moreBtn).toHaveAttribute('aria-haspopup', 'menu');
+
+    const metrics = await page.evaluate(() => ({
+      hOverflow: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth,
+      moreOpacity: getComputedStyle(document.querySelector('article button[aria-label^="Actions for "]')!).opacity,
+      starOpacity: getComputedStyle(document.querySelector('article button[aria-label*="tar board"]')!).opacity,
+    }));
+    expect(metrics.hOverflow).toBeLessThanOrEqual(0);
+    expect(metrics.moreOpacity).toBe('1');
+    expect(metrics.starOpacity).toBe('1');
+    expect(await starBtn.isVisible()).toBe(true);
+
+    if (process.env.CAPTURE_AUDIT_C5B7 === '1') {
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: 'docs/walkthrough/audit-c5b74843-dashboard-phone.png' });
+    }
+  });
+
+  test('Gantt Board stacks on 390x844 phone with keyboard status select and accessible Resources panel on desktop', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openAiAgentExample(page);
+    const dismiss = page.locator('[title="Dismiss notification"]');
+    if (await dismiss.count()) await dismiss.first().click();
+
+    await page.getByRole('tab', { name: 'Canvas' }).click();
+    await page.getByRole('button', { name: 'Gantt', exact: true }).click();
+    const boardBtn = page.locator('button[title="Show tasks as a status board"]');
+    await expect(boardBtn).toBeVisible();
+    await boardBtn.click();
+
+    const todoCol = page.getByRole('region', { name: 'Not started' });
+    const doingCol = page.getByRole('region', { name: 'In progress' });
+    const doneCol = page.getByRole('region', { name: 'Done' });
+    await expect(todoCol).toBeVisible();
+    await expect(doingCol).toBeVisible();
+    await expect(doneCol).toBeVisible();
+
+    const todoBox = await todoCol.boundingBox();
+    const doingBox = await doingCol.boundingBox();
+    expect(todoBox).not.toBeNull();
+    expect(doingBox).not.toBeNull();
+    expect(todoBox!.width).toBeGreaterThanOrEqual(330);
+    expect(doingBox!.y).toBeGreaterThanOrEqual(todoBox!.y + todoBox!.height - 2);
+
+    const hOverflow = await page.evaluate(() =>
+      Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth,
+    );
+    expect(hOverflow).toBeLessThanOrEqual(0);
+
+    // Move first task card to Done using the keyboard-accessible status select (no drag required).
+    const firstSelect = page.locator('select[aria-label^="Status for "]').first();
+    await expect(firstSelect).toBeVisible();
+    const taskLabel = (await firstSelect.getAttribute('aria-label'))!.replace(/^Status for /, '');
+    await firstSelect.selectOption('done');
+    await expect(doneCol.getByRole('button', { name: new RegExp(taskLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) })).toBeVisible();
+
+    if (process.env.CAPTURE_AUDIT_C5B7 === '1') {
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: 'docs/walkthrough/audit-c5b74843-gantt-board-phone.png' });
+    }
+
+    // Desktop verification of Gantt Board horizontal 3-column layout + Resources panel accessibility and badge contrast.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const resourcesTab = page.getByRole('button', { name: /Resources/i });
+    await expect(resourcesTab).toBeVisible();
+    await resourcesTab.click();
+
+    const todoDesktopBox = await todoCol.boundingBox();
+    const doingDesktopBox = await doingCol.boundingBox();
+    const doneDesktopBox = await doneCol.boundingBox();
+    expect(todoDesktopBox).not.toBeNull();
+    expect(doingDesktopBox).not.toBeNull();
+    expect(doneDesktopBox).not.toBeNull();
+    expect(doingDesktopBox!.x).toBeGreaterThanOrEqual(todoDesktopBox!.x + todoDesktopBox!.width - 2);
+    expect(doneDesktopBox!.x).toBeGreaterThanOrEqual(doingDesktopBox!.x + doingDesktopBox!.width - 2);
+
+    const resourcePanel = page.locator('.resource-panel');
+    await expect(resourcePanel).toBeVisible();
+    const firstResourceBtn = resourcePanel.locator('button.resource-card').first();
+    await expect(firstResourceBtn).toBeVisible();
+    await expect(firstResourceBtn).toHaveAttribute('aria-pressed', 'false');
+    await firstResourceBtn.click();
+    await expect(firstResourceBtn).toHaveAttribute('aria-pressed', 'true');
+
+    if (process.env.CAPTURE_AUDIT_C5B7 === '1') {
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: 'docs/walkthrough/audit-c5b74843-gantt-resources-desktop.png' });
+    }
+
+    await firstResourceBtn.click();
+    await expect(firstResourceBtn).toHaveAttribute('aria-pressed', 'false');
+
+    // Verify WCAG AA contrast color on utilization pill badges (not old low-contrast amber rgb(217, 119, 6)).
+    const badgeColors = await resourcePanel.locator('.resource-utilization-badge').evaluateAll(els =>
+      els.map(el => getComputedStyle(el).color),
+    );
+    expect(badgeColors.length).toBeGreaterThan(0);
+    for (const c of badgeColors) {
+      expect(c).not.toBe('rgb(217, 119, 6)');
+      expect(c).not.toBe('rgb(5, 150, 105)');
+      expect(c).not.toBe('rgb(220, 38, 38)');
+    }
+  });
 });

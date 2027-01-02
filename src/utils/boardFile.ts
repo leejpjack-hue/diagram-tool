@@ -15,6 +15,7 @@ import {
 import type { Board, BoardManager, BoardMode, CommitGuard } from './boardManager';
 import { importDrawio, looksLikeDrawio } from './drawioImport';
 import { type LinkedFileFormat } from './fileSystemAccess';
+import { MAX_IMPORT_BYTES, sanitizeImportPlainText } from './importSanitizer';
 import { applyBoardSource, extractBoardTitle } from './sourceText';
 
 export const OPEN_BOARD_FILE_ERRORS = {
@@ -58,7 +59,8 @@ export function portableBoardFromSource(input: {
 }
 
 function sourceTitle(text: string, mode: BoardMode, filename: string): string {
-  return extractBoardTitle(text, mode) ?? filenameStem(filename);
+  const rawTitle = extractBoardTitle(text, mode) ?? filenameStem(filename);
+  return sanitizeImportPlainText(rawTitle, 'Imported diagram');
 }
 
 function requireReadable(text: string, mode: BoardMode): void {
@@ -71,6 +73,9 @@ export async function interpretOpenedFile(
   text: string,
 ): Promise<{ portable: PortableBoard; format: LinkedFileFormat }> {
   const raw = stripBom(text);
+  if (raw.length > MAX_IMPORT_BYTES) {
+    throw new Error('That file is too large to import.');
+  }
   const trimmed = raw.trim();
   if (!trimmed) throw new Error(OPEN_BOARD_FILE_ERRORS.unreadable);
 
@@ -82,7 +87,7 @@ export async function interpretOpenedFile(
     const drawio = await importDrawio(filename, raw);
     return {
       portable: portableBoardFromSource({
-        title: drawio.title || filenameStem(filename),
+        title: sanitizeImportPlainText(drawio.title || filenameStem(filename), 'Imported diagram'),
         mode: drawio.mode,
         dslText: drawio.dslText,
       }),

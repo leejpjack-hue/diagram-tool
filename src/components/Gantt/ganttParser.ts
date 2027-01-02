@@ -1,4 +1,5 @@
 import { unsupportedMermaidOpenError } from '../../parser/mermaidFlow';
+import { isSafeCssHexColor } from '../../utils/importSanitizer';
 import type { GanttTask, GanttProject, Dependency, DependencyType, GanttSourceSchedule } from './types';
 import { resolveLinkedSchedule } from './autoSchedule';
 import { formatWorkCalendarLines, isIsoDate, type WeekendPattern, type WorkCalendar } from './workCalendar';
@@ -216,7 +217,10 @@ export function parseGanttDSLDetailed(dsl: string): GanttParseDetails {
           addTaskDependency(currentTask!, parsed.name, parsed.type, parsed.lag);
         });
       } else if (line.startsWith('color:')) {
-        currentTask.color = line.replace('color:', '').trim();
+        const candidate = line.replace('color:', '').trim();
+        if (isSafeCssHexColor(candidate)) {
+          currentTask.color = candidate;
+        }
       } else if (line.startsWith('milestone:')) {
         const value = line.replace('milestone:', '').trim();
         currentTask.milestone = value === 'true' || value === 'True' || value === '1';
@@ -598,16 +602,19 @@ function parseHours(str: string): number {
   return 0;
 }
 
+const BLOCKED_CUSTOM_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 /** `custom: role=ai` (and `role=ai, priority=high`). Brace form stays in parseCustomFields. */
 function parseCustomAssignment(str: string): Record<string, string | number | boolean> | null {
   const content = str.trim();
   if (!content || content.startsWith('{') || !content.includes('=')) return null;
-  const fields: Record<string, string | number | boolean> = {};
+  const fields: Record<string, string | number | boolean> = Object.create(null);
   for (const part of content.split(',')) {
     const eq = part.indexOf('=');
     if (eq <= 0) return null;
     const key = part.slice(0, eq).trim();
     if (!key) return null;
+    if (BLOCKED_CUSTOM_KEYS.has(key)) continue;
     fields[key] = parseCustomValue(part.slice(eq + 1).trim());
   }
   return fields;
@@ -629,7 +636,7 @@ function parseCustomValue(raw: string): string | number | boolean {
  * Sprint 12: Parse custom fields from string like "{ priority: high, storyPoints: 5 }"
  */
 function parseCustomFields(str: string): Record<string, string | number | boolean> {
-  const fields: Record<string, string | number | boolean> = {};
+  const fields: Record<string, string | number | boolean> = Object.create(null);
   
   // Remove braces if present
   let content = str.trim();
@@ -662,6 +669,7 @@ function parseCustomFields(str: string): Record<string, string | number | boolea
     const colonIndex = part.indexOf(':');
     if (colonIndex > 0) {
       const key = part.slice(0, colonIndex).trim();
+      if (!key || BLOCKED_CUSTOM_KEYS.has(key)) return;
       let value: string | number | boolean = part.slice(colonIndex + 1).trim();
       
       // Try to parse as number

@@ -45,22 +45,28 @@ export function GanttBoardView() {
     return map;
   }, [cards]);
 
+  const moveTaskToColumn = (task: GanttTask, col: ColumnKey) => {
+    if (columnFor(task) === col) return;
+    updateTask(task.id, { progress: progressFor(col, task.progress) });
+  };
+
   const handleDrop = (col: ColumnKey, e: React.DragEvent) => {
     e.preventDefault();
     setDragOver(null);
     const id = e.dataTransfer.getData('text/task-id');
     const task = cards.find(t => t.id === id);
-    if (!task || columnFor(task) === col) return;
-    updateTask(id, { progress: progressFor(col, task.progress) });
+    if (!task) return;
+    moveTaskToColumn(task, col);
   };
 
   return (
-    <div className="h-full overflow-x-auto bg-slate-50 p-4">
-      <div className="flex gap-4 h-full min-w-[760px]">
+    <div className="h-full overflow-y-auto md:overflow-x-auto bg-slate-50 p-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 min-h-full md:h-full md:min-w-[760px]">
         {COLUMNS.map(col => (
-          <div
+          <section
             key={col.key}
-            className={`flex-1 flex flex-col rounded-xl border transition-colors ${
+            aria-label={col.title}
+            className={`min-w-0 flex flex-col rounded-xl border transition-colors motion-reduce:transition-none ${
               dragOver === col.key ? 'border-indigo-400 bg-indigo-50/50' : 'border-slate-200 bg-white'
             }`}
             onDragOver={(e) => { e.preventDefault(); setDragOver(col.key); }}
@@ -68,8 +74,8 @@ export function GanttBoardView() {
             onDrop={(e) => handleDrop(col.key, e)}
           >
             <div className="flex items-center gap-2 px-3 py-2.5 border-b border-slate-100">
-              <span className="w-2.5 h-2.5 rounded-full" style={{ background: col.accent }} />
-              <span className="text-sm font-semibold text-slate-800">{col.title}</span>
+              <span className="w-2.5 h-2.5 rounded-full" style={{ background: col.accent }} aria-hidden="true" />
+              <h3 className="text-sm font-semibold text-slate-800">{col.title}</h3>
               <span className="ml-auto text-xs font-medium text-slate-600" title={col.hint}>
                 {byColumn[col.key].length}
               </span>
@@ -86,8 +92,7 @@ export function GanttBoardView() {
                     key={task.id}
                     draggable
                     onDragStart={(e) => e.dataTransfer.setData('text/task-id', task.id)}
-                    onClick={() => setSelectedTask(task.id)}
-                    className={`rounded-lg border bg-white p-2.5 cursor-grab shadow-sm hover:shadow-md transition-shadow ${
+                    className={`rounded-lg border bg-white p-2.5 cursor-grab shadow-sm hover:shadow-md transition-shadow motion-reduce:transition-none ${
                       selectedTaskId === task.id ? 'border-indigo-400 ring-2 ring-indigo-100' : 'border-slate-200'
                     }`}
                   >
@@ -95,26 +100,55 @@ export function GanttBoardView() {
                       <span
                         className="w-1 self-stretch rounded-full shrink-0"
                         style={{ background: task.color || '#3b82f6' }}
+                        aria-hidden="true"
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="text-[13px] font-medium text-slate-900 leading-snug">
-                          {task.milestone ? '◆ ' : ''}{task.name}
-                        </div>
-                        <div className="flex items-center gap-2 mt-1.5">
-                          <span className="text-[11px] text-slate-500">
-                            {fmt(task.startDate)} – {fmt(task.endDate)}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedTask(task.id)}
+                          aria-pressed={selectedTaskId === task.id}
+                          className="block w-full rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        >
+                          <span className="block text-[13px] font-medium text-slate-900 leading-snug">
+                            {task.milestone && <span aria-hidden="true">◆ </span>}
+                            {task.name}
                           </span>
-                          {task.assignee && (
-                            <span
-                              className="ml-auto w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-bold flex items-center justify-center"
-                              title={task.assignee}
-                            >
-                              {task.assignee.charAt(0).toUpperCase()}
+                          <span className="flex items-center gap-2 mt-1.5">
+                            <span className="text-[11px] text-slate-600">
+                              {fmt(task.startDate)} – {fmt(task.endDate)}
+                            </span>
+                            {task.assignee && (
+                              <span
+                                className="ml-auto w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-bold flex items-center justify-center"
+                                title={task.assignee}
+                                aria-label={`Assigned to ${task.assignee}`}
+                              >
+                                {task.assignee.charAt(0).toUpperCase()}
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                        <div className="mt-2 flex items-center justify-between gap-2">
+                          <select
+                            aria-label={`Status for ${task.name}`}
+                            value={col.key}
+                            onChange={(e) => moveTaskToColumn(task, e.target.value as ColumnKey)}
+                            className="h-7 rounded border border-slate-200 bg-slate-50 px-1.5 text-[11px] font-medium text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          >
+                            {COLUMNS.map(option => (
+                              <option key={option.key} value={option.key}>
+                                {option.title}
+                              </option>
+                            ))}
+                          </select>
+                          {col.key === 'doing' && (
+                            <span className="text-[11px] font-medium text-slate-600">
+                              {task.progress}%
                             </span>
                           )}
                         </div>
                         {col.key === 'doing' && (
-                          <div className="mt-1.5 h-1 rounded-full bg-slate-100 overflow-hidden">
+                          <div className="mt-1.5 h-1 rounded-full bg-slate-100 overflow-hidden" aria-hidden="true">
                             <div
                               className="h-full rounded-full"
                               style={{ width: `${task.progress}%`, background: task.color || '#3b82f6' }}
@@ -127,7 +161,7 @@ export function GanttBoardView() {
                 ))
               )}
             </div>
-          </div>
+          </section>
         ))}
       </div>
     </div>

@@ -16,6 +16,7 @@ import {
   serializeBoardFile,
   upsertOpenedBoard,
 } from './boardFile';
+import { MAX_IMPORT_BYTES } from './importSanitizer';
 
 const localStorageMock = (() => {
   let store: Record<string, string> = {};
@@ -249,6 +250,24 @@ describe('open board file into the workspace', () => {
     expect(boards).toHaveLength(2);
     expect(snapshot((await manager.get(current.id))!)).toEqual(beforeCurrent);
     expect(snapshot((await manager.get(other.id))!)).toEqual(beforeOther);
+  });
+
+  it('sanitizes markup in opened source titles and rejects oversized inputs', async () => {
+    const opened = await interpretOpenedFile(
+      '<img src=x onerror=alert(1)>.mmd',
+      'flowchart LR\n  A[Start] --> B[End]',
+    );
+    expect(opened.portable.title).toBe('Imported diagram');
+
+    const withTitle = await interpretOpenedFile(
+      'safe.flow',
+      'diagram: flow\ntitle: <script>alert(1)</script>Checkout Flow\nstart A\nA -> B\nend B',
+    );
+    expect(withTitle.portable.title).toBe('Checkout Flow');
+
+    await expect(
+      interpretOpenedFile('huge.flow', 'a'.repeat(MAX_IMPORT_BYTES + 1)),
+    ).rejects.toThrow('That file is too large to import.');
   });
 });
 

@@ -492,3 +492,57 @@ describe('failed local authoring on Home', () => {
     expect(screen.queryByRole('heading', { name: /Untitled/ })).not.toBeInTheDocument();
   });
 });
+
+describe('Dashboard security and accessibility hardening', () => {
+  const baseBoard: Board = {
+    id: 'b-safe',
+    title: 'Safe Board',
+    description: '',
+    mode: 'flow',
+    dslText: 'diagram: flow\ntitle: Safe Board\nstart A\nA -> B\nend B',
+    createdAt: '2026-12-24T00:00:00.000Z',
+    updatedAt: '2026-12-24T00:00:00.000Z',
+    lastOpenedAt: '2026-12-24T00:00:00.000Z',
+    tags: [],
+    starred: false,
+    schemaVersion: 2,
+  };
+
+  it('blocks remote URL and SVG data URI board thumbnails while allowing safe raster data URLs', async () => {
+    const safePng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    mocks.list.mockResolvedValue([
+      { ...baseBoard, id: 'b-remote', title: 'Remote Thumb', thumbnail: 'https://tracker.example/pixel.png' },
+      { ...baseBoard, id: 'b-svg', title: 'Svg Thumb', thumbnail: 'data:image/svg+xml;base64,PHN2Zy8+' },
+      { ...baseBoard, id: 'b-png', title: 'Png Thumb', thumbnail: safePng },
+    ]);
+
+    renderDashboard();
+
+    const remoteCard = (await screen.findByRole('heading', { name: 'Remote Thumb' })).closest('article') as HTMLElement;
+    const svgCard = screen.getByRole('heading', { name: 'Svg Thumb' }).closest('article') as HTMLElement;
+    const pngCard = screen.getByRole('heading', { name: 'Png Thumb' }).closest('article') as HTMLElement;
+
+    expect(remoteCard.querySelector('img')).toBeNull();
+    expect(svgCard.querySelector('img')).toBeNull();
+    const img = pngCard.querySelector('img');
+    expect(img).not.toBeNull();
+    expect(img).toHaveAttribute('src', safePng);
+  });
+
+  it('exposes accessible search and mobile-visible card actions', async () => {
+    mocks.list.mockResolvedValue([baseBoard]);
+
+    renderDashboard();
+
+    await screen.findByRole('heading', { name: 'Safe Board' });
+    expect(screen.getByRole('searchbox', { name: 'Search boards' })).toBeInTheDocument();
+
+    const card = screen.getByRole('heading', { name: 'Safe Board' }).closest('article') as HTMLElement;
+    const actionsBtn = within(card).getByRole('button', { name: 'Actions for Safe Board' });
+    const starBtn = within(card).getByRole('button', { name: 'Star board' });
+    expect(actionsBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(actionsBtn).toHaveAttribute('aria-haspopup', 'menu');
+    expect(actionsBtn.className).toContain('opacity-100');
+    expect(starBtn.className).toContain('opacity-100');
+  });
+});

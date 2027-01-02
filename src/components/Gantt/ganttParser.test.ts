@@ -527,3 +527,56 @@ task Build {
     expect(result.error).toMatch(/Invalid workdays at line 3/);
   });
 });
+
+describe('Gantt DSL security guards', () => {
+  it('blocks prototype-pollution keys in custom assignments and brace objects', () => {
+    const result = parseGanttSource(`diagram: gantt
+title: Custom Guard
+start: 2026-03-01
+
+task AssignTask {
+  start: 2026-03-01
+  end: 2026-03-03
+  custom: __proto__=polluted, constructor=evil, prototype=bad, role=ai
+}
+
+task BraceTask {
+  start: 2026-03-02
+  end: 2026-03-04
+  custom: { __proto__: polluted, constructor: evil, prototype: bad, priority: high }
+}`);
+    expect(result.error).toBeNull();
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+
+    const assignTask = result.project!.tasks.find(t => t.name === 'AssignTask')!;
+    expect(Object.getPrototypeOf(assignTask.customFields)).toBeNull();
+    expect(assignTask.customFields).toEqual(Object.assign(Object.create(null), { role: 'ai' }));
+    expect(Object.keys(assignTask.customFields!)).toEqual(['role']);
+
+    const braceTask = result.project!.tasks.find(t => t.name === 'BraceTask')!;
+    expect(Object.getPrototypeOf(braceTask.customFields)).toBeNull();
+    expect(braceTask.customFields).toEqual(Object.assign(Object.create(null), { priority: 'high' }));
+    expect(Object.keys(braceTask.customFields!)).toEqual(['priority']);
+  });
+
+  it('accepts safe hex task colors and drops unsafe CSS color strings', () => {
+    const result = parseGanttSource(`diagram: gantt
+title: Color Guard
+start: 2026-03-01
+
+task SafeTask {
+  start: 2026-03-01
+  end: 2026-03-03
+  color: #3b82f6
+}
+
+task UnsafeTask {
+  start: 2026-03-02
+  end: 2026-03-04
+  color: url(https://evil.example/track.png)
+}`);
+    expect(result.error).toBeNull();
+    expect(result.project!.tasks.find(t => t.name === 'SafeTask')?.color).toBe('#3b82f6');
+    expect(result.project!.tasks.find(t => t.name === 'UnsafeTask')?.color).toBeUndefined();
+  });
+});
