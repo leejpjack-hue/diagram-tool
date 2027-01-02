@@ -47,13 +47,22 @@
 
 /* Resource Card */
 .resource-card {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
   background: var(--bg-secondary);
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-md);
   padding: var(--spacing-md);
   margin-bottom: var(--spacing-sm);
   cursor: pointer;
-  transition: background-color var(--transition-base), border-color var(--transition-base), color var(--transition-base);
+  transition: background-color var(--transition-base), border-color var(--transition-base), color var(--transition-base), transform var(--transition-base);
+}
+
+.resource-card:focus-visible {
+  outline: 2px solid var(--primary-600, #4f46e5);
+  outline-offset: 2px;
 }
 
 .resource-card:hover {
@@ -95,18 +104,22 @@
 }
 
 .resource-name {
+  display: block;
   font-weight: 600;
   font-size: 13px;
   color: var(--text-primary);
 }
 
 .resource-task-count {
+  display: block;
   font-size: 11px;
   color: var(--text-tertiary);
 }
 
 /* Utilization Badge */
 .resource-utilization-badge {
+  display: inline-flex;
+  align-items: center;
   padding: 4px 10px;
   border-radius: 999px;
   font-size: 11px;
@@ -115,25 +128,27 @@
 
 .utilization-success {
   background: #D1FAE5;
-  color: var(--success-600);
+  color: #065F46;
 }
 
 .utilization-warning {
   background: #FEF3C7;
-  color: var(--warning-600);
+  color: #92400E;
 }
 
 .utilization-danger {
   background: #FEE2E2;
-  color: var(--danger-600);
+  color: #991B1B;
 }
 
 /* Utilization Bar */
 .resource-bar-container {
+  display: block;
   margin-top: var(--spacing-md);
 }
 
 .resource-bar-track {
+  display: block;
   height: 6px;
   background: var(--bg-tertiary);
   border-radius: 3px;
@@ -145,6 +160,7 @@
 }
 
 .resource-bar-fill {
+  display: block;
   height: 100%;
   border-radius: 3px;
   transition: width var(--transition-base);
@@ -173,12 +189,13 @@
 
 /* Warning */
 .resource-warning {
+  display: block;
   margin-top: var(--spacing-sm);
   padding: var(--spacing-sm);
   background: #FEE2E2;
   border-radius: var(--radius-sm);
   font-size: 11px;
-  color: var(--danger-600);
+  color: #991B1B;
 }
 
 /* Summary */
@@ -209,15 +226,20 @@
 }
 
 .text-danger {
-  color: var(--danger-600);
+  color: #B91C1C;
 }
 
 .text-success {
-  color: var(--success-600);
+  color: #047857;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gantt-resource-panel * {
+  .resource-panel,
+  .resource-panel * {
     transition: none !important;
+  }
+
+  .resource-panel .resource-card:hover {
+    transform: none;
   }
 }

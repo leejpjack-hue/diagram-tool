@@ -42,7 +42,7 @@ export function GanttResourcePanel() {
       <div className="resource-list">
         {allocations.length === 0 ? (
           <div className="resource-empty">
-            <div className="resource-empty-icon">👥</div>
+            <div className="resource-empty-icon" aria-hidden="true">👥</div>
             <p className="resource-empty-title">No resources assigned</p>
             <p className="resource-empty-text">Assign team members to tasks</p>
           </div>
@@ -91,59 +91,61 @@ interface ResourceCardProps {
 
 function ResourceCard({ allocation, isSelected, onClick, utilizationClass, barClass }: ResourceCardProps) {
   return (
-    <div
+    <button
+      type="button"
       onClick={onClick}
+      aria-pressed={isSelected}
       className={`resource-card ${isSelected ? 'selected' : ''}`}
     >
       {/* Header row */}
-      <div className="resource-card-header">
-        <div className="resource-card-info">
-          <div className="resource-avatar">
+      <span className="resource-card-header">
+        <span className="resource-card-info">
+          <span className="resource-avatar" aria-hidden="true">
             {allocation.assignee.charAt(0).toUpperCase()}
-          </div>
-          <div>
-            <div className="resource-name">{allocation.assignee}</div>
-            <div className="resource-task-count">{allocation.tasks.length} tasks</div>
-          </div>
-        </div>
+          </span>
+          <span>
+            <span className="resource-name">{allocation.assignee}</span>
+            <span className="resource-task-count">{allocation.tasks.length} tasks</span>
+          </span>
+        </span>
         
-        <div className={`resource-utilization-badge ${utilizationClass}`}>
+        <span className={`resource-utilization-badge ${utilizationClass}`}>
           {allocation.utilization}%
-          {allocation.overAllocated && ' ⚠️'}
-        </div>
-      </div>
+          {allocation.overAllocated && <span aria-hidden="true"> ⚠️</span>}
+        </span>
+      </span>
       
       {/* Utilization bar */}
-      <div className="resource-bar-container">
-        <div className="resource-bar-track">
-          <div
+      <span className="resource-bar-container" aria-hidden="true">
+        <span className="resource-bar-track">
+          <span
             className={`resource-bar-fill ${barClass}`}
             style={{ width: `${Math.min(allocation.utilization, 100)}%` }}
           />
-        </div>
+        </span>
         {allocation.utilization > 100 && (
-          <div className="resource-bar-track resource-bar-overflow">
-            <div
+          <span className="resource-bar-track resource-bar-overflow">
+            <span
               className="resource-bar-fill bar-danger"
               style={{ width: `${allocation.utilization - 100}%` }}
             />
-          </div>
+          </span>
         )}
-      </div>
+      </span>
       
       {/* Stats row */}
-      <div className="resource-stats">
+      <span className="resource-stats">
         <span>Peak: {allocation.peakLoad} tasks/day</span>
         <span>Total: {allocation.totalDays} days</span>
-      </div>
+      </span>
       
       {/* Over-allocation warning */}
       {allocation.overAllocated && (
-        <div className="resource-warning">
-          ⚠️ Over-allocated on some days
-        </div>
+        <span className="resource-warning">
+          <span aria-hidden="true">⚠️ </span>Over-allocated on some days
+        </span>
       )}
-    </div>
+    </button>
   );
 }
 
